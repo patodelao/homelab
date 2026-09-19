@@ -1,0 +1,15 @@
+[Unit]
+Description=Home-lab MQTT logger a CSV (sensores)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=macmini
+Environment=BROKER=127.0.0.1
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/mqtt_logger.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

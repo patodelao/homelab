@@ -1,0 +1,13 @@
+[Unit]
+Description=Home-lab puente BLE<->MQTT de la tira LED (ELK-BLEDOM)
+After=bluetooth.service mosquitto.service network-online.target
+Wants=bluetooth.service
+
+[Service]
+# Corre como root para acceso garantizado a BlueZ (org.bluez por DBus).
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/led_ble.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+[Unit]
+# Plantilla: una instancia por luz Tuya ADICIONAL (servidor Mac mini).
+#   sudo systemctl enable --now homelab-tuya@velador
+# Lee /home/macmini/homelab/tuya-velador.env (el %i es lo que va despues del @).
+# La primera ampolleta (living) usa homelab-tuya.service con tuya.env.
+Description=Home-lab puente Tuya<->MQTT de la luz %i
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/home/macmini/homelab/tuya-%i.env
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/tuya_bulb.py
+Restart=always
+RestartSec=10
+User=macmini
+
+[Install]
+WantedBy=multi-user.target

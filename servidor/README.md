@@ -1,0 +1,84 @@
+# servidor/ — el Mac mini del home-lab
+
+Desde **septiembre 2026** el servidor del home-lab es un **Mac mini Late 2014**
+con **Debian 13**. Reemplaza a la Raspberry Pi, que quedó solo como consola
+RetroPie (ver [`../retropie/`](../retropie)).
+
+| | |
+|---|---|
+| Hardware | i5-4278U 2,6 GHz (2 núcleos), 8 GB RAM, HDD 1 TB, BT 4.0 (BLE), Ethernet |
+| Sistema | Debian 13.7 (trixie), UEFI, **modo texto** (GNOME instalado pero no arranca) |
+| Nombre / usuario | `homelab` / **`macmini`** (no `pi`) |
+| IP | `192.168.1.104` (DHCP — ver [reservas](#reservas-en-el-router)) |
+| Entrar | `ssh homelab` — **solo con clave** (`~/.ssh/id_ed25519_homelab`) |
+| Home Assistant | http://192.168.1.104:8123 |
+| Galería de fotos | http://192.168.1.104:8088 |
+
+## Qué corre
+
+| Servicio | Qué hace |
+|---|---|
+| `mosquitto` | El broker MQTT. Usuario `fleet` + anónimos en la LAN. **Sin** el puente al refri. |
+| `docker` → `homeassistant` | HA en contenedor, `--network host`, config en `~/homelab/ha-config` |
+| `homelab-tuya` | Ampolleta del living (Tuya v3.5) → `light.ampolleta` |
+| `homelab-tuya-switch@luz_pieza` | Interruptor de la pieza (Tuya v3.3) → `light.luz_pieza` |
+| `homelab-led` | Tira LED por Bluetooth (ELK-BLEDOM) → `light.tira_led` |
+| `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
+| `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}` |
+| `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
+| `homelab-cam` / `homelab-gallery` | Fotos periódicas del esp32cam + galería web |
+| `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
+
+Todos los servicios de Python usan un **único entorno virtual**: `~/venv`
+(paho-mqtt, requests, tinytuya, bleak, aiomqtt).
+
+## Dispositivos y red
+
+Los dispositivos (con IP, MAC y protocolo), la configuración del router y las
+**reservas DHCP** están en el [README principal](../README.md#red). Las claves
+locales de Tuya viven **solo en el Mac**: `~/homelab/tuya*.env` (chmod 600) y
+`~/devices.json`. Para sumar un dispositivo:
+[`../tuya/AGREGAR-AMPOLLETA.txt`](../tuya/AGREGAR-AMPOLLETA.txt).
+
+Si el Mac cambia de IP: actualizar `HostName` en `C:\Users\alons\.ssh\config`,
+limpiar la huella vieja con `ssh-keygen -R <ip>`, y recordar que el firmware de
+los nodos ESP y `pc/pc_presence.py` llevan la IP del broker fija.
+
+## Particularidades del Mac (gotchas)
+
+- **Encendido tras cortes de luz:** con Linux, el Mac queda apagado al volver la
+  luz. Lo resuelve `mac-autoencendido.service`, que pone en 0 el bit `AFTERG3_EN`
+  del registro `0xa4` del controlador LPC Intel (`00:1f.0`, `8086:9c43`), tocando
+  solo ese bit (máscara `01`). Verificar: `sudo setpci -s 00:1f.0 0xa4.b` → `08`.
+- **GNOME quedó instalado por error.** Está desactivado (`multi-user.target`) y la
+  suspensión **enmascarada** (la pantalla de login de GNOME duerme la máquina
+  sola). **No desinstalarlo:** arrastra a NetworkManager, que maneja la red, y el
+  Mac quedaría sin red y sin SSH.
+- **`sudo` sin contraseña** para `macmini` (como tenía la Pi), compensado con SSH
+  **solo por clave** (`ssh/10-solo-clave.conf`).
+- HA registra al arrancar `Missing required permissions for Bluetooth management`:
+  es inofensivo. HA no usa Bluetooth (la tira la maneja `homelab-led` en el
+  sistema) y no hay integración `bluetooth` configurada.
+- Temperatura: el Mac tiene un único sensor, `thermal_zone0` = `x86_pkg_temp`
+  (CPU), que es justo el que lee el monitor.
+- **Tira LED y conexiones BLE "fantasma":** si el puente muere sin desconectar
+  (reinicio del servicio, corte, deploy), BlueZ deja la tira conectada; con una
+  conexión abierta la tira **deja de anunciarse** y el puente nuevo no la
+  encuentra nunca. `led_ble.py` lo resuelve solo (`bluetoothctl disconnect` y
+  reintenta). Diagnóstico manual: `bluetoothctl info BE:58:30:00:5B:BB` →
+  `Connected: yes` con el puente diciendo `INALCANZABLE`.
+
+## Reconstruir desde cero
+
+1. Debian 13 netinst (UEFI, modo DD con Rufus), usuario `macmini`, solo SSH +
+   utilidades estándar. Autorizar la clave y activar `sudo` sin contraseña.
+2. Paquetes: `mosquitto mosquitto-clients docker.io python3-venv bluez rsync pciutils`.
+3. `python3 -m venv ~/venv && ~/venv/bin/pip install paho-mqtt requests tinytuya bleak aiomqtt`
+4. Copiar el paquete de migración y correr [`restaurar.sh`](restaurar.sh) con
+   sudo. El paquete con los secretos **no está en el repo**: vive en
+   `D:\migracion-macmini\paquete-homelab-pi.tar.gz` (en el PC).
+5. Instalar las unidades de [`systemd/`](systemd), lanzar HA:
+   ```bash
+   sudo docker run -d --name homeassistant --restart unless-stopped --network host -e TZ=America/Santiago -v /home/macmini/homelab/ha-config:/config -v /etc/localtime:/etc/localtime:ro ghcr.io/home-assistant/home-assistant:stable
+   ```
+6. `ssh/10-solo-clave.conf` → `/etc/ssh/sshd_config.d/`, validar con `sudo sshd -t`.

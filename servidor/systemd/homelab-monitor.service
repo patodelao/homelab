@@ -1,0 +1,14 @@
+[Unit]
+Description=Home-lab self-monitor (la Pi publica su estado a MQTT)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+User=macmini
+Environment=NODE=macmini
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/pi_monitor.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

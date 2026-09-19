@@ -1,0 +1,18 @@
+# Secretos: NUNCA al repo. Viven solo en el servidor (y el respaldo en el PC).
+# Se versionan unicamente los .example.
+**/*.env
+!**/*.env.example
+**/secrets.ini
+**/secrets.h
+devices.json
+tinytuya.json
+tuya-raw.json
+snapshot.json
+
+# Python
+__pycache__/
+*.pyc
+
+# PlatformIO / editores
+.pio/
+.vscode/

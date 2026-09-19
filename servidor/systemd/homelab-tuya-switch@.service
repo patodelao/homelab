@@ -1,0 +1,17 @@
+[Unit]
+# Plantilla: una instancia por interruptor Tuya (servidor Mac mini).
+#   sudo systemctl enable --now homelab-tuya-switch@luz_pieza
+# Lee /home/macmini/homelab/tuya-luz_pieza.env (el %i es lo que va despues del @).
+Description=Home-lab puente Tuya<->MQTT del interruptor %i
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/home/macmini/homelab/tuya-%i.env
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/tuya_switch.py
+Restart=always
+RestartSec=10
+User=macmini
+
+[Install]
+WantedBy=multi-user.target

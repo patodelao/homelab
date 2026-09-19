@@ -1,0 +1,15 @@
+[Unit]
+Description=Home-lab puente Tuya<->MQTT de la ampolleta RGB
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+# La local_key es secreta: vive en tuya.env (NO en el repo, chmod 600).
+EnvironmentFile=/home/macmini/homelab/tuya.env
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/tuya_bulb.py
+Restart=always
+RestartSec=10
+User=macmini
+
+[Install]
+WantedBy=multi-user.target

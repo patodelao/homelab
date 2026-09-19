@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""
+tuya_bulb.py — puente Tuya local <-> MQTT para la ampolleta RGB (Westinghouse).
+
+Mismo patron que led_ble.py (la tira ELK-BLEDOM): expone la ampolleta como una
+LUZ en Home Assistant via MQTT Discovery. HA no necesita ninguna config: al
+arrancar, el puente publica el 'config' retenido y HA la agrega sola.
+
+  Tuya: se le habla DIRECTO por la LAN al puerto 6668 (protocolo local), sin
+        pasar por la nube ni por la app Smart Life. Hace falta la local_key,
+        que se saca UNA sola vez con `python3 -m tinytuya wizard` (ver README).
+  MQTT: broker local 127.0.0.1 (la Mosquitto de la Pi).
+
+Ventaja sobre el puente BLE: aca SI se puede LEER el estado real, asi que el
+poll refleja en HA los cambios hechos desde la app o el interruptor de pared.
+
+Config por entorno (systemd EnvironmentFile=/home/macmini/homelab/tuya.env), porque
+la local_key es un SECRETO y no va al repo:
+  TUYA_DEV_ID, TUYA_LOCAL_KEY, TUYA_IP, [TUYA_VERSION=3.5], [BROKER=127.0.0.1]
+  [TUYA_SLUG=ampolleta], [TUYA_NAME=Ampolleta]  <- cambialos para una 2da luz
+
+Corre con:  python3 tuya_bulb.py   (servicio systemd homelab-tuya).
+"""
+import colorsys
+import json
+import logging
+import os
+import time
+
+import paho.mqtt.client as mqtt
+import tinytuya
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+log = logging.getLogger("tuya")
+
+DEV_ID    = os.environ.get("TUYA_DEV_ID", "")
+LOCAL_KEY = os.environ.get("TUYA_LOCAL_KEY", "")
+DEV_IP    = os.environ.get("TUYA_IP", "")
+VERSION   = float(os.environ.get("TUYA_VERSION", "3.5"))
+BROKER    = os.environ.get("BROKER", "127.0.0.1")
+
+# SLUG identifica a ESTA ampolleta en los topics y en HA. Cambialo (junto con
+# TUYA_NAME) para correr una segunda instancia del puente sin pisar a la primera.
+SLUG  = os.environ.get("TUYA_SLUG", "ampolleta")
+NAME  = os.environ.get("TUYA_NAME", "Ampolleta")
+MODEL = os.environ.get("TUYA_MODEL", "RGB smart (Tuya)")
+
+T_SET   = "labo/actuador/%s/set"   % SLUG
+T_STATE = "labo/actuador/%s/state" % SLUG
+T_AVAIL = "labo/actuador/%s/avail" % SLUG
+T_DISC  = "homeassistant/light/labo_%s/config" % SLUG
+
+POLL_S = 8          # cada cuanto releer el estado real de la ampolleta
+
+DISCOVERY = {
+    "schema": "json",
+    "name": None,                  # hereda el del device (no duplica el id)
+    "unique_id": "labo_%s" % SLUG,
+    "command_topic": T_SET,
+    "state_topic": T_STATE,
+    "availability_topic": T_AVAIL,
+    "brightness": True,
+    "supported_color_modes": ["rgb", "color_temp"],
+    "device": {"identifiers": ["labo_%s" % SLUG], "name": NAME,
+               "manufacturer": "Tuya", "model": MODEL},
+}
+
+# Estado que publicamos a HA. color_mode dice cual de los dos manda.
+state = {"state": "OFF", "brightness": 255, "color_mode": "rgb",
+         "color": {"r": 255, "g": 255, "b": 255}, "color_temp": 300}
+
+
+def state_json():
+    s = {"state": state["state"], "brightness": state["brightness"],
+         "color_mode": state["color_mode"]}
+    if state["color_mode"] == "rgb":
+        s["color"] = state["color"]
+    else:
+        s["color_temp"] = state["color_temp"]
+    return json.dumps(s)
+
+
+class Bulb:
+    """Envuelve tinytuya: reconecta sola y nunca lanza hacia afuera."""
+
+    def __init__(self):
+        self.dev = None
+
+    def _connect(self):
+        d = tinytuya.BulbDevice(DEV_ID, DEV_IP, LOCAL_KEY)
+        d.set_version(VERSION)
+        d.set_socketPersistent(True)     # mantiene el socket abierto
+        self.dev = d
+        log.info("ampolleta Tuya conectada (%s, v%s)", DEV_IP, VERSION)
+
+    def ensure(self):
+        if self.dev is None:
+            try:
+                self._connect()
+            except Exception as e:
+                log.info("no se pudo conectar: %s", e)
+                return False
+        return True
+
+    def status(self):
+        """dict de DPS, o None si no responde."""
+        if not self.ensure():
+            return None
+        try:
+            st = self.dev.status()
+            if isinstance(st, dict) and "dps" in st:
+                return st["dps"]
+            # Un dict con 'Error' significa que respondio pero mal (key/version).
+            log.info("respuesta rara: %s", st)
+        except Exception as e:
+            log.info("status fallo: %s", e)
+        self.dev = None                  # fuerza reconexion la proxima
+        return None
+
+    def apply(self):
+        """Manda el estado deseado escribiendo los DPS directamente.
+
+        No se usan los helpers set_colour/set_brightness de tinytuya porque
+        dependen de que adivine el "bulb type" y mandan escalas equivocadas.
+        El mapping real de esta ampolleta (del wizard) es:
+          20 switch_led (bool)         21 work_mode ("white"/"colour")
+          22 bright_value_v2 (10-1000) 23 temp_value_v2 (0-1000)
+          24 colour_data_v2 = HHHH SSSS VVVV en hex (h 0-360, s/v 0-1000)
+        """
+        if not self.ensure():
+            return False
+        try:
+            if state["state"] != "ON":
+                self.dev.set_value("20", False)
+                return True
+
+            dps = {"20": True}
+            brillo = max(10, min(1000, round(state["brightness"] / 255 * 1000)))
+            if state["color_mode"] == "rgb":
+                c = state["color"]
+                h, s, _ = colorsys.rgb_to_hsv(c["r"] / 255, c["g"] / 255, c["b"] / 255)
+                # En modo color el brillo va en la V del propio color, no en el 22.
+                dps["21"] = "colour"
+                dps["24"] = "%04x%04x%04x" % (round(h * 360), round(s * 1000), brillo)
+            else:
+                # HA manda mireds (153 frio .. 500 calido) -> 0..1000 de Tuya.
+                mired = max(153, min(500, int(state["color_temp"])))
+                dps["21"] = "white"
+                dps["23"] = round((500 - mired) / (500 - 153) * 1000)
+                dps["22"] = brillo
+            self.dev.set_multiple_values(dps)
+            return True
+        except Exception as e:
+            log.info("apply fallo: %s", e)
+            self.dev = None
+            return False
+
+
+def dps_to_state(dps):
+    """Traduce los data points de Tuya al estado que entiende HA.
+
+    Las bombillas nuevas usan DPS 20-24; las viejas, 1-5. Se soportan las dos.
+    """
+    on = dps.get("20", dps.get("1"))
+    if on is not None:
+        state["state"] = "ON" if on else "OFF"
+
+    mode = dps.get("21", dps.get("2"))
+    if mode in ("colour", "color"):
+        state["color_mode"] = "rgb"
+    elif mode == "white":
+        state["color_mode"] = "color_temp"
+
+    bright = dps.get("22", dps.get("3"))
+    if isinstance(bright, int):
+        # Tuya usa 10-1000 (v2) o 25-255 (v1); normalizamos al 0-255 de HA.
+        b = round(bright / 1000 * 255) if bright > 255 else bright
+        state["brightness"] = max(1, min(255, b))
+
+    temp = dps.get("23", dps.get("4"))
+    if isinstance(temp, int):
+        # 0 (calido) .. 1000 (frio)  ->  mireds 500..153
+        t = temp / 1000 if temp > 255 else temp / 255
+        state["color_temp"] = round(500 - t * (500 - 153))
+
+    raw = dps.get("24", dps.get("5"))
+    if isinstance(raw, str) and len(raw) >= 12:
+        # colour_data_v2: HHHH SSSS VVVV en hex (H 0-360, S/V 0-1000)
+        try:
+            h = int(raw[0:4], 16) / 360.0
+            s = int(raw[4:8], 16) / 1000.0
+            v = int(raw[8:12], 16) / 1000.0
+            r, g, b = colorsys.hsv_to_rgb(h, s, v)
+            state["color"] = {"r": round(r * 255), "g": round(g * 255),
+                              "b": round(b * 255)}
+        except Exception:
+            pass
+
+
+def main():
+    if not DEV_ID or not LOCAL_KEY or not DEV_IP:
+        raise SystemExit("Faltan TUYA_DEV_ID / TUYA_LOCAL_KEY / TUYA_IP "
+                         "(ver README: se sacan con `python3 -m tinytuya wizard`)")
+
+    bulb = Bulb()
+    # paho 2.x pide declarar la version de la API de callbacks; 1.x no la
+    # conoce. Mismo patron que pi_monitor.py y pc_presence.py.
+    try:
+        cli = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)
+    except AttributeError:
+        cli = mqtt.Client()
+    cli.will_set(T_AVAIL, "offline", retain=True)
+
+    def on_connect(c, userdata, flags, rc):
+        log.info("MQTT conectado (rc=%s)", rc)
+        c.publish(T_DISC, json.dumps(DISCOVERY), retain=True)
+        c.subscribe(T_SET)
+
+    def on_message(c, userdata, msg):
+        try:
+            cmd = json.loads(msg.payload)
+        except Exception:
+            return
+        if "state" in cmd:
+            state["state"] = "ON" if str(cmd["state"]).upper() == "ON" else "OFF"
+        if "brightness" in cmd:
+            state["brightness"] = max(1, min(255, int(cmd["brightness"])))
+        if isinstance(cmd.get("color"), dict):
+            col = cmd["color"]
+            state["color"] = {"r": int(col.get("r", 255)),
+                              "g": int(col.get("g", 255)),
+                              "b": int(col.get("b", 255))}
+            state["color_mode"] = "rgb"
+        if "color_temp" in cmd:
+            state["color_temp"] = int(cmd["color_temp"])
+            state["color_mode"] = "color_temp"
+        bulb.apply()
+        c.publish(T_STATE, state_json(), retain=True)
+
+    cli.on_connect = on_connect
+    cli.on_message = on_message
+    cli.connect(BROKER, 1883, keepalive=30)
+    cli.loop_start()
+
+    last_avail = None
+    while True:
+        dps = bulb.status()
+        avail = "online" if dps else "offline"
+        if avail != last_avail:
+            cli.publish(T_AVAIL, avail, retain=True)
+            log.info("ampolleta %s", "alcanzable" if dps else "INALCANZABLE")
+            last_avail = avail
+        if dps:
+            # Refleja en HA lo que se haya cambiado desde la app o la pared.
+            dps_to_state(dps)
+            cli.publish(T_STATE, state_json(), retain=True)
+        time.sleep(POLL_S)
+
+
+if __name__ == "__main__":
+    main()

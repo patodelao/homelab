@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""
+tuya_switch.py — puente Tuya local <-> MQTT para un interruptor Smart Life.
+
+Hermano de tuya_bulb.py: expone un modulo interruptor Tuya (el que va detras
+del interruptor de pared) como una LUZ on/off en Home Assistant, via MQTT
+Discovery. Se le habla DIRECTO por la LAN (puerto 6668), sin nube ni app.
+
+Como el interruptor de pared sigue funcionando (switch_type = flip), el puente
+consulta el estado real cada POLL_S segundos: si alguien lo usa a mano, HA se
+entera enseguida.
+
+Config por entorno (systemd EnvironmentFile=~/homelab/tuya-<slug>.env), porque
+la local_key es un SECRETO y no va al repo:
+  TUYA_DEV_ID, TUYA_LOCAL_KEY, TUYA_IP, [TUYA_VERSION=3.3], [BROKER=127.0.0.1]
+  [TUYA_SLUG=interruptor], [TUYA_NAME=Interruptor], [TUYA_DP=1]
+
+El DP del rele se ve en el mapping de devices.json (codigo "switch_1").
+"""
+import json
+import logging
+import os
+import time
+
+import paho.mqtt.client as mqtt
+import tinytuya
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+log = logging.getLogger("tuya-switch")
+
+DEV_ID    = os.environ.get("TUYA_DEV_ID", "")
+LOCAL_KEY = os.environ.get("TUYA_LOCAL_KEY", "")
+DEV_IP    = os.environ.get("TUYA_IP", "")
+VERSION   = float(os.environ.get("TUYA_VERSION", "3.3"))
+BROKER    = os.environ.get("BROKER", "127.0.0.1")
+SLUG      = os.environ.get("TUYA_SLUG", "interruptor")
+NAME      = os.environ.get("TUYA_NAME", "Interruptor")
+DP        = os.environ.get("TUYA_DP", "1")
+
+T_SET   = "labo/actuador/%s/set"   % SLUG
+T_STATE = "labo/actuador/%s/state" % SLUG
+T_AVAIL = "labo/actuador/%s/avail" % SLUG
+T_DISC  = "homeassistant/light/labo_%s/config" % SLUG
+
+POLL_S      = 3     # rapido: el interruptor de pared se usa a mano
+HEARTBEAT_S = 60    # republica el estado aunque no cambie
+
+# Luz on/off, esquema por defecto de MQTT light: HA manda "ON"/"OFF" en texto.
+DISCOVERY = {
+    "name": None,                  # hereda el del device (no duplica el id)
+    "unique_id": "labo_%s" % SLUG,
+    "command_topic": T_SET,
+    "state_topic": T_STATE,
+    "availability_topic": T_AVAIL,
+    "payload_on": "ON",
+    "payload_off": "OFF",
+    "device": {"identifiers": ["labo_%s" % SLUG], "name": NAME,
+               "manufacturer": "Tuya", "model": "WiFi Single-Gang Switch"},
+}
+
+
+class Switch:
+    """Envuelve tinytuya: reconecta solo y nunca lanza hacia afuera."""
+
+    def __init__(self):
+        self.dev = None
+
+    def ensure(self):
+        if self.dev is None:
+            try:
+                d = tinytuya.OutletDevice(DEV_ID, DEV_IP, LOCAL_KEY)
+                d.set_version(VERSION)
+                d.set_socketPersistent(True)
+                self.dev = d
+                log.info("interruptor Tuya listo (%s, v%s, DP %s)", DEV_IP, VERSION, DP)
+            except Exception as e:
+                log.info("no se pudo conectar: %s", e)
+                return False
+        return True
+
+    def read(self):
+        """True/False segun el rele, o None si no responde."""
+        if not self.ensure():
+            return None
+        try:
+            st = self.dev.status()
+            if isinstance(st, dict) and DP in st.get("dps", {}):
+                return bool(st["dps"][DP])
+            log.info("respuesta rara: %s", st)
+        except Exception as e:
+            log.info("status fallo: %s", e)
+        self.dev = None
+        return None
+
+    def write(self, on):
+        if not self.ensure():
+            return False
+        try:
+            self.dev.set_value(DP, bool(on))
+            return True
+        except Exception as e:
+            log.info("set fallo: %s", e)
+            self.dev = None
+            return False
+
+
+def main():
+    if not DEV_ID or not LOCAL_KEY or not DEV_IP:
+        raise SystemExit("Faltan TUYA_DEV_ID / TUYA_LOCAL_KEY / TUYA_IP "
+                         "(se sacan con `python3 -m tinytuya wizard`)")
+
+    sw = Switch()
+    ultimo = {"on": None, "pub": 0.0}
+
+    def publicar(c, on):
+        c.publish(T_STATE, "ON" if on else "OFF", retain=True)
+        ultimo["on"], ultimo["pub"] = on, time.time()
+
+    def on_connect(c, userdata, flags, rc, properties=None):
+        log.info("MQTT conectado (%s)", rc)
+        c.publish(T_DISC, json.dumps(DISCOVERY), retain=True)
+        c.subscribe(T_SET)
+
+    def on_message(c, userdata, msg):
+        cmd = msg.payload.decode(errors="replace").strip().upper()
+        if cmd not in ("ON", "OFF"):
+            return
+        if sw.write(cmd == "ON"):
+            publicar(c, cmd == "ON")      # feedback inmediato; el poll confirma
+
+    # paho 2.x pide declarar la API de callbacks; la 1.x no la conoce.
+    try:
+        cli = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    except AttributeError:
+        cli = mqtt.Client()
+    cli.will_set(T_AVAIL, "offline", retain=True)
+    cli.on_connect = on_connect
+    cli.on_message = on_message
+    cli.connect(BROKER, 1883, keepalive=30)
+    cli.loop_start()
+
+    last_avail = None
+    while True:
+        on = sw.read()
+        avail = "online" if on is not None else "offline"
+        if avail != last_avail:
+            cli.publish(T_AVAIL, avail, retain=True)
+            log.info("interruptor %s", "alcanzable" if on is not None else "INALCANZABLE")
+            last_avail = avail
+        if on is not None and (on != ultimo["on"] or time.time() - ultimo["pub"] >= HEARTBEAT_S):
+            if on != ultimo["on"]:
+                log.info("rele -> %s", "ON" if on else "OFF")
+            publicar(cli, on)
+        time.sleep(POLL_S)
+
+
+if __name__ == "__main__":
+    main()

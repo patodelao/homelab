@@ -1,0 +1,18 @@
+[Unit]
+Description=Home-lab push de alertas a ntfy (celu)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=macmini
+# Credenciales y topic NO van en git: se leen de un archivo de entorno que creás
+# en la Pi (ver push.env.example). Copiá push.env.example a /home/macmini/homelab/push.env
+# y completá tus valores.
+EnvironmentFile=/home/macmini/homelab/push.env
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/homelab_push.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+[Unit]
+# El Mac mini con Linux queda APAGADO tras un corte de luz: macOS activa el
+# encendido automatico, Linux no. Es el bit AFTERG3_EN (bit 0) del registro
+# GEN_PMCON_3 (0xa4) del controlador LPC Intel en 00:1f.0 (8086:9c43).
+# 0 = vuelve a encender solo al volver la luz. Se toca SOLO ese bit (mascara 01).
+Description=Mac mini: encender solo tras un corte de luz
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/setpci -s 00:1f.0 0xa4.b=00:01
+
+[Install]
+WantedBy=multi-user.target
