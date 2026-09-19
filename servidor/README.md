@@ -28,6 +28,7 @@ RetroPie (ver [`../retropie/`](../retropie)).
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
 | `homelab-cam` / `homelab-gallery` | Fotos periódicas del esp32cam + galería web |
 | `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
+| `cron` → `backup-servidor.sh` | Respaldo semanal (domingos 04:00) de HA, broker y `.env` en `~/backups`, rotando 4 |
 
 Todos los servicios de Python usan un **único entorno virtual**: `~/venv`
 (paho-mqtt, requests, tinytuya, bleak, aiomqtt).

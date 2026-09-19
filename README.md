@@ -96,7 +96,7 @@ del home-lab.
 ## Pendientes
 
 - **Reservas DHCP** en el router (tabla de arriba).
-- **Respaldo automático del servidor**: el script de la Pi también respaldaba
-  RetroPie; falta uno propio para el Mac (HA, broker y configuración).
+- Bajar cada tanto un respaldo al PC: `scp homelab:~/backups/*.tar.gz D:\migracion-macmini\`
+  (los respaldos viven en el mismo disco que protegen).
 - Automatización *PC apagado → apagar TV*: pasar de `while` a `until`, para que
   mande el IR aunque la tira aparezca no disponible.

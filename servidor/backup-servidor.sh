@@ -1,0 +1,82 @@
+#!/bin/bash
+# backup-servidor.sh - respaldo del servidor del home-lab (Mac mini).
+#
+# Guarda lo IRRECUPERABLE: la configuracion de Home Assistant (automatizaciones,
+# entidades, cuentas y su historial), el broker (usuarios y mensajes retenidos),
+# los .env con las claves locales de Tuya y ntfy, y las unidades de systemd.
+# No guarda lo que se baja de nuevo (imagen de Docker, paquetes, el venv).
+#
+# Lo corre root (cron), porque lee /etc/mosquitto/passwd y /var/lib/mosquitto.
+# Destino: /home/macmini/backups, FUERA de ~/homelab para no respaldarse a si
+# mismo. Deja los ultimos $RETENER y borra los mas viejos.
+#
+# Restaurar todo:      sudo tar -xzf <archivo>.tar.gz -C /
+# Restaurar historial: tar -xzOf <archivo>.tar.gz home-assistant_v2.db > \
+#                        /home/macmini/homelab/ha-config/home-assistant_v2.db
+#   (va aparte porque en el archivo esta en la raiz: es la copia consistente,
+#    no la del directorio de HA, que se excluye por estar en uso)
+#
+# OJO: queda en el MISMO disco. Si el disco muere, se pierde con el. Bajarlo al
+# PC cada tanto:  scp homelab:~/backups/*.tar.gz D:\migracion-macmini\
+
+set -u
+DEST=/home/macmini/backups
+RETENER=4
+HOY=$(date +%Y%m%d-%H%M)
+ARCHIVO=$DEST/homelab-$HOY.tar.gz
+TMP=$(mktemp -d)
+HA=/home/macmini/homelab/ha-config
+
+mkdir -p "$DEST"
+exec >> "$DEST/backup.log" 2>&1
+trap 'rm -rf "$TMP"' EXIT
+echo "=== $(date) : inicio ==="
+
+# 1) Home Assistant usa SQLite y esta escribiendo: copiarlo tal cual da un
+#    archivo corrupto. sqlite3 .backup hace una copia consistente en caliente.
+if [ -f "$HA/home-assistant_v2.db" ]; then
+    if sqlite3 "$HA/home-assistant_v2.db" ".backup '$TMP/home-assistant_v2.db'"; then
+        echo "historial de HA: copia consistente ($(du -h "$TMP/home-assistant_v2.db" | cut -f1))"
+    else
+        echo "historial de HA: NO se pudo copiar; sigo con el resto"
+    fi
+fi
+
+# 2) Ficha del servidor, para saber que habia si hay que rearmarlo de cero
+{
+    echo "fecha:     $(date)"
+    echo "equipo:    $(hostname) - $(grep PRETTY_NAME /etc/os-release | cut -d= -f2-)"
+    echo "ip:        $(hostname -I)"
+    echo "HA:        $(cat $HA/.HA_VERSION 2>/dev/null) en $(docker inspect -f '{{.Config.Image}}' homeassistant 2>/dev/null)"
+    echo
+    echo "--- servicios activos del home-lab ---"
+    systemctl list-units --type=service --state=running --no-legend 'homelab-*' 'mosquitto*' 'docker*' | awk '{print $1}'
+    echo
+    echo "--- paquetes del venv ---"
+    /home/macmini/venv/bin/pip list --format=freeze 2>/dev/null
+} > "$TMP/ficha-servidor.txt"
+
+# 3) El respaldo
+tar -czf "$ARCHIVO" --warning=no-file-changed --ignore-failed-read \
+    --exclude='__pycache__' --exclude='*.db-wal' --exclude='*.db-shm' \
+    --exclude='home/macmini/homelab/ha-config/home-assistant_v2.db' \
+    --exclude='*.log.1' --exclude='deps' --exclude='tts' \
+    -C "$TMP" home-assistant_v2.db ficha-servidor.txt \
+    -C / home/macmini/homelab home/macmini/devices.json home/macmini/tinytuya.json \
+    etc/mosquitto var/lib/mosquitto etc/ssh/sshd_config.d etc/cron.d/homelab-backup \
+    $(cd / && ls -d etc/systemd/system/homelab-*.service etc/systemd/system/mac-autoencendido.service 2>/dev/null)
+
+if [ -s "$ARCHIVO" ]; then
+    echo "listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1), $(tar -tzf "$ARCHIVO" | wc -l) archivos)"
+    chown macmini:macmini "$ARCHIVO"
+else
+    echo "ERROR: el respaldo salio vacio"
+    exit 1
+fi
+
+# 4) Rotacion
+ls -1t "$DEST"/homelab-*.tar.gz 2>/dev/null | tail -n +$((RETENER + 1)) | while read -r v; do
+    echo "borro viejo: $(basename "$v")"
+    rm -f "$v"
+done
+echo "=== $(date) : fin ($(ls -1 "$DEST"/homelab-*.tar.gz | wc -l) respaldos guardados) ==="
