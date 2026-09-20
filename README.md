@@ -19,6 +19,7 @@ Assistant** y un **broker MQTT**, y los dispositivos de la casa controlados
 | Interruptor de la luz de arriba | pieza | WiFi, Tuya local (v3.3) | `light.luz_pieza` | [`tuya/`](tuya) |
 | Tira LED ELK-BLEDOM | escritorio | Bluetooth desde el servidor | `light.tira_led` | [`led/`](led) |
 | Nodo relé ESP-01S | *(sin instalar)* | WiFi, MQTT | `light.rele` | [`nodos/esp01_relay/`](nodos/esp01_relay) |
+| **HomeDeck** (control de escritorio) | escritorio | WiFi, MQTT | nodo `homedeck` | [`nodos/homedeck/`](nodos/homedeck) |
 
 Para **sumar una luz o un interruptor Smart Life**:
 [`tuya/AGREGAR-AMPOLLETA.txt`](tuya/AGREGAR-AMPOLLETA.txt) (~5 minutos).
@@ -30,6 +31,10 @@ Para **sumar una luz o un interruptor Smart Life**:
 | Living | La ampolleta se enciende **20:30 → 23:00**, al mínimo y cálida, **solo si hay alguien en casa** |
 | Pieza | La luz de techo se enciende **1 h después del atardecer** y se apaga a las **02:00**; si la vuelvo a encender de madrugada, se apaga sola 2 h después |
 | Pieza | La tira LED se enciende **en blanco** cada vez que enciendo el monitor (se alimenta de su USB) |
+
+Y se puede mandar de tres formas: por **voz** ([`voz/`](voz/README.md)), desde el
+**panel de HA** en el celular, o desde el **HomeDeck** sobre el escritorio
+([`nodos/homedeck/`](nodos/homedeck/README.md)).
 
 El detalle de cada una, y cómo se calcula "hay alguien en casa", está en
 [`homeassistant/README.md`](homeassistant/README.md).
@@ -90,7 +95,7 @@ Sin reserva, y no la necesitan:
 | [`camara/`](camara) | Captura de fotos del esp32cam y galería web |
 | [`homeassistant/`](homeassistant) | El panel, las automatizaciones y la presencia de Home Assistant |
 | [`pc/`](pc) | Presencia del PC de escritorio (apagar la TV al apagarlo) |
-| [`nodos/`](nodos) | Firmware de los nodos ESP del home-lab |
+| [`nodos/`](nodos) | Firmware de los nodos ESP del home-lab, incluido el **HomeDeck** (el reloj redondo convertido en control de casa) |
 | [`retropie/`](retropie) | La Raspberry Pi, ahora solo consola de emulación |
 
 ## Convenciones MQTT

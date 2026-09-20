@@ -135,6 +135,21 @@ nada, el navegador no está llegando a HA (dirección vieja, HTTPS, o la red).
 
 ## Gotchas
 
+- **Renombrar un dispositivo en la interfaz renombra sus `entity_id`.** Al pasar
+  el celular de "Celular" a "Celu Alonso", `sensor.celular_battery_level` paso a
+  ser `sensor.celu_alonso_battery_level`, y el panel quedo mostrando "entidad
+  desconocida". Peor: la entidad del **WiFi Connection volvio a quedar
+  deshabilitada**, que es de donde sacaba la presencia. Si se renombra un
+  dispositivo, revisar el panel y `configuration.yaml`.
+- **La zona "Home" de HA hay que mirarla el primer dia.** Quedo puesta a 84 km de
+  la casa (de la instalacion), y con eso: `person.<nombre>` nunca decia `home`,
+  el clima del panel era de otra ciudad y el **atardecer se calculaba mal** — o
+  sea, la luz de la pieza se habria encendido a la hora equivocada. Se arregla en
+  *Ajustes → Sistema → General*, o en `.storage/core.config` con HA detenido. La
+  integracion del clima (`met`) sigue a la casa sola (`track_home: true`).
+- **`battery_state` no es el nivel**: es el estado de carga (`charging`,
+  `discharging`, `full`). El porcentaje es `battery_level`.
+
 - **Ver el estado de las entidades desde la consola**, sin abrir la interfaz ni
   pedir un token: la base del historial es SQLite.
 

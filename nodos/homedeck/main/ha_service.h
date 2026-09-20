@@ -1,0 +1,93 @@
+/*
+ * ha_service.h — La casa, vista desde el HomeDeck.
+ *
+ * Mantiene en memoria el estado de las luces y del servidor escuchando los
+ * mismos topics MQTT que usa Home Assistant, y publica los comandos en el
+ * topic de cada actuador. Es decir: el HomeDeck le habla DIRECTO a los puentes
+ * del servidor, no a la API de HA. Ventajas de hacerlo así:
+ *
+ *   - no hace falta un token de HA compilado en el firmware;
+ *   - si HA se cae, las luces siguen respondiendo (los puentes son autónomos);
+ *   - el estado llega solo, retenido: apenas conecta ya sabe cómo está todo.
+ *
+ * Las escenas sí pasan por HA (son scripts suyos): se piden publicando el
+ * nombre en labo/escena/set, que una automatización traduce a script.turn_on.
+ *
+ * Los callbacks de MQTT corren en la tarea del cliente: acá solo se copian
+ * datos a memoria y se sube un contador de generación. La UI compara ese
+ * contador en su propio timer y se redibuja cuando cambió.
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    HA_LUZ_AMPOLLETA = 0,   /* living, Tuya RGB+blanco: brillo y temperatura */
+    HA_LUZ_PIEZA,           /* interruptor de techo: solo on/off */
+    HA_LUZ_TIRA,            /* tira LED del escritorio: brillo y color */
+    HA_LUZ_COUNT
+} ha_luz_t;
+
+typedef struct {
+    bool online;            /* el puente la alcanza (avail = online) */
+    bool on;
+    uint8_t brillo;         /* 1..255; 0 si la luz no tiene regulación */
+    uint16_t temp_mired;    /* 153 (fría) .. 500 (cálida); 0 si no aplica */
+    uint8_t r, g, b;        /* color actual, si la luz es de color */
+    bool modo_color;        /* true = está en color; false = blanco/temperatura */
+} ha_luz_state_t;
+
+typedef struct {
+    bool online;
+    float temp_c;
+    float cpu_pct;
+    float disco_pct;
+    uint32_t encendido_min;
+} ha_servidor_t;
+
+/* Arranca las suscripciones. Llamar DESPUÉS de mqtt_hub_init(). */
+void ha_service_init(void);
+
+/* Nombre para mostrar de cada luz ("Ampolleta", "Luz de techo", "Tira LED"). */
+const char *ha_luz_nombre(ha_luz_t luz);
+
+/* Qué sabe hacer cada luz, para que la UI no dibuje controles inútiles. */
+bool ha_luz_tiene_brillo(ha_luz_t luz);
+bool ha_luz_tiene_color(ha_luz_t luz);
+bool ha_luz_tiene_temperatura(ha_luz_t luz);
+
+/* Copia el estado actual. Devuelve false si el índice no existe. */
+bool ha_luz_get(ha_luz_t luz, ha_luz_state_t *out);
+
+/* Comandos. Son "dispara y olvida": el estado real vuelve por MQTT cuando el
+ * puente confirma, así que la UI no debe asumir que el cambio ya ocurrió. */
+void ha_luz_set_on(ha_luz_t luz, bool on);
+void ha_luz_toggle(ha_luz_t luz);
+void ha_luz_set_brillo(ha_luz_t luz, uint8_t brillo);        /* 1..255 */
+void ha_luz_set_temperatura(ha_luz_t luz, uint16_t mired);   /* 153..500 */
+void ha_luz_set_rgb(ha_luz_t luz, uint8_t r, uint8_t g, uint8_t b);
+
+/* Cuántas luces están encendidas ahora (para el resumen de la casa). */
+int ha_luces_encendidas(void);
+
+/* Escenas de HA: "buenas_noches", "modo_peli", "modo_escritorio". */
+void ha_escena(const char *nombre);
+
+/* Salud del servidor (topics labo/sensor/macmini). */
+bool ha_servidor_get(ha_servidor_t *out);
+
+/* Presencia, publicada por HA en labo/estado/presencia. */
+bool ha_hay_alguien(void);
+
+/* Sube cada vez que cambia CUALQUIER dato. La UI guarda el valor y se redibuja
+ * solo cuando cambió, en vez de repintar en cada vuelta del timer. */
+uint32_t ha_generacion(void);
+
+#ifdef __cplusplus
+}
+#endif

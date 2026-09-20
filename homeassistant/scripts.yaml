@@ -1,0 +1,51 @@
+# scripts.yaml - escenas: una orden, varias cosas a la vez.
+#
+# Cada una se puede pedir por voz (ver custom_sentences/es/casa.yaml) o tocar
+# en el panel. Van con continue_on_error porque la ampolleta del living a veces
+# esta sin WiFi: que falle esa no debe cortar el resto de la escena.
+buenas_noches:
+  alias: Buenas noches
+  icon: mdi:sleep
+  mode: single
+  sequence:
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id:
+          - light.ampolleta
+          - light.luz_pieza
+          - light.tira_led
+
+modo_peli:
+  alias: Modo peli
+  icon: mdi:movie-open
+  mode: single
+  sequence:
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: light.luz_pieza
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.tira_led
+      data:
+        brightness_pct: 15
+        rgb_color: [255, 110, 40]
+
+modo_escritorio:
+  alias: Modo escritorio
+  icon: mdi:desk-lamp
+  mode: single
+  sequence:
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.tira_led
+      data:
+        brightness_pct: 100
+        rgb_color: [255, 255, 255]
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.luz_pieza

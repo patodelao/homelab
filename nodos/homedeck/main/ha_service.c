@@ -1,0 +1,291 @@
+/*
+ * ha_service.c — Estado de la casa por MQTT. Ver ha_service.h.
+ */
+#include "ha_service.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "cJSON.h"
+#include "esp_log.h"
+
+#include "mqtt_hub.h"
+
+static const char *TAG = "ha";
+
+/* Cada luz: su slug en los topics y qué controles admite. El orden debe
+ * coincidir con ha_luz_t. */
+typedef struct {
+    const char *slug;
+    const char *nombre;
+    bool json;          /* true: payload JSON (schema json de HA)
+                         * false: texto plano "ON"/"OFF" */
+    bool brillo;
+    bool color;
+    bool temperatura;
+} luz_def_t;
+
+static const luz_def_t LUCES[HA_LUZ_COUNT] = {
+    [HA_LUZ_AMPOLLETA] = { "ampolleta", "Ampolleta",     true,  true,  true,  true  },
+    [HA_LUZ_PIEZA]     = { "luz_pieza",  "Luz de techo", false, false, false, false },
+    [HA_LUZ_TIRA]      = { "led",        "Tira LED",     true,  true,  true,  false },
+};
+
+static ha_luz_state_t s_luz[HA_LUZ_COUNT];
+static ha_servidor_t  s_srv;
+static bool s_presencia;
+static uint32_t s_gen;
+
+static void cambio(void) { s_gen++; }
+
+/* ---------------------------------------------------------------- utilidades */
+
+/* Los callbacks de MQTT entregan topic y payload SIN terminador, así que todo
+ * lo que venga de la red se copia a un buffer propio antes de usarlo. */
+static void copiar(char *dst, size_t dst_len, const char *src, int src_len)
+{
+    int n = (src_len < (int)dst_len - 1) ? src_len : (int)dst_len - 1;
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+/* Devuelve el índice de la luz cuyo slug aparece en el topic, o -1. */
+static int luz_por_topic(const char *topic)
+{
+    for (int i = 0; i < HA_LUZ_COUNT; i++) {
+        char frag[32];
+        snprintf(frag, sizeof(frag), "/%s/", LUCES[i].slug);
+        if (strstr(topic, frag)) return i;
+    }
+    return -1;
+}
+
+/* ------------------------------------------------------------- suscripciones */
+
+/* labo/actuador/<slug>/avail -> "online" / "offline" */
+static void on_avail(const char *topic, int topic_len,
+                     const char *data, int data_len, void *arg)
+{
+    (void)arg;
+    char t[96], d[16];
+    copiar(t, sizeof(t), topic, topic_len);
+    copiar(d, sizeof(d), data, data_len);
+    int i = luz_por_topic(t);
+    if (i < 0) return;
+    bool online = (strcmp(d, "online") == 0);
+    if (s_luz[i].online != online) {
+        s_luz[i].online = online;
+        cambio();
+    }
+}
+
+/* labo/actuador/<slug>/state
+ *   luz JSON:  {"state":"ON","brightness":180,"color_mode":"rgb","color":{...}}
+ *   luz plana: "ON" / "OFF"
+ */
+static void on_state(const char *topic, int topic_len,
+                     const char *data, int data_len, void *arg)
+{
+    (void)arg;
+    char t[96], d[256];
+    copiar(t, sizeof(t), topic, topic_len);
+    copiar(d, sizeof(d), data, data_len);
+    int i = luz_por_topic(t);
+    if (i < 0) return;
+    ha_luz_state_t *st = &s_luz[i];
+
+    if (!LUCES[i].json) {
+        bool on = (strcmp(d, "ON") == 0);
+        if (st->on != on) { st->on = on; cambio(); }
+        return;
+    }
+
+    cJSON *j = cJSON_Parse(d);
+    if (!j) return;
+
+    const cJSON *e = cJSON_GetObjectItem(j, "state");
+    if (cJSON_IsString(e)) st->on = (strcmp(e->valuestring, "ON") == 0);
+
+    e = cJSON_GetObjectItem(j, "brightness");
+    if (cJSON_IsNumber(e)) st->brillo = (uint8_t)e->valueint;
+
+    e = cJSON_GetObjectItem(j, "color_temp");
+    if (cJSON_IsNumber(e)) st->temp_mired = (uint16_t)e->valueint;
+
+    e = cJSON_GetObjectItem(j, "color_mode");
+    if (cJSON_IsString(e)) st->modo_color = (strcmp(e->valuestring, "rgb") == 0);
+
+    const cJSON *c = cJSON_GetObjectItem(j, "color");
+    if (cJSON_IsObject(c)) {
+        const cJSON *r = cJSON_GetObjectItem(c, "r");
+        const cJSON *g = cJSON_GetObjectItem(c, "g");
+        const cJSON *b = cJSON_GetObjectItem(c, "b");
+        if (cJSON_IsNumber(r)) st->r = (uint8_t)r->valueint;
+        if (cJSON_IsNumber(g)) st->g = (uint8_t)g->valueint;
+        if (cJSON_IsNumber(b)) st->b = (uint8_t)b->valueint;
+    }
+    cJSON_Delete(j);
+    cambio();
+}
+
+/* labo/sensor/macmini/<magnitud> -> número en texto */
+static void on_sensor(const char *topic, int topic_len,
+                      const char *data, int data_len, void *arg)
+{
+    (void)arg;
+    char t[96], d[32];
+    copiar(t, sizeof(t), topic, topic_len);
+    copiar(d, sizeof(d), data, data_len);
+    float v = strtof(d, NULL);
+
+    if      (strstr(t, "/temp"))   s_srv.temp_c = v;
+    else if (strstr(t, "/cpu"))    s_srv.cpu_pct = v;
+    else if (strstr(t, "/disco"))  s_srv.disco_pct = v;
+    else if (strstr(t, "/uptime")) s_srv.encendido_min = (uint32_t)v;
+    else return;
+    cambio();
+}
+
+/* labo/nodo/macmini/status -> "online" / "offline" (con last-will) */
+static void on_servidor(const char *topic, int topic_len,
+                        const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[16];
+    copiar(d, sizeof(d), data, data_len);
+    bool online = (strcmp(d, "online") == 0);
+    if (s_srv.online != online) { s_srv.online = online; cambio(); }
+}
+
+/* labo/estado/presencia -> "on" / "off" (lo publica una automatización de HA) */
+static void on_presencia(const char *topic, int topic_len,
+                         const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[16];
+    copiar(d, sizeof(d), data, data_len);
+    bool hay = (strcmp(d, "on") == 0 || strcmp(d, "home") == 0);
+    if (s_presencia != hay) { s_presencia = hay; cambio(); }
+}
+
+void ha_service_init(void)
+{
+    /* Un solo filtro con comodín por familia: el broker manda los retenidos
+     * apenas nos suscribimos, así que el estado inicial llega sin pedirlo. */
+    mqtt_hub_subscribe("labo/actuador/+/state", on_state, NULL);
+    mqtt_hub_subscribe("labo/actuador/+/avail", on_avail, NULL);
+    mqtt_hub_subscribe("labo/sensor/macmini/+", on_sensor, NULL);
+    mqtt_hub_subscribe("labo/nodo/macmini/status", on_servidor, NULL);
+    mqtt_hub_subscribe("labo/estado/presencia", on_presencia, NULL);
+    ESP_LOGI(TAG, "escuchando la casa");
+}
+
+/* -------------------------------------------------------------- consultas */
+
+const char *ha_luz_nombre(ha_luz_t luz)
+{
+    return (luz < HA_LUZ_COUNT) ? LUCES[luz].nombre : "?";
+}
+
+bool ha_luz_tiene_brillo(ha_luz_t luz)
+{
+    return (luz < HA_LUZ_COUNT) && LUCES[luz].brillo;
+}
+
+bool ha_luz_tiene_color(ha_luz_t luz)
+{
+    return (luz < HA_LUZ_COUNT) && LUCES[luz].color;
+}
+
+bool ha_luz_tiene_temperatura(ha_luz_t luz)
+{
+    return (luz < HA_LUZ_COUNT) && LUCES[luz].temperatura;
+}
+
+bool ha_luz_get(ha_luz_t luz, ha_luz_state_t *out)
+{
+    if (luz >= HA_LUZ_COUNT || !out) return false;
+    *out = s_luz[luz];
+    return true;
+}
+
+int ha_luces_encendidas(void)
+{
+    int n = 0;
+    for (int i = 0; i < HA_LUZ_COUNT; i++)
+        if (s_luz[i].online && s_luz[i].on) n++;
+    return n;
+}
+
+bool ha_servidor_get(ha_servidor_t *out)
+{
+    if (!out) return false;
+    *out = s_srv;
+    return true;
+}
+
+bool ha_hay_alguien(void) { return s_presencia; }
+
+uint32_t ha_generacion(void) { return s_gen; }
+
+/* --------------------------------------------------------------- comandos */
+
+static void publicar_set(ha_luz_t luz, const char *payload)
+{
+    char topic[64];
+    snprintf(topic, sizeof(topic), "labo/actuador/%s/set", LUCES[luz].slug);
+    mqtt_hub_publish(topic, payload, 0, false);
+    ESP_LOGI(TAG, "%s <- %s", LUCES[luz].slug, payload);
+}
+
+void ha_luz_set_on(ha_luz_t luz, bool on)
+{
+    if (luz >= HA_LUZ_COUNT) return;
+    if (LUCES[luz].json) {
+        publicar_set(luz, on ? "{\"state\":\"ON\"}" : "{\"state\":\"OFF\"}");
+    } else {
+        publicar_set(luz, on ? "ON" : "OFF");
+    }
+}
+
+void ha_luz_toggle(ha_luz_t luz)
+{
+    if (luz >= HA_LUZ_COUNT) return;
+    ha_luz_set_on(luz, !s_luz[luz].on);
+}
+
+void ha_luz_set_brillo(ha_luz_t luz, uint8_t brillo)
+{
+    if (luz >= HA_LUZ_COUNT || !LUCES[luz].brillo) return;
+    if (brillo < 1) brillo = 1;
+    char buf[64];
+    snprintf(buf, sizeof(buf), "{\"state\":\"ON\",\"brightness\":%u}", brillo);
+    publicar_set(luz, buf);
+}
+
+void ha_luz_set_temperatura(ha_luz_t luz, uint16_t mired)
+{
+    if (luz >= HA_LUZ_COUNT || !LUCES[luz].temperatura) return;
+    if (mired < 153) mired = 153;
+    if (mired > 500) mired = 500;
+    char buf[64];
+    snprintf(buf, sizeof(buf), "{\"state\":\"ON\",\"color_temp\":%u}", mired);
+    publicar_set(luz, buf);
+}
+
+void ha_luz_set_rgb(ha_luz_t luz, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (luz >= HA_LUZ_COUNT || !LUCES[luz].color) return;
+    char buf[96];
+    snprintf(buf, sizeof(buf),
+             "{\"state\":\"ON\",\"color\":{\"r\":%u,\"g\":%u,\"b\":%u}}", r, g, b);
+    publicar_set(luz, buf);
+}
+
+void ha_escena(const char *nombre)
+{
+    if (!nombre) return;
+    mqtt_hub_publish("labo/escena/set", nombre, 0, false);
+    ESP_LOGI(TAG, "escena: %s", nombre);
+}

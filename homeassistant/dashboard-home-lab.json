@@ -8,22 +8,39 @@
       "type": "sections",
       "max_columns": 2,
       "badges": [
-        { "type": "entity", "entity": "binary_sensor.alguien_en_casa", "name": "En casa" },
-        { "type": "entity", "entity": "sensor.sun_next_setting", "name": "Atardecer" }
+        {
+          "type": "entity",
+          "entity": "binary_sensor.alguien_en_casa",
+          "name": "En casa"
+        },
+        {
+          "type": "entity",
+          "entity": "sensor.sun_next_setting",
+          "name": "Atardecer"
+        }
       ],
       "sections": [
         {
           "type": "grid",
           "cards": [
-            { "type": "heading", "heading": "Living", "heading_style": "title", "icon": "mdi:sofa" },
+            {
+              "type": "heading",
+              "heading": "Living",
+              "heading_style": "title",
+              "icon": "mdi:sofa"
+            },
             {
               "type": "tile",
               "entity": "light.ampolleta",
               "name": "Ampolleta",
               "features_position": "bottom",
               "features": [
-                { "type": "light-brightness" },
-                { "type": "light-color-temp" }
+                {
+                  "type": "light-brightness"
+                },
+                {
+                  "type": "light-color-temp"
+                }
               ]
             },
             {
@@ -35,20 +52,33 @@
         {
           "type": "grid",
           "cards": [
-            { "type": "heading", "heading": "Pieza", "heading_style": "title", "icon": "mdi:bed" },
+            {
+              "type": "heading",
+              "heading": "Pieza",
+              "heading_style": "title",
+              "icon": "mdi:bed"
+            },
             {
               "type": "tile",
               "entity": "light.luz_pieza",
               "name": "Luz de techo",
               "features_position": "bottom",
-              "features": [{ "type": "toggle" }]
+              "features": [
+                {
+                  "type": "toggle"
+                }
+              ]
             },
             {
               "type": "tile",
               "entity": "light.tira_led",
               "name": "Tira LED",
               "features_position": "bottom",
-              "features": [{ "type": "light-brightness" }]
+              "features": [
+                {
+                  "type": "light-brightness"
+                }
+              ]
             },
             {
               "type": "markdown",
@@ -59,16 +89,87 @@
         {
           "type": "grid",
           "cards": [
-            { "type": "heading", "heading": "Estado de la casa", "heading_style": "title", "icon": "mdi:map-marker-account" },
-            { "type": "tile", "entity": "binary_sensor.alguien_en_casa", "name": "Hay alguien en casa" },
-            { "type": "tile", "entity": "person.patricio", "name": "Patricio" },
-            { "type": "tile", "entity": "sensor.celular_wi_fi_connection", "name": "WiFi del celular" },
+            {
+              "type": "heading",
+              "heading": "Estado de la casa",
+              "heading_style": "title",
+              "icon": "mdi:map-marker-account"
+            },
+            {
+              "type": "tile",
+              "entity": "binary_sensor.alguien_en_casa",
+              "name": "Hay alguien en casa"
+            },
+            {
+              "type": "tile",
+              "entity": "person.patricio",
+              "name": "Patricio"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.celu_alonso_wi_fi_connection",
+              "name": "WiFi del celular"
+            },
             {
               "type": "weather-forecast",
               "entity": "weather.forecast_casa",
               "forecast_type": "daily",
               "show_current": true,
               "show_forecast": true
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Escenas",
+              "heading_style": "title",
+              "icon": "mdi:movie-open"
+            },
+            {
+              "type": "tile",
+              "entity": "script.buenas_noches",
+              "name": "Buenas noches",
+              "icon": "mdi:sleep",
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.buenas_noches"
+                }
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "script.modo_peli",
+              "name": "Modo peli",
+              "icon": "mdi:movie-open",
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.modo_peli"
+                }
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "script.modo_escritorio",
+              "name": "Modo escritorio",
+              "icon": "mdi:desk-lamp",
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.modo_escritorio"
+                }
+              }
+            },
+            {
+              "type": "markdown",
+              "content": "Por voz: **\"oquéi nabu, buenas noches\"**, **\"modo peli\"**, **\"modo escritorio\"**."
             }
           ]
         }
@@ -81,25 +182,64 @@
       "type": "sections",
       "max_columns": 2,
       "badges": [
-        { "type": "entity", "entity": "binary_sensor.servidor", "name": "Servidor" },
-        { "type": "entity", "entity": "sensor.servidor_temperatura", "name": "Temp" }
+        {
+          "type": "entity",
+          "entity": "binary_sensor.servidor",
+          "name": "Servidor"
+        },
+        {
+          "type": "entity",
+          "entity": "sensor.servidor_temperatura",
+          "name": "Temp"
+        }
       ],
       "sections": [
         {
           "type": "grid",
           "cards": [
-            { "type": "heading", "heading": "Servidor (Mac mini)", "heading_style": "title", "icon": "mdi:server" },
-            { "type": "tile", "entity": "binary_sensor.servidor", "name": "Conexión" },
-            { "type": "tile", "entity": "sensor.servidor_temperatura", "name": "Temperatura" },
-            { "type": "tile", "entity": "sensor.servidor_cpu", "name": "CPU" },
-            { "type": "tile", "entity": "sensor.servidor_disco", "name": "Disco" },
-            { "type": "tile", "entity": "sensor.servidor_encendido", "name": "Encendido" },
+            {
+              "type": "heading",
+              "heading": "Servidor (Mac mini)",
+              "heading_style": "title",
+              "icon": "mdi:server"
+            },
+            {
+              "type": "tile",
+              "entity": "binary_sensor.servidor",
+              "name": "Conexión"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.servidor_temperatura",
+              "name": "Temperatura"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.servidor_cpu",
+              "name": "CPU"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.servidor_disco",
+              "name": "Disco"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.servidor_encendido",
+              "name": "Encendido"
+            },
             {
               "type": "history-graph",
               "hours_to_show": 24,
               "entities": [
-                { "entity": "sensor.servidor_temperatura", "name": "Temp" },
-                { "entity": "sensor.servidor_cpu", "name": "CPU" }
+                {
+                  "entity": "sensor.servidor_temperatura",
+                  "name": "Temp"
+                },
+                {
+                  "entity": "sensor.servidor_cpu",
+                  "name": "CPU"
+                }
               ]
             }
           ]
@@ -107,27 +247,65 @@
         {
           "type": "grid",
           "cards": [
-            { "type": "heading", "heading": "Celular", "heading_style": "title", "icon": "mdi:cellphone" },
-            { "type": "tile", "entity": "sensor.celular_battery_level", "name": "Batería" },
-            { "type": "tile", "entity": "sensor.celular_battery_state", "name": "Carga" },
-            { "type": "tile", "entity": "device_tracker.celular", "name": "Ubicación" }
+            {
+              "type": "heading",
+              "heading": "Celular",
+              "heading_style": "title",
+              "icon": "mdi:cellphone"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.celu_alonso_battery_level",
+              "name": "Batería"
+            },
+            {
+              "type": "tile",
+              "entity": "device_tracker.celular",
+              "name": "Ubicación"
+            }
           ]
         },
         {
           "type": "grid",
           "cards": [
-            { "type": "heading", "heading": "Automatizaciones", "heading_style": "title", "icon": "mdi:robot" },
+            {
+              "type": "heading",
+              "heading": "Automatizaciones",
+              "heading_style": "title",
+              "icon": "mdi:robot"
+            },
             {
               "type": "entities",
               "show_header_toggle": false,
               "entities": [
-                { "entity": "automation.living_ampolleta_noche_on", "name": "Living: ampolleta 20:30" },
-                { "entity": "automation.living_ampolleta_noche_off", "name": "Living: apagar 23:00" },
-                { "entity": "automation.pieza_luz_atardecer", "name": "Pieza: luz al atardecer +1 h" },
-                { "entity": "automation.pieza_luz_apagar_2am", "name": "Pieza: apagar 02:00" },
-                { "entity": "automation.pieza_luz_timer_2h", "name": "Pieza: timer de 2 h" },
-                { "entity": "automation.pieza_tira_led_monitor", "name": "Pieza: tira LED con el monitor" },
-                { "entity": "automation.pc_apagado_apagar_tv_verificado", "name": "PC apagado: apagar TV (en pausa)" }
+                {
+                  "entity": "automation.living_ampolleta_noche_on",
+                  "name": "Living: ampolleta 20:30"
+                },
+                {
+                  "entity": "automation.living_ampolleta_noche_off",
+                  "name": "Living: apagar 23:00"
+                },
+                {
+                  "entity": "automation.pieza_luz_atardecer",
+                  "name": "Pieza: luz al atardecer +1 h"
+                },
+                {
+                  "entity": "automation.pieza_luz_apagar_2am",
+                  "name": "Pieza: apagar 02:00"
+                },
+                {
+                  "entity": "automation.pieza_luz_timer_2h",
+                  "name": "Pieza: timer de 2 h"
+                },
+                {
+                  "entity": "automation.pieza_tira_led_monitor",
+                  "name": "Pieza: tira LED con el monitor"
+                },
+                {
+                  "entity": "automation.pc_apagado_apagar_tv_verificado",
+                  "name": "PC apagado: apagar TV (en pausa)"
+                }
               ]
             },
             {

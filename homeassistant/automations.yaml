@@ -169,3 +169,40 @@
       - condition: template
         value_template: '{{ repeat.index >= 3 }}'
   mode: single
+
+# --- Puente con el HomeDeck (el control de escritorio) ---------------------
+# El HomeDeck habla MQTT, no la API de HA: para las luces le alcanza con los
+# topics de los puentes, pero las escenas son scripts de HA. Esta automatizacion
+# es el traductor: nombre de escena -> script.turn_on.
+- id: homedeck_escenas
+  alias: HomeDeck - ejecutar escena pedida por MQTT
+  triggers:
+  - trigger: mqtt
+    topic: labo/escena/set
+  conditions:
+  - condition: template
+    value_template: >
+      {{ trigger.payload in ['buenas_noches', 'modo_peli', 'modo_escritorio'] }}
+  actions:
+  - action: script.turn_on
+    target:
+      entity_id: "script.{{ trigger.payload }}"
+  mode: queued
+  max: 5
+
+# La presencia vive en una plantilla de HA; el HomeDeck no puede calcularla por
+# su cuenta (no sabe del celular ni del GPS), asi que HA se la publica retenida.
+- id: homedeck_presencia
+  alias: HomeDeck - publicar presencia en MQTT
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.alguien_en_casa
+  - trigger: homeassistant
+    event: start
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/estado/presencia
+      payload: "{{ states('binary_sensor.alguien_en_casa') }}"
+      retain: true
+  mode: single

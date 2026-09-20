@@ -45,6 +45,39 @@ Si el Mac cambia de IP: actualizar `HostName` en `C:\Users\alons\.ssh\config`,
 limpiar la huella vieja con `ssh-keygen -R <ip>`, y recordar que el firmware de
 los nodos ESP y `pc/pc_presence.py` llevan la IP del broker fija.
 
+## Entrar desde afuera de la casa (Tailscale)
+
+El servidor está en una **tailnet** privada, así que se llega a él desde
+cualquier lado sin abrir un solo puerto en el router:
+
+| | |
+|---|---|
+| Nombre en la tailnet | `homelab.tail32055c.ts.net` (MagicDNS activo) |
+| IP de Tailscale | `100.88.254.118` |
+| Home Assistant afuera | **http://homelab.tail32055c.ts.net:8123** |
+
+En el celular y en el PC alcanza con tener el cliente de Tailscale conectado;
+en casa también funciona esa dirección, porque Tailscale arma la conexión
+directa por la LAN (medido: 165 ms por IP, 414 ms por nombre).
+
+```bash
+sudo tailscale up --hostname=homelab --accept-dns=false
+```
+
+- **`--accept-dns=false` a propósito**: sin eso, Tailscale se adueña del
+  `/etc/resolv.conf` del servidor, y si la tailnet se cae el servidor se queda
+  sin DNS (adiós actualizaciones, clima, todo). Los nombres MagicDNS los
+  resuelven igual los clientes (celular, PC), que es donde hacen falta.
+- **Al re-autenticar, el nodo cambia de IP.** Pasó el 20-09-2026: el servidor
+  había sido borrado de la tailnet (`tailscaled` repetía `404: node not found`)
+  y al darlo de alta otra vez pasó de `100.108.150.11` a `100.88.254.118`. Por
+  eso conviene usar **el nombre MagicDNS y no la IP** en la app del celular.
+- En Home Assistant, esa dirección va en *Ajustes → Sistema → Red* como **URL
+  externa** (la interna sigue siendo `http://192.168.1.104:8123`).
+- El dominio del servidor de coordinación es `controlplane.tailscale.**com**`;
+  `tailscale.net` no existe y consultarlo da `NXDOMAIN`, que despista al
+  diagnosticar.
+
 ## Particularidades del Mac (gotchas)
 
 - **Encendido tras cortes de luz:** con Linux, el Mac queda apagado al volver la

@@ -1,0 +1,104 @@
+/*
+ * main.c — HomeDeck: el control de casa de escritorio.
+ *
+ * Arranca hardware, red y la UI, y engancha la capa que habla con la casa
+ * (ha_service). Todo lo que muestra viene del broker MQTT del servidor, así
+ * que el equipo es un cliente puro: no guarda configuración de la casa ni
+ * decide nada por su cuenta.
+ */
+#include <sys/time.h>
+#include <time.h>
+
+#include "esp_log.h"
+#include "esp_sntp.h"
+#include "esp_timer.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+
+#include "bsp.h"
+#include "ha_service.h"
+#include "mqtt_hub.h"
+#include "qmi8658.h"
+#include "self_node.h"
+#include "alert_service.h"
+#include "ui_home.h"
+#include "ui_menu.h"
+#include "ui_notify.h"
+#include "ui_power.h"
+#include "wifi_manager.h"
+
+static const char *TAG = "homedeck";
+
+/* La hora se guarda en NVS cada minuto y se restaura al arrancar: así el reloj
+ * no muestra 1970 durante los segundos que tarda en llegar la hora por SNTP,
+ * ni queda en blanco si la casa está sin internet. */
+static void guardar_hora(void *arg)
+{
+    (void)arg;
+    time_t now = time(NULL);
+    if (now < 1600000000) return;          /* todavía no hay hora válida */
+    nvs_handle_t h;
+    if (nvs_open("storage", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_i64(h, "epoch_time", (int64_t)now);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+static void hora_init(void)
+{
+    sntp_set_time_sync_notification_cb((sntp_sync_time_cb_t)guardar_hora);
+
+    nvs_handle_t h;
+    if (nvs_open("storage", NVS_READONLY, &h) == ESP_OK) {
+        int64_t guardado = 0;
+        if (nvs_get_i64(h, "epoch_time", &guardado) == ESP_OK &&
+            guardado > 1600000000) {
+            struct timeval tv = { .tv_sec = (time_t)guardado, .tv_usec = 0 };
+            settimeofday(&tv, NULL);
+        }
+        nvs_close(h);
+    }
+
+    const esp_timer_create_args_t args = {
+        .callback = &guardar_hora,
+        .name = "hora_nvs",
+    };
+    esp_timer_handle_t t;
+    if (esp_timer_create(&args, &t) == ESP_OK) {
+        esp_timer_start_periodic(t, 60ULL * 1000000ULL);
+    }
+}
+
+void app_main(void)
+{
+    ESP_LOGI(TAG, "HomeDeck arrancando");
+
+    wifi_manager_init();                    /* NVS + red (aún sin conectar) */
+
+    setenv("TZ", "CLT4CLST,M9.1.0/0,M4.1.0/0", 1);
+    tzset();
+    hora_init();
+
+    bsp_init();                             /* SPI/LCD + I2C/touch + LVGL */
+
+    if (qmi8658_init() != ESP_OK) {
+        ESP_LOGW(TAG, "IMU no disponible: sin despertar por gesto");
+    }
+
+    if (bsp_lvgl_lock(-1)) {
+        lv_obj_set_style_bg_color(lv_scr_act(), lv_color_hex(0x000814), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(lv_scr_act(), LV_OPA_COVER, LV_PART_MAIN);
+        ui_notify_init();                   /* avisos flotantes            */
+        ui_power_init();                    /* apagar pantalla + gesto     */
+        create_main_menu();
+        bsp_lvgl_unlock();
+    }
+
+    mqtt_hub_init();                        /* cliente MQTT compartido     */
+    ha_service_init();                      /* estado de la casa           */
+    alert_service_init();                   /* alertas -> avisos en panta. */
+    self_node_init();                       /* se publica como un nodo más */
+
+    ESP_LOGI(TAG, "listo");
+}

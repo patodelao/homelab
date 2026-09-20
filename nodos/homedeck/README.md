@@ -1,0 +1,112 @@
+# HomeDeck — el control de la casa, de escritorio
+
+Segunda vida del *minitool*: el mismo reloj redondo Waveshare, pero con el
+firmware reescrito para lo único que hace falta hoy — **ver y manejar la casa**.
+Los sensores de la etapa anterior (refri, velador, cámara) ya no existen, así
+que no quedó nada de eso: cinco herramientas y listo.
+
+| | |
+|---|---|
+| Hardware | Waveshare **ESP32-S3-Touch-LCD-1.28** (redonda 240×240, GC9A01 + touch CST816S + IMU QMI8658) |
+| Framework | ESP-IDF **v5.3.2**, LVGL 8 |
+| Se conecta a | el **broker MQTT** del [servidor](../../servidor/README.md), `192.168.1.104:1883` |
+| Aparece en HA | como el nodo `homedeck` (se publica solo, igual que el servidor) |
+
+## Las cinco herramientas
+
+| | Qué hace |
+|---|---|
+| **Casa** | Resumen: si hay alguien, cuántas luces encendidas, temperatura del servidor, estado del broker. |
+| **Luces** | Las tres luces con su estado **real**. Un toque prende o apaga; la flecha abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). |
+| **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
+| **Servidor** | Salud del Mac mini: temperatura, CPU, disco y encendido, con los mismos umbrales que usa el monitor para alertar. |
+| **Ajustes** | Brillo de pantalla, datos de red para diagnosticar y reinicio. |
+
+En reposo aparece la pantalla de inicio: hora grande y una línea con el estado
+de la casa. Un toque vuelve al menú.
+
+## Por qué habla MQTT y no la API de HA
+
+El HomeDeck le habla **directo a los puentes del servidor**, en los mismos
+topics que usa Home Assistant:
+
+```
+labo/actuador/<luz>/set      <- comandos que manda el HomeDeck
+labo/actuador/<luz>/state    -> estado real (retenido)
+labo/actuador/<luz>/avail    -> online / offline
+labo/sensor/macmini/<dato>   -> salud del servidor
+labo/estado/presencia        -> la publica HA (hay alguien en casa)
+labo/escena/set              <- nombre de escena a ejecutar
+```
+
+Tres razones concretas:
+
+1. **No hay token de HA en el firmware.** Un token de acceso compilado en un
+   equipo que vive sobre el escritorio es una credencial difícil de rotar.
+2. **Si HA se cae, las luces siguen respondiendo**: los puentes Tuya y BLE son
+   procesos aparte, y el HomeDeck les habla a ellos.
+3. **El estado llega solo.** Los topics son retenidos: apenas conecta, el
+   broker le manda cómo está todo, sin pedir nada.
+
+Las **escenas** sí son de HA (son `script.*`), así que se piden publicando su
+nombre en `labo/escena/set`; la automatización `homedeck_escenas` lo traduce a
+`script.turn_on`. Así una escena se cambia en HA sin reflashear el reloj.
+
+## Compilar
+
+Ojo con el entorno en Windows: `export.ps1` toma un Python equivocado si no se
+fija antes `IDF_TOOLS_PATH`.
+
+```powershell
+$env:IDF_TOOLS_PATH="C:/Users/alons/Espressif"
+$env:PATH="C:/Users/alons/Espressif/python_env/idf5.3_py3.11_env/Scripts;" + $env:PATH
+. "C:/Users/alons/esp/v5.3.2/esp-idf/export.ps1"
+idf.py build
+```
+
+- **El target va fijo en `sdkconfig.defaults`** (`CONFIG_IDF_TARGET="esp32s3"`).
+  Sin eso, un checkout nuevo genera un `sdkconfig` para `esp32` normal y el link
+  revienta por IRAM. Es la trampa que mordió en el minitool, ya corregida acá.
+- **`main/secrets.h` no va al repo** (está en `.gitignore`). Se copia de
+  `secrets.h.example` y lleva la red WiFi de respaldo. El WiFi que manda es el
+  guardado en NVS; el de `secrets.h` es solo para el primer arranque.
+
+## El WiFi: manda la NVS, no `secrets.h`
+
+`wifi_manager` guarda la red en la **NVS** (namespace `cfg`, claves `ssid`/`pass`)
+y solo se cae a `secrets.h` **si la NVS está vacía**. Como este equipo venía de
+correr el minitool, traía guardada la red vieja (`DonPatoysusecuaces`) y seguía
+intentando con esa, ignorando el `secrets.h` recién puesto. Desde afuera parece
+que el firmware no lee sus credenciales; en realidad las lee y pierden.
+
+Dos formas de resolverlo:
+
+- **Desde el propio equipo** (la buena): herramienta **WiFi** en el menú →
+  elegir la red → escribir la clave en la pantalla. Queda en NVS y sobrevive a
+  los reflasheos. Esta herramienta estuvo a punto de no existir en el HomeDeck:
+  en el minitool vivía escondida dentro de *Config*, y al reducir el proyecto
+  quedó fuera. Sin ella, cambiar de red obliga a reflashear.
+- **Borrando la NVS**: `idf.py erase-flash` y volver a flashear. Ojo: ahí manda
+  `secrets.h`, así que **la clave de ese archivo tiene que ser la correcta** —
+  no alcanza con que el SSID esté bien.
+
+## Qué se reusó del minitool y qué no
+
+Se trajo la infraestructura, que estaba bien resuelta y no tenía sentido
+reescribir: `bsp` (pantalla, touch, LVGL), `wifi_manager`, `mqtt_hub`,
+`ui_menu`, `ui_theme`, `ui_notify`, `ui_power` (apagado de pantalla y despertar
+por gesto, con el IMU) y `self_node`.
+
+Se dejó afuera todo lo que colgaba de cosas retiradas o que no pinta en un
+control de casa: sensores del velador y del refri, cámara, flota de nodos ESP,
+Bluetooth y notificaciones del celular, podómetro, despertador, nivel, dados,
+linterna, y el panel web propio. La **cara de reloj vieja** también quedó fuera
+—arrastraba podómetro, sensores y estado BLE— y en su lugar está `ui_home.c`,
+que muestra solo lo que este equipo sí sabe.
+
+## Pendientes
+
+- Flashear y probar contra la casa real.
+- Ver si conviene que el HomeDeck muestre también las alertas del servidor
+  (`labo/alerta/#`): el servicio ya está enganchado, falta decidir si molesta.
+- Un gesto para "apagar todo" sin entrar al menú.

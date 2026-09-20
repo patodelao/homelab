@@ -1,0 +1,35 @@
+[Unit]
+# El microfono USB se desconecta solo del bus cada tanto (visto en dmesg:
+# "USB disconnect" + reenumeracion). Sin StartLimitIntervalSec=0, systemd se
+# rinde tras 5 reintentos en 10 s y el servicio queda muerto para siempre.
+# Satelite de voz: el microfono enchufado al Mac escucha SIEMPRE, detecta la
+# palabra de activacion contra openWakeWord (127.0.0.1:10400) y recien ahi le
+# manda el audio a Home Assistant. Sin palabra detectada, nada sale del equipo.
+Description=Satelite de voz del home-lab (microfono del Mac mini)
+After=network-online.target docker.service homelab-mic-usb.service
+Requires=homelab-mic-usb.service
+Wants=network-online.target
+
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=macmini
+SupplementaryGroups=audio
+# La palabra es "okay nabu" y NO "hey jarvis": los modelos de openWakeWord estan
+# entrenados con pronunciacion inglesa, y "jarvis" dicho a la espanola no dispara
+# nunca (comprobado con probar_palabra.py). "Oquei nabu" si.
+# plughw (y no hw) a proposito: la placa del Mac graba en estereo a 44,1 kHz y
+# plughw convierte a los 16 kHz mono que espera el asistente.
+ExecStart=/home/macmini/venv/bin/python -m wyoming_satellite \
+  --name "Mac mini" \
+  --uri tcp://0.0.0.0:10700 \
+  --mic-command "arecord -D plughw:CARD=Device,DEV=0 -r 16000 -c 1 -f S16_LE -t raw -" \
+  --snd-command "aplay -D plughw:CARD=PCH,DEV=0 -r 22050 -c 1 -f S16_LE -t raw -" \
+  --awake-wav /home/macmini/homelab/voz/sonidos/despierto.wav   --done-wav /home/macmini/homelab/voz/sonidos/listo.wav   --wake-uri tcp://127.0.0.1:10400 \
+  --wake-word-name okay_nabu
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+# casa.yaml - frases propias para hablarle al asistente como se habla acá.
+#
+# Va en ~/homelab/ha-config/custom_sentences/es/ . Se suma a lo que HA ya
+# entiende en español (que solo conoce "enciende" y "apaga"), no lo reemplaza.
+# Sintaxis: (a|b) = alternativas, [x] = opcional, {name} y {area} las completa
+# HA sola con tus entidades y tus piezas.
+language: "es"
+intents:
+  HassTurnOn:
+    data:
+      - sentences:
+          - "(prende|prendé|prendi|encendé) [(la|el|las|los)] {name}"
+          - "(prende|prendé|prendi|encendé) [(la|las)] (luz|luces) [(de|del|de la)] {area}"
+          - "dale (luz|luces) [(a|al|a la)] {area}"
+
+  HassTurnOff:
+    data:
+      - sentences:
+          - "(apaga|apagá|apagame|cortá|corta) [(la|el|las|los)] {name}"
+          - "(apaga|apagá|apagame|cortá|corta) [(la|las)] (luz|luces) [(de|del|de la)] {area}"
+
+  BuenasNoches:
+    data:
+      - sentences:
+          - "buenas noches"
+          - "me voy a dormir"
+          - "(apaga|apagá) todo"
+          - "(apaga|apagá) (todas las luces|las luces)"
+
+  ModoPeli:
+    data:
+      - sentences:
+          - "modo (peli|película|pelicula|cine)"
+          - "(vamos a|voy a) ver (una peli|una película|una pelicula|tele)"
+
+  ModoEscritorio:
+    data:
+      - sentences:
+          - "modo (escritorio|trabajo|computador)"
+          - "me pongo a (trabajar|programar)"

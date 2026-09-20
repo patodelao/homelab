@@ -16,3 +16,9 @@ __pycache__/
 # PlatformIO / editores
 .pio/
 .vscode/
+
+# Artefactos de compilacion de ESP-IDF
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
