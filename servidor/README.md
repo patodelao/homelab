@@ -9,7 +9,7 @@ RetroPie (ver [`../retropie/`](../retropie)).
 | Hardware | i5-4278U 2,6 GHz (2 núcleos), 8 GB RAM, HDD 1 TB, BT 4.0 (BLE), Ethernet |
 | Sistema | Debian 13.7 (trixie), UEFI, **modo texto** (GNOME instalado pero no arranca) |
 | Nombre / usuario | `homelab` / **`macmini`** (no `pi`) |
-| IP | `192.168.1.104` (DHCP — ver [reservas](#reservas-en-el-router)) |
+| IP | `192.168.1.104` — **fija en el propio Debian**, fuera del rango DHCP |
 | Entrar | `ssh homelab` — **solo con clave** (`~/.ssh/id_ed25519_homelab`) |
 | Home Assistant | http://192.168.1.104:8123 |
 | Galería de fotos | http://192.168.1.104:8088 |
@@ -24,7 +24,7 @@ RetroPie (ver [`../retropie/`](../retropie)).
 | `homelab-tuya-switch@luz_pieza` | Interruptor de la pieza (Tuya v3.3) → `light.luz_pieza` |
 | `homelab-led` | Tira LED por Bluetooth (ELK-BLEDOM) → `light.tira_led` |
 | `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
-| `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}` |
+| `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor** |
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
 | `homelab-cam` / `homelab-gallery` | Fotos periódicas del esp32cam + galería web |
 | `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
@@ -55,6 +55,19 @@ los nodos ESP y `pc/pc_presence.py` llevan la IP del broker fija.
   suspensión **enmascarada** (la pantalla de login de GNOME duerme la máquina
   sola). **No desinstalarlo:** arrastra a NetworkManager, que maneja la red, y el
   Mac quedaría sin red y sin SSH.
+- **La IP es fija en el servidor, no una reserva del router.** El rango DHCP del
+  router es `.81`–`.100`, así que `.104` no se la puede dar a nadie más. Está
+  configurada en NetworkManager:
+
+  ```bash
+  nmcli con mod "Wired connection 1" ipv4.method manual         ipv4.addresses 192.168.1.104/24 ipv4.gateway 192.168.1.1         ipv4.dns "200.28.4.129 200.28.4.130 192.168.1.1" ipv4.ignore-auto-dns yes
+  nmcli con up "Wired connection 1"
+  ```
+
+  Se hizo así porque el lease era de 8 h y el servidor es el punto del que cuelga
+  todo (SSH, broker, HA). **Al cambiarla, correr `nmcli con up` con
+  `systemd-run`**, no directo: la sesión SSH se corta en el medio y el comando
+  queda a medias.
 - **`sudo` sin contraseña** para `macmini` (como tenía la Pi), compensado con SSH
   **solo por clave** (`ssh/10-solo-clave.conf`).
 - HA registra al arrancar `Missing required permissions for Bluetooth management`:

@@ -51,6 +51,25 @@ T_AVAIL = "labo/actuador/%s/avail" % SLUG
 T_DISC  = "homeassistant/light/labo_%s/config" % SLUG
 
 POLL_S = 8          # cada cuanto releer el estado real de la ampolleta
+REBUSCAR_CADA = 4   # vueltas sin respuesta antes de rebuscar la IP en la LAN
+
+
+def buscar_ip():
+    """Busca el dispositivo por su ID en la LAN (descubrimiento UDP de Tuya).
+
+    Los Tuya cambian de IP solos: el router les da otra, o se re-emparejan y
+    vuelven con MAC nueva (ya paso dos veces). En vez de quedar muerto hasta que
+    alguien edite el .env, el puente se busca solo. El descubrimiento NO precisa
+    la clave local: los dispositivos se anuncian por UDP con su id.
+    """
+    try:
+        for ip, info in tinytuya.deviceScan(False, 8).items():
+            if info.get("gwId") == DEV_ID:
+                return ip
+    except Exception as e:
+        log.info("no se pudo escanear la red: %s", e)
+    return None
+
 
 DISCOVERY = {
     "schema": "json",
@@ -85,13 +104,32 @@ class Bulb:
 
     def __init__(self):
         self.dev = None
+        self.ip = DEV_IP
+        self.fallos = 0
+
+    def fallo(self, que):
+        """Una vuelta sin respuesta: cada tantas, busca la IP de nuevo."""
+        self.dev = None                  # fuerza reconexion la proxima
+        self.fallos += 1
+        if self.fallos % REBUSCAR_CADA:
+            return
+        ip = buscar_ip()
+        if ip and ip != self.ip:
+            log.info("%s cambio de IP: %s -> %s (conviene actualizar el .env)",
+                     que, self.ip, ip)
+            self.ip = ip
+        elif ip:
+            log.info("%s responde en %s pero rechaza la clave: "
+                     "corre refrescar_clave.py", que, ip)
+        else:
+            log.info("%s no aparece en la red (apagado, o en otra red)", que)
 
     def _connect(self):
-        d = tinytuya.BulbDevice(DEV_ID, DEV_IP, LOCAL_KEY)
+        d = tinytuya.BulbDevice(DEV_ID, self.ip, LOCAL_KEY)
         d.set_version(VERSION)
         d.set_socketPersistent(True)     # mantiene el socket abierto
         self.dev = d
-        log.info("ampolleta Tuya conectada (%s, v%s)", DEV_IP, VERSION)
+        log.info("ampolleta Tuya conectada (%s, v%s)", self.ip, VERSION)
 
     def ensure(self):
         if self.dev is None:
@@ -99,6 +137,7 @@ class Bulb:
                 self._connect()
             except Exception as e:
                 log.info("no se pudo conectar: %s", e)
+                self.fallo("la ampolleta")
                 return False
         return True
 
@@ -109,12 +148,13 @@ class Bulb:
         try:
             st = self.dev.status()
             if isinstance(st, dict) and "dps" in st:
+                self.fallos = 0
                 return st["dps"]
             # Un dict con 'Error' significa que respondio pero mal (key/version).
             log.info("respuesta rara: %s", st)
         except Exception as e:
             log.info("status fallo: %s", e)
-        self.dev = None                  # fuerza reconexion la proxima
+        self.fallo("la ampolleta")
         return None
 
     def apply(self):
@@ -152,7 +192,7 @@ class Bulb:
             return True
         except Exception as e:
             log.info("apply fallo: %s", e)
-            self.dev = None
+            self.fallo("la ampolleta")
             return False
 
 

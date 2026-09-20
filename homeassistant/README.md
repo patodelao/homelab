@@ -1,0 +1,137 @@
+# homeassistant/ — el Home Assistant del home-lab
+
+HA corre en Docker en el [servidor](../servidor/README.md) y su configuración vive
+en `/home/macmini/homelab/ha-config` (**no** en el repo: tiene `.storage`, tokens
+y contraseñas). Acá están las piezas que sí conviene versionar y la explicación de
+cómo quedó armado.
+
+| | |
+|---|---|
+| Interfaz | http://192.168.1.104:8123 → panel **Home-lab** |
+| Config | `/home/macmini/homelab/ha-config` en el servidor |
+| Respaldo | semanal, dentro de `~/backups/homelab-*.tar.gz` ([`backup-servidor.sh`](../servidor/backup-servidor.sh)) |
+
+## Archivos
+
+| Archivo | Qué es |
+|---|---|
+| `automations.yaml` | Copia de las automatizaciones (abajo se explican una por una). |
+| `dashboard-home-lab.json` | El panel **Home-lab**: dos vistas, *Casa* y *Sistema*. |
+| `ha_discovery.py` | Publica el discovery de los sensores de los nodos ESP (de la etapa anterior). |
+
+## El panel
+
+Dos vistas, con el formato de **secciones** de HA:
+
+- **Casa** — *Living* (ampolleta), *Pieza* (luz de techo y tira LED) y *Estado de
+  la casa* (presencia, clima). Cada tarjeta trae el control directo: brillo,
+  temperatura de color, encendido.
+- **Sistema** — salud del servidor (temperatura, CPU, disco, encendido + gráfico
+  de 24 h), batería del celular y el listado de automatizaciones para poder
+  apagar cualquiera con un clic.
+
+## Las automatizaciones
+
+| Automatización | Cuándo | Qué hace |
+|---|---|---|
+| `living_ampolleta_noche_on` | 20:30 · o cuando llega alguien · o cuando la ampolleta recupera WiFi, hasta las 23:00 | Enciende la ampolleta del living **al mínimo y bien cálida** (brillo 1, 2000 K), **solo si hay alguien en casa**. Insiste hasta 6 veces. |
+| `living_ampolleta_noche_off` | 23:00 | La apaga. Insiste 20 minutos, por si en ese momento está sin WiFi. |
+| `pieza_luz_atardecer` | atardecer + 1 h | Enciende la luz de techo de la pieza. |
+| `pieza_luz_apagar_2am` | 02:00 | La apaga (por si me quedé dormido con la luz prendida). |
+| `pieza_luz_timer_2h` | lleva 2 h encendida, entre las 02:00 y el mediodía | La apaga. Es el caso "la volví a encender porque sigo despierto". |
+| `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible* | La enciende **en blanco** al máximo. |
+| `pc_apagado_apagar_tv_verificado` | el PC lleva 20 s apagado | Manda el IR de apagado a la TV. **En pausa**: el emisor estaba en el nodo `pieza`, que hoy no está conectado. |
+
+Detalles que no se ven en el YAML:
+
+- **La tira LED no tiene sensor de "monitor encendido"**: se alimenta del USB del
+  monitor, así que cuando el monitor se apaga la tira queda sin corriente y el
+  puente Bluetooth la marca *no disponible*. Volver de *no disponible* **es** la
+  señal de que se encendió el monitor.
+- **El timer de 2 h no usa `delay`** sino un disparador `for: 02:00:00`: mide
+  cuánto lleva encendida de verdad, así que si la apago antes nunca se dispara, y
+  sobrevive a un reinicio de HA.
+- **La ampolleta del living tiene WiFi flojo** y a veces está *no disponible* a
+  las 20:30. Por eso la automatización también se dispara cuando la ampolleta
+  vuelve a la red, siempre dentro de la franja.
+
+## Presencia: `binary_sensor.alguien_en_casa`
+
+Es una plantilla en `configuration.yaml` (no está en el repo porque lleva el
+nombre de la red WiFi). Da **encendido** si se cumple alguna:
+
+1. `person.patricio` está en casa (GPS del celular);
+2. el celular está conectado al WiFi de la casa
+   (`sensor.celular_wi_fi_connection`). El router publica **dos redes** (2,4 GHz
+   y 5 GHz) con el mismo nombre base y el celular salta de una a otra, así que
+   se compara **por prefijo**, no contra una lista;
+3. el PC de escritorio está encendido (`binary_sensor.pc_escritorio`).
+
+```yaml
+template:
+  - binary_sensor:
+      - name: "Alguien en casa"
+        unique_id: labo_alguien_en_casa
+        device_class: presence
+        state: >
+          {% set wifi = states('sensor.celular_wi_fi_connection') | replace('"', '') %}
+          {{ is_state('person.patricio', 'home')
+             or is_state('binary_sensor.pc_escritorio', 'on')
+             or wifi.startswith('<PREFIJO-DE-TU-RED>') }}
+```
+
+Si el sensor no está disponible, `states()` devuelve `unavailable`, que no
+empieza con el prefijo, así que la comparación simplemente da falso.
+
+El GPS solo no alcanza: se queda pegado en `not_home` cuando Android le corta a
+la app los permisos de ubicación en segundo plano. El sensor de WiFi del
+Companion App **viene deshabilitado** y hay que habilitarlo a mano
+(*Ajustes → Dispositivos → Celular → +91 entidades deshabilitadas*).
+
+## Desplegar cambios
+
+```bash
+scp homelab/homeassistant/automations.yaml homelab:/home/macmini/homelab/ha-config/
+```
+
+- **Automatizaciones**: se recargan sin reiniciar, desde *Herramientas para
+  desarrolladores → YAML → Recargar automatizaciones*.
+- **`configuration.yaml`** (la plantilla de presencia): *Recargar plantillas*, o
+  reiniciar HA.
+- **El panel y el registro de entidades** viven en `.storage`, que HA lee al
+  arrancar y reescribe al apagarse: para editarlos a mano hay que **detener HA
+  primero**, o los cambios se pierden.
+
+  ```bash
+  sudo docker stop homeassistant   # HA guarda .storage al apagarse
+  # ... editar .storage/lovelace.home_lab, core.entity_registry, ...
+  sudo docker start homeassistant
+  ```
+
+## Gotchas
+
+- **Ver el estado de las entidades desde la consola**, sin abrir la interfaz ni
+  pedir un token: la base del historial es SQLite.
+
+  ```bash
+  sqlite3 ~/homelab/ha-config/home-assistant_v2.db "
+  SELECT sm.entity_id, s.state, datetime(s.last_updated_ts,'unixepoch','localtime')
+  FROM states s JOIN states_meta sm ON sm.metadata_id=s.metadata_id
+  WHERE s.state_id IN (SELECT MAX(state_id) FROM states GROUP BY metadata_id)
+  AND sm.entity_id LIKE 'light.%';"
+  ```
+
+- **Para saber qué manda HA de verdad** a una luz MQTT, mirar el topic `.../set`
+  mientras se dispara la automatización. Así se comprobó que la ampolleta recibe
+  `{"state":"ON","brightness":1,"color_temp":500}` (500 mireds = 2000 K, lo más
+  cálido).
+- **Las entidades duplicadas no se borran, se desactivan**: si una integración
+  sigue instalada (como la de Tuya en la nube), HA vuelve a crear las entidades
+  que se borren en el próximo arranque. Desactivar el *dispositivo* desactiva
+  todas sus entidades de una.
+- **HA nunca renombra un `entity_id` existente** por su cuenta: si el discovery
+  MQTT manda `name` igual al del dispositivo, queda el apellido doble
+  (`binary_sensor.pc_escritorio_pc_escritorio`) para siempre. Se arregla con
+  `"name": None` en el discovery **y** renombrando la entidad a mano.
+- El registro de dispositivos de HA 2026.9 usa `config_entry_id` (singular), no
+  la lista `config_entries` de versiones anteriores.

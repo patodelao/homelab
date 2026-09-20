@@ -12,7 +12,7 @@ Discovery. Corren en el [servidor](../servidor/README.md). Después del alta,
 
 | Dispositivo | Servicio | Entidad en HA | IP | Protocolo |
 |---|---|---|---|---|
-| Ampolleta A60 Westinghouse (living) | `homelab-tuya` | `light.ampolleta` | `.115` | v3.5 |
+| Ampolleta A60 Westinghouse (living) | `homelab-tuya` | `light.ampolleta` | `.106` | v3.5 |
 | WiFi Single-Gang Switch (pieza) | `homelab-tuya-switch@luz_pieza` | `light.luz_pieza` | `.102` | v3.3 |
 
 ## Archivos
@@ -21,6 +21,7 @@ Discovery. Corren en el [servidor](../servidor/README.md). Después del alta,
 |---|---|
 | `tuya_bulb.py` | Puente para **luces de color** (ampolletas, tiras): on/off, brillo, color y temperatura. Escribe los DPS 20-24 directo. |
 | `tuya_switch.py` | Puente para **interruptores y enchufes**: un solo DP on/off. Consulta el estado cada 3 s, así HA se entera si alguien usa el interruptor de pared. |
+| `refrescar_clave.py` | Cuando un puente dice `Check device key or version` (Err 914): vuelve a sacar la clave local (y la IP) de `devices.json` y reescribe el `.env`. Nunca imprime la clave, compara huellas. |
 | `nuevo_tuya.py` | Ayudante del alta: lee `devices.json`, detecta si es luz o interruptor, arma el `.env` (clave entre comillas, chmod 600) y dice qué servicio activar. |
 | `tuya.env.example` | Plantilla de la configuración (el `.env` real nunca va al repo). |
 
@@ -41,6 +42,24 @@ Cada dispositivo usa su *slug* (`ampolleta`, `luz_pieza`, …):
 | `labo/actuador/<slug>/avail` | → | `online` / `offline` (retenido, con Last Will) |
 | `homeassistant/light/labo_<slug>/config` | → | discovery para HA (retenido) |
 
+## Si el dispositivo cambia de IP, el puente se busca solo
+
+Los Tuya cambian de IP más seguido de lo que uno quisiera (el router les da
+otra, o se re-emparejan y vuelven con MAC nueva). Desde el 20-09-2026 los dos
+puentes se **redescubren solos**: tras 4 vueltas sin respuesta hacen el
+descubrimiento UDP de Tuya, buscan su `TUYA_DEV_ID` en la LAN y se mudan a la IP
+donde esté, sin reiniciar el servicio. En el log queda:
+
+```
+la ampolleta cambio de IP: 192.168.1.106 -> 192.168.1.150 (conviene actualizar el .env)
+```
+
+El `.env` **no** se reescribe solo (es un secreto, y prefiero que el cambio sea
+una decisión). Conviene actualizarlo igual con `refrescar_clave.py <env> <IP>`
+para que el próximo arranque parta bien de una. Si el dispositivo aparece en la
+red pero rechaza la clave, el log lo dice con todas las letras y apunta a la
+misma herramienta.
+
 ## Lo que aprendimos (gotchas)
 
 - **La versión del protocolo cambia por dispositivo**: la ampolleta es **3.5** y el
@@ -55,9 +74,40 @@ Cada dispositivo usa su *slug* (`ampolleta`, `luz_pieza`, …):
 - **En el wizard, "Device ID" es el ID de un dispositivo**, no el nombre del
   proyecto. Con un ID inválido responde `Code 1106: permission deny`, que
   engañosamente sugiere que venció la suscripción.
-- **La `local_key` cambia si se vuelve a emparejar** el dispositivo con la app.
+- **La `local_key` cambia si se vuelve a emparejar** el dispositivo con la app
+  **o si se vuelve a vincular la cuenta** (por ejemplo al agregar la integración
+  Tuya de la nube a HA). El síntoma es `Check device key or version` (Err 914) y
+  la luz *no disponible* en HA. Se arregla en un minuto, en el servidor:
+
+  ```bash
+  cd ~ && ~/venv/bin/python -m tinytuya wizard -yes
+  python3 ~/homelab/refrescar_clave.py ~/homelab/tuya.env [IP-nueva]
+  sudo systemctl restart homelab-tuya
+  ```
+
+  Pasó el 19-09-2026 con la ampolleta del living: cambió la clave **y** la IP
+  (`.115` → `.106`) el mismo día, por no tener todavía la reserva DHCP.
 - **La cuenta de iot.tuya.com puede vencer sin romper nada**: las claves ya
   obtenidas siguen funcionando para siempre en la LAN. Solo hace falta renovarla
   para dar de alta dispositivos nuevos.
 - Conviene **desactivar las actualizaciones automáticas de firmware** en la app:
   un update puede cambiar la clave o el protocolo.
+
+## La integración Tuya de la nube
+
+En HA está **instalada** la integración oficial de Tuya (la que pide la cuenta de
+Smart Life): sirve para que un dispositivo nuevo aparezca solo, sin tener que
+buscar su ID ni su clave. Pero sus entidades están **desactivadas a propósito**,
+porque duplicaban `light.ampolleta` y `light.luz_pieza`.
+
+El control lo hacen los puentes locales: andan sin internet, responden al toque y
+no dependen de los servidores de Tuya. El camino para un dispositivo nuevo es:
+
+1. Emparejarlo en la app Smart Life como siempre.
+2. En HA, la integración Tuya lo muestra enseguida (sirve para probarlo).
+3. Pasarlo a local con [`AGREGAR-AMPOLLETA.txt`](AGREGAR-AMPOLLETA.txt) (~5 min) y
+   **desactivar el dispositivo duplicado** de la nube en
+   *Ajustes → Dispositivos → Tuya*.
+
+Ojo: re-vincular la cuenta en la app rota las claves locales (ver el gotcha de
+arriba).

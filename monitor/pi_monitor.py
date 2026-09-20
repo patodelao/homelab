@@ -153,9 +153,47 @@ def pub(client, topic, value):
         client.publish(topic, str(value), qos=1, retain=True)
 
 
+# --- MQTT Discovery: que HA agregue solo los sensores de este equipo ---------
+# (nombre, sufijo del topic, unidad, device_class, state_class, icono)
+SENSORES = [
+    ("Temperatura", "temp",   "°C",  "temperature", "measurement", None),
+    ("CPU",         "cpu",    "%",   None,          "measurement", "mdi:cpu-64-bit"),
+    ("Disco",       "disco",  "%",   None,          "measurement", "mdi:harddisk"),
+    ("Encendido",   "uptime", "min", "duration",    "measurement", "mdi:clock-outline"),
+    ("Senal WiFi",  "rssi",   "dBm", "signal_strength", "measurement", None),
+]
+DEVICE = {"identifiers": ["labo_%s" % NODE], "name": "Servidor" if NODE == "macmini" else NODE,
+          "manufacturer": "home-lab"}
+
+
+def publicar_discovery(client):
+    """Se anuncia a HA (retenido). Idempotente: se republica en cada conexion."""
+    for nombre, suf, unidad, dclass, sclass, icono in SENSORES:
+        cfg = {"name": nombre, "unique_id": "labo_%s_%s" % (NODE, suf),
+               "state_topic": T_SENSOR + suf, "unit_of_measurement": unidad,
+               "availability_topic": T_STATUS,
+               "payload_available": "online", "payload_not_available": "offline",
+               "device": DEVICE}
+        if dclass:
+            cfg["device_class"] = dclass
+        if sclass:
+            cfg["state_class"] = sclass
+        if icono:
+            cfg["icon"] = icono
+        client.publish("homeassistant/sensor/labo_%s_%s/config" % (NODE, suf),
+                       json.dumps(cfg), qos=1, retain=True)
+    # Estado del equipo (online/offline por Last Will)
+    cfg = {"name": None, "unique_id": "labo_%s_status" % NODE, "state_topic": T_STATUS,
+           "payload_on": "online", "payload_off": "offline",
+           "device_class": "connectivity", "device": DEVICE}
+    client.publish("homeassistant/binary_sensor/labo_%s_status/config" % NODE,
+                   json.dumps(cfg), qos=1, retain=True)
+
+
 def on_connect(client, userdata, flags, rc):
     client.publish(T_STATUS, "online", qos=1, retain=True)
     pub(client, T_IP, lan_ip())
+    publicar_discovery(client)
     print("conectado; publicando como nodo '%s'" % NODE)
 
 

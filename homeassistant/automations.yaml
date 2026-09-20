@@ -1,0 +1,171 @@
+# automations.yaml - automatizaciones de Home Assistant (copia del servidor).
+#
+# Vive en /home/macmini/homelab/ha-config/automations.yaml. Se puede editar aca,
+# copiar con scp y recargar en HA (Herramientas para desarrolladores -> YAML ->
+# Recargar automatizaciones). OJO: si se editan desde la interfaz de HA, HA
+# reescribe el archivo y hay que volver a copiarlo para aca.
+#
+# Depende de binary_sensor.alguien_en_casa (plantilla en configuration.yaml).
+
+# --- Living: la ampolleta de 20:30 a 23:00, tenue y calida -------------------
+# La ampolleta a veces se queda sin WiFi y aparece 'unavailable'. Por eso no
+# alcanza con disparar a las 20:30: tambien se dispara cuando vuelve a la red
+# dentro de la franja, y el reintento insiste hasta que HA la ve encendida.
+- id: living_ampolleta_noche_on
+  alias: Living - ampolleta de noche (20:30)
+  description: Tenue y calida, solo si hay alguien en casa.
+  triggers:
+  - trigger: time
+    at: '20:30:00'
+  - trigger: state
+    entity_id: binary_sensor.alguien_en_casa
+    to: 'on'
+  - trigger: state
+    entity_id: light.ampolleta
+    from: unavailable
+    not_to:
+    - unavailable
+    - unknown
+  conditions:
+  - condition: time
+    after: '20:30:00'
+    before: '23:00:00'
+  - condition: state
+    entity_id: binary_sensor.alguien_en_casa
+    state: 'on'
+  actions:
+  - repeat:
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.ampolleta
+        data:
+          brightness: 1          # el minimo que acepta la ampolleta
+          color_temp_kelvin: 2000  # lo mas calido que da
+        continue_on_error: true
+      - delay: '00:00:30'
+      until:
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: light.ampolleta
+          state: 'on'
+        - condition: template
+          value_template: '{{ repeat.index >= 6 }}'
+  mode: single
+
+- id: living_ampolleta_noche_off
+  alias: Living - apagar ampolleta (23:00)
+  description: Insiste 20 minutos por si la ampolleta esta sin WiFi.
+  triggers:
+  - trigger: time
+    at: '23:00:00'
+  actions:
+  - repeat:
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.ampolleta
+        continue_on_error: true
+      - delay: '00:01:00'
+      until:
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: light.ampolleta
+          state: 'off'
+        - condition: template
+          value_template: '{{ repeat.index >= 20 }}'
+  mode: single
+
+# --- Pieza: luz de techo (interruptor Tuya) ---------------------------------
+- id: pieza_luz_atardecer
+  alias: Pieza - luz de techo 1 h despues del atardecer
+  triggers:
+  - trigger: sun
+    event: sunset
+    offset: '01:00:00'
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.luz_pieza
+  mode: single
+
+- id: pieza_luz_apagar_2am
+  alias: Pieza - apagar luz de techo a las 02:00
+  description: Por si me quedo dormido con la luz encendida.
+  triggers:
+  - trigger: time
+    at: '02:00:00'
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id: light.luz_pieza
+  mode: single
+
+# Si la vuelvo a encender de madrugada (sigo despierto), se apaga sola 2 h
+# despues. El disparador 'for' mide cuanto lleva encendida: si la apago antes,
+# nunca llega a dispararse. La condicion de hora deja fuera el encendido del
+# atardecer, que lo apaga la automatizacion de las 02:00.
+- id: pieza_luz_timer_2h
+  alias: Pieza - apagar luz de techo 2 h despues (madrugada)
+  triggers:
+  - trigger: state
+    entity_id: light.luz_pieza
+    to: 'on'
+    for: '02:00:00'
+  conditions:
+  - condition: time
+    after: '02:00:00'
+    before: '12:00:00'
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id: light.luz_pieza
+  mode: single
+
+# --- Pieza: la tira LED sigue al monitor ------------------------------------
+# La tira se alimenta del USB del monitor: cuando el monitor se apaga, la tira
+# queda sin corriente y el puente Bluetooth la marca 'unavailable'. Al encender
+# el monitor vuelve a aparecer, y ese es el disparador.
+- id: pieza_tira_led_monitor
+  alias: Pieza - tira LED blanca al encender el monitor
+  triggers:
+  - trigger: state
+    entity_id: light.tira_led
+    from: unavailable
+    not_to:
+    - unavailable
+    - unknown
+  actions:
+  - delay: '00:00:03'          # que el puente termine de conectarse
+  - action: light.turn_on
+    target:
+      entity_id: light.tira_led
+    data:
+      rgb_color: [255, 255, 255]
+      brightness: 255
+  mode: single
+
+# --- PC de escritorio: al apagarlo, apagar la TV ----------------------------
+# En pausa: el emisor IR estaba en el nodo 'pieza', que hoy no esta conectado.
+# Se deja escrita para cuando vuelva.
+- id: '1785873878786'
+  alias: PC apagado -> apagar TV (verificado)
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.pc_escritorio
+    to: 'off'
+    for: '00:00:20'
+  actions:
+  - repeat:
+      sequence:
+      - action: mqtt.publish
+        data:
+          topic: labo/nodo/pieza/tv
+          payload: 'off'
+      - delay: '00:00:15'
+      until:
+      - condition: template
+        value_template: '{{ repeat.index >= 3 }}'
+  mode: single

@@ -43,7 +43,26 @@ T_AVAIL = "labo/actuador/%s/avail" % SLUG
 T_DISC  = "homeassistant/light/labo_%s/config" % SLUG
 
 POLL_S      = 3     # rapido: el interruptor de pared se usa a mano
+REBUSCAR_CADA = 10  # vueltas sin respuesta antes de rebuscar la IP en la LAN
 HEARTBEAT_S = 60    # republica el estado aunque no cambie
+
+
+def buscar_ip():
+    """Busca el dispositivo por su ID en la LAN (descubrimiento UDP de Tuya).
+
+    Los Tuya cambian de IP solos: el router les da otra, o se re-emparejan y
+    vuelven con MAC nueva (ya paso dos veces). En vez de quedar muerto hasta que
+    alguien edite el .env, el puente se busca solo. El descubrimiento NO precisa
+    la clave local: los dispositivos se anuncian por UDP con su id.
+    """
+    try:
+        for ip, info in tinytuya.deviceScan(False, 8).items():
+            if info.get("gwId") == DEV_ID:
+                return ip
+    except Exception as e:
+        log.info("no se pudo escanear la red: %s", e)
+    return None
+
 
 # Luz on/off, esquema por defecto de MQTT light: HA manda "ON"/"OFF" en texto.
 DISCOVERY = {
@@ -64,17 +83,37 @@ class Switch:
 
     def __init__(self):
         self.dev = None
+        self.ip = DEV_IP
+        self.fallos = 0
+
+    def fallo(self, que):
+        """Una vuelta sin respuesta: cada tantas, busca la IP de nuevo."""
+        self.dev = None                  # fuerza reconexion la proxima
+        self.fallos += 1
+        if self.fallos % REBUSCAR_CADA:
+            return
+        ip = buscar_ip()
+        if ip and ip != self.ip:
+            log.info("%s cambio de IP: %s -> %s (conviene actualizar el .env)",
+                     que, self.ip, ip)
+            self.ip = ip
+        elif ip:
+            log.info("%s responde en %s pero rechaza la clave: "
+                     "corre refrescar_clave.py", que, ip)
+        else:
+            log.info("%s no aparece en la red (apagado, o en otra red)", que)
 
     def ensure(self):
         if self.dev is None:
             try:
-                d = tinytuya.OutletDevice(DEV_ID, DEV_IP, LOCAL_KEY)
+                d = tinytuya.OutletDevice(DEV_ID, self.ip, LOCAL_KEY)
                 d.set_version(VERSION)
                 d.set_socketPersistent(True)
                 self.dev = d
-                log.info("interruptor Tuya listo (%s, v%s, DP %s)", DEV_IP, VERSION, DP)
+                log.info("interruptor Tuya listo (%s, v%s, DP %s)", self.ip, VERSION, DP)
             except Exception as e:
                 log.info("no se pudo conectar: %s", e)
+                self.fallo("el interruptor")
                 return False
         return True
 
@@ -85,11 +124,12 @@ class Switch:
         try:
             st = self.dev.status()
             if isinstance(st, dict) and DP in st.get("dps", {}):
+                self.fallos = 0
                 return bool(st["dps"][DP])
             log.info("respuesta rara: %s", st)
         except Exception as e:
             log.info("status fallo: %s", e)
-        self.dev = None
+        self.fallo("el interruptor")
         return None
 
     def write(self, on):
@@ -100,7 +140,7 @@ class Switch:
             return True
         except Exception as e:
             log.info("set fallo: %s", e)
-            self.dev = None
+            self.fallo("el interruptor")
             return False
 
 

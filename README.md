@@ -23,10 +23,24 @@ Assistant** y un **broker MQTT**, y los dispositivos de la casa controlados
 Para **sumar una luz o un interruptor Smart Life**:
 [`tuya/AGREGAR-AMPOLLETA.txt`](tuya/AGREGAR-AMPOLLETA.txt) (~5 minutos).
 
+## Lo que hace la casa sola
+
+| | |
+|---|---|
+| Living | La ampolleta se enciende **20:30 → 23:00**, al mínimo y cálida, **solo si hay alguien en casa** |
+| Pieza | La luz de techo se enciende **1 h después del atardecer** y se apaga a las **02:00**; si la vuelvo a encender de madrugada, se apaga sola 2 h después |
+| Pieza | La tira LED se enciende **en blanco** cada vez que enciendo el monitor (se alimenta de su USB) |
+
+El detalle de cada una, y cómo se calcula "hay alguien en casa", está en
+[`homeassistant/README.md`](homeassistant/README.md).
+
 ## Red
 
 Router: gateway `192.168.1.1`, máscara `255.255.255.0`, **DHCP de `.81` a
-`.198`**, DNS del proveedor.
+`.100`**, DNS del proveedor (`200.28.4.129` / `.130`).
+
+Todo lo del home-lab vive **por encima de `.100`**, fuera del rango que reparte
+el router: así ninguna IP se la puede llevar otro equipo.
 
 ### Reservas DHCP
 
@@ -36,14 +50,26 @@ su `.env`. Si el router les cambia la IP, dejan de funcionar (ya pasó con la Pi
 y con la ampolleta). Por eso se **reservan** en el router, en la sección que suele
 llamarse *"DHCP estático"*, *"Reserva de IP"* o *"IP fija por MAC"*:
 
-| Equipo | MAC | IP reservada |
+| Equipo | MAC | IP |
 |---|---|---|
-| Mac mini (servidor) | `78:7b:8a:cf:17:47` | `192.168.1.104` |
+| Mac mini (servidor) | `78:7b:8a:cf:17:47` | `192.168.1.104` — **fija en el propio Debian**, no depende del router |
 | Interruptor pieza | `d0:82:eb:6a:8e:99` | `192.168.1.102` |
-| Ampolleta living | `f8:17:2d:3a:50:ea` | `192.168.1.115` |
+| Ampolleta living | `8e:2d:21:e1:44:71` | `192.168.1.106` |
 
 Al sumar un dispositivo nuevo, agregar su fila acá (el ayudante `nuevo_tuya.py`
 informa la IP y la MAC).
+
+**Si el router no acepta reservas fuera del rango DHCP** (`.81`–`.100`), hay dos
+salidas: agrandar el rango hasta `.198` como estaba antes, o reservarles una IP
+*dentro* del rango. No es grave: desde el 20-09-2026 los puentes Tuya **se
+redescubren solos** si el dispositivo aparece en otra IP, así que una reserva que
+no se respete ya no deja la luz muerta.
+
+> ⚠️ **La ampolleta cambia de MAC.** El 19-09-2026 pasó de `f8:17:2d:3a:50:ea` /
+> `.115` a `8e:2d:21:e1:44:71` / `.106`: al re-emparejarla se reprovisiona y
+> vuelve con una MAC aleatoria (empieza con un byte "local", `8e:`) **y una clave
+> local nueva**. Si vuelve a pasar: rehacer la reserva con la MAC nueva y correr
+> [`tuya/refrescar_clave.py`](tuya/refrescar_clave.py).
 
 Sin reserva, y no la necesitan:
 
@@ -62,7 +88,7 @@ Sin reserva, y no la necesitan:
 | [`monitor/`](monitor) | Salud del servidor (temperatura, CPU, disco) por MQTT |
 | [`logger/`](logger) | Registro de sensores a CSV |
 | [`camara/`](camara) | Captura de fotos del esp32cam y galería web |
-| [`homeassistant/`](homeassistant) | Herramientas para HA (discovery de sensores) |
+| [`homeassistant/`](homeassistant) | El panel, las automatizaciones y la presencia de Home Assistant |
 | [`pc/`](pc) | Presencia del PC de escritorio (apagar la TV al apagarlo) |
 | [`nodos/`](nodos) | Firmware de los nodos ESP del home-lab |
 | [`retropie/`](retropie) | La Raspberry Pi, ahora solo consola de emulación |
@@ -95,8 +121,12 @@ del home-lab.
 
 ## Pendientes
 
-- **Reservas DHCP** en el router (tabla de arriba).
+- **Reservas DHCP** en el router (tabla de arriba). Es lo más urgente: la
+  ampolleta ya se cambió sola de IP una vez y dejó el living sin automatización.
 - Bajar cada tanto un respaldo al PC: `scp homelab:~/backups/*.tar.gz D:\migracion-macmini\`
   (los respaldos viven en el mismo disco que protegen).
-- Automatización *PC apagado → apagar TV*: pasar de `while` a `until`, para que
-  mande el IR aunque la tira aparezca no disponible.
+- Volver a conectar el nodo `pieza` (el emisor IR): sin él, la automatización
+  *PC apagado → apagar TV* queda escrita pero no hace nada.
+- Revisar los permisos de ubicación del Companion App en el celular: el GPS
+  reporta `not_home` estando en casa, y por eso la presencia se apoya en el WiFi.
+- **Tailscale**: quedó instalado en el servidor pero sin terminar de autenticar.
