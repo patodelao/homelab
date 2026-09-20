@@ -18,6 +18,7 @@
 #include "bsp.h"
 #include "ha_service.h"
 #include "mqtt_hub.h"
+#include "ota_server.h"
 #include "qmi8658.h"
 #include "self_node.h"
 #include "alert_service.h"
@@ -94,6 +95,11 @@ void app_main(void)
         create_main_menu();
         bsp_lvgl_unlock();
     }
+
+    /* El OTA va ANTES que MQTT y sin depender de el: si un firmware rompe el
+     * cliente MQTT, el equipo tiene que seguir siendo actualizable por WiFi.
+     * Es la salida de emergencia; no se cierra con llave. */
+    ota_server_start();                     /* actualizar por WiFi         */
 
     mqtt_hub_init();                        /* cliente MQTT compartido     */
     ha_service_init();                      /* estado de la casa           */

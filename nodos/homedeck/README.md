@@ -71,6 +71,34 @@ idf.py build
   `secrets.h.example` y lleva la red WiFi de respaldo. El WiFi que manda es el
   guardado en NVS; el de `secrets.h` es solo para el primer arranque.
 
+## Actualizar por WiFi (OTA)
+
+Sin cable: el equipo levanta un servidor HTTP mínimo en el puerto 80.
+
+```bash
+curl -X POST --data-binary @build/homedeck.bin "http://<ip>/update?key=homedeck-ota"
+```
+
+Y `http://<ip>/` muestra una página con la versión, la ranura que está
+corriendo, la red y el tiempo encendido — útil para confirmar que el firmware
+nuevo quedó activo sin abrir el monitor serie.
+
+Dos cosas deliberadas:
+
+- **Arranca con la red, ANTES que MQTT y sin depender de él.** Si el OTA
+  estuviera detrás del broker, un firmware que rompa el cliente MQTT dejaría al
+  equipo sin forma de actualizarse: habría que ir con el cable justo cuando el
+  equipo está peor. El OTA es la salida de emergencia, y una salida de
+  emergencia no se cierra con llave.
+- **Dos ranuras** (`ota_0`/`ota_1`): el binario nuevo se escribe en la que no
+  corre, se valida entero, y recién ahí se cambia el arranque. Una subida
+  cortada no rompe nada.
+
+La clave (`homedeck-ota`) está fija en `ota_server.c` y no pretende ser un
+secreto criptográfico: solo evita reflashear el equipo equivocado con un curl
+distraído. El servidor escucha únicamente en la LAN, la misma frontera que ya
+tiene el broker MQTT.
+
 ## El WiFi: manda la NVS, no `secrets.h`
 
 `wifi_manager` guarda la red en la **NVS** (namespace `cfg`, claves `ssid`/`pass`)
@@ -106,7 +134,8 @@ que muestra solo lo que este equipo sí sabe.
 
 ## Pendientes
 
-- Flashear y probar contra la casa real.
+- Probar el OTA de punta a punta (compila y el endpoint está en el binario,
+  pero todavía no se subió un firmware por WiFi).
 - Ver si conviene que el HomeDeck muestre también las alertas del servidor
   (`labo/alerta/#`): el servicio ya está enganchado, falta decidir si molesta.
 - Un gesto para "apagar todo" sin entrar al menú.

@@ -1,0 +1,189 @@
+/*
+ * ota_server.c — Ver ota_server.h.
+ */
+#include "ota_server.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "esp_app_desc.h"
+#include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "ui_notify.h"
+#include "wifi_manager.h"
+
+static const char *TAG = "ota";
+
+/* Clave del endpoint. No es un secreto criptográfico: solo evita que un
+ * curl distraído contra la IP equivocada reflashee este equipo. El servidor
+ * escucha únicamente en la LAN, que es la misma frontera de seguridad que
+ * tiene el broker MQTT. */
+#define OTA_KEY "homedeck-ota"
+
+/* 4 kB por vuelta: suficiente para que el flash no sea el cuello de botella y
+ * poco para el heap. El buffer es estático a propósito: durante un OTA el heap
+ * está más ajustado que de costumbre y no es momento de pedir memoria. */
+#define CHUNK 4096
+static char s_buf[CHUNK];
+
+static httpd_handle_t s_server;
+
+static bool clave_ok(httpd_req_t *req)
+{
+    char query[96], got[48];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK) return false;
+    if (httpd_query_key_value(query, "key", got, sizeof(got)) != ESP_OK) return false;
+    return strcmp(got, OTA_KEY) == 0;
+}
+
+static void ip_actual(char *buf, size_t len)
+{
+    esp_netif_t *nif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    esp_netif_ip_info_t ip;
+    if (nif && esp_netif_get_ip_info(nif, &ip) == ESP_OK && ip.ip.addr) {
+        snprintf(buf, len, IPSTR, IP2STR(&ip.ip));
+    } else {
+        snprintf(buf, len, "sin red");
+    }
+}
+
+/* Página de estado: sirve para confirmar de un vistazo que el equipo está vivo
+ * y qué versión corre, sin abrir el monitor serie. */
+static esp_err_t raiz_get(httpd_req_t *req)
+{
+    const esp_app_desc_t *app = esp_app_get_description();
+    const esp_partition_t *run = esp_ota_get_running_partition();
+    char ip[24], ssid[33] = "";
+    ip_actual(ip, sizeof(ip));
+    wifi_manager_get_ssid(ssid, sizeof(ssid));
+
+    char html[768];
+    int n = snprintf(html, sizeof(html),
+        "<!doctype html><meta charset=utf-8>"
+        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<title>HomeDeck</title>"
+        "<style>body{font-family:system-ui;background:#0A0E12;color:#DDE6F0;"
+        "margin:0;padding:24px}h1{color:#8FA8C8;font-size:20px}"
+        "td{padding:4px 12px 4px 0}code{background:#1A2733;padding:2px 6px;"
+        "border-radius:4px;display:block;margin-top:8px;word-break:break-all}"
+        "</style><h1>HomeDeck</h1><table>"
+        "<tr><td>version</td><td>%s</td></tr>"
+        "<tr><td>compilado</td><td>%s %s</td></tr>"
+        "<tr><td>ranura</td><td>%s</td></tr>"
+        "<tr><td>red</td><td>%s</td></tr>"
+        "<tr><td>ip</td><td>%s</td></tr>"
+        "<tr><td>encendido</td><td>%lld min</td></tr>"
+        "</table><p>Actualizar:</p>"
+        "<code>curl -X POST --data-binary @build/homedeck.bin "
+        "\"http://%s/update?key=CLAVE\"</code>",
+        app->version, app->date, app->time,
+        run ? run->label : "?", ssid[0] ? ssid : "-", ip,
+        (long long)(esp_timer_get_time() / 60000000LL), ip);
+
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    return httpd_resp_send(req, html, n);
+}
+
+static void reiniciar_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(1200));   /* que el curl alcance a leer la respuesta */
+    esp_restart();
+}
+
+static esp_err_t update_post(httpd_req_t *req)
+{
+    if (!clave_ok(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "clave incorrecta");
+        return ESP_FAIL;
+    }
+
+    const esp_partition_t *destino = esp_ota_get_next_update_partition(NULL);
+    if (!destino) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "sin particion OTA");
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "recibiendo firmware (%d bytes) hacia %s",
+             req->content_len, destino->label);
+    ui_notify_push("HomeDeck", NOTIFY_WARNING, "Actualizando firmware");
+
+    esp_ota_handle_t h = 0;
+    if (esp_ota_begin(destino, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no se pudo empezar");
+        return ESP_FAIL;
+    }
+
+    int total = req->content_len, falta = total, ultimo_log = 0;
+    while (falta > 0) {
+        int leido = httpd_req_recv(req, s_buf, falta < CHUNK ? falta : CHUNK);
+        if (leido == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (leido <= 0) {
+            ESP_LOGE(TAG, "subida cortada (faltaban %d bytes)", falta);
+            esp_ota_abort(h);
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "subida cortada");
+            return ESP_FAIL;
+        }
+        if (esp_ota_write(h, s_buf, leido) != ESP_OK) {
+            esp_ota_abort(h);
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "error escribiendo");
+            return ESP_FAIL;
+        }
+        falta -= leido;
+
+        int hecho = total - falta;
+        if (hecho - ultimo_log >= 256 * 1024) {
+            ultimo_log = hecho;
+            ESP_LOGI(TAG, "OTA %d/%d kB", hecho / 1024, total / 1024);
+        }
+    }
+
+    /* esp_ota_end valida el binario entero: si la subida llegó corrupta, acá
+     * se entera y el equipo sigue arrancando el firmware viejo. */
+    if (esp_ota_end(h) != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "firmware invalido");
+        return ESP_FAIL;
+    }
+    if (esp_ota_set_boot_partition(destino) != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no se pudo activar");
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "firmware aplicado, reiniciando");
+    httpd_resp_sendstr(req, "OK, reiniciando\n");
+    xTaskCreate(reiniciar_task, "ota_restart", 2048, NULL, 5, NULL);
+    return ESP_OK;
+}
+
+void ota_server_start(void)
+{
+    if (s_server) return;
+
+    httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    cfg.lru_purge_enable = true;
+    cfg.stack_size = 8192;      /* los 4 kB por defecto no alcanzan para el OTA */
+    cfg.recv_wait_timeout = 20; /* subir 1,4 MB por WiFi flojo tarda */
+    cfg.send_wait_timeout = 20;
+
+    if (httpd_start(&s_server, &cfg) != ESP_OK) {
+        ESP_LOGE(TAG, "no se pudo levantar el servidor HTTP");
+        s_server = NULL;
+        return;
+    }
+
+    httpd_uri_t raiz = { .uri = "/", .method = HTTP_GET, .handler = raiz_get };
+    httpd_uri_t upd  = { .uri = "/update", .method = HTTP_POST, .handler = update_post };
+    httpd_register_uri_handler(s_server, &raiz);
+    httpd_register_uri_handler(s_server, &upd);
+
+    ESP_LOGI(TAG, "OTA escuchando en el puerto 80 (POST /update?key=...)");
+}
+
+bool ota_server_running(void) { return s_server != NULL; }
