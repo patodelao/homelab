@@ -28,7 +28,7 @@ Para **sumar una luz o un interruptor Smart Life**:
 
 | | |
 |---|---|
-| Living | La ampolleta se enciende **20:30 → 23:00**, al mínimo y cálida, **solo si hay alguien en casa** |
+| Living | La ampolleta se enciende **20 min después del atardecer** (nunca antes de las 19:00) y se apaga a las **23:00**, al mínimo y cálida, **solo si hay alguien en casa** |
 | Pieza | La luz de techo se enciende **1 h después del atardecer** y se apaga a las **02:00**; si la vuelvo a encender de madrugada, se apaga sola 2 h después |
 | Pieza | La tira LED se enciende **en blanco** cada vez que enciendo el monitor (se alimenta de su USB) |
 
