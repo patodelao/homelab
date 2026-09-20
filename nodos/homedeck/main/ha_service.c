@@ -35,6 +35,7 @@ static const luz_def_t LUCES[HA_LUZ_COUNT] = {
 static ha_luz_state_t s_luz[HA_LUZ_COUNT];
 static ha_servidor_t  s_srv;
 static bool s_presencia;
+static bool s_pc_on;
 static uint32_t s_gen;
 
 static void cambio(void) { s_gen++; }
@@ -169,6 +170,17 @@ static void on_presencia(const char *topic, int topic_len,
     if (s_presencia != hay) { s_presencia = hay; cambio(); }
 }
 
+/* labo/nodo/pc/estado -> "online" / "offline" (retenido, con Last Will) */
+static void on_pc(const char *topic, int topic_len,
+                  const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[16];
+    copiar(d, sizeof(d), data, data_len);
+    bool on = (strcmp(d, "online") == 0);
+    if (s_pc_on != on) { s_pc_on = on; cambio(); }
+}
+
 void ha_service_init(void)
 {
     /* Un solo filtro con comodín por familia: el broker manda los retenidos
@@ -178,6 +190,7 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/sensor/macmini/+", on_sensor, NULL);
     mqtt_hub_subscribe("labo/nodo/macmini/status", on_servidor, NULL);
     mqtt_hub_subscribe("labo/estado/presencia", on_presencia, NULL);
+    mqtt_hub_subscribe("labo/nodo/pc/estado", on_pc, NULL);
     ESP_LOGI(TAG, "escuchando la casa");
 }
 
@@ -226,6 +239,15 @@ bool ha_servidor_get(ha_servidor_t *out)
 }
 
 bool ha_hay_alguien(void) { return s_presencia; }
+
+bool ha_pc_encendido(void) { return s_pc_on; }
+
+void ha_pc_comando(const char *cmd)
+{
+    if (!cmd) return;
+    mqtt_hub_publish("labo/nodo/pc/cmd", cmd, 1, false);
+    ESP_LOGI(TAG, "PC: %s", cmd);
+}
 
 uint32_t ha_generacion(void) { return s_gen; }
 

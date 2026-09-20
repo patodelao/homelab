@@ -81,6 +81,17 @@ void ha_escena(const char *nombre);
 /* Salud del servidor (topics labo/sensor/macmini). */
 bool ha_servidor_get(ha_servidor_t *out);
 
+/* --- PC de escritorio -----------------------------------------------------
+ * El PC corre pc_agente.py, que publica su presencia con Last Will y escucha
+ * ordenes en labo/nodo/pc/cmd. El apagado se manda con 20 s de gracia: Windows
+ * muestra su cartel y todavia se puede cancelar desde aca. */
+
+/* true si el PC esta encendido (presencia por MQTT, no por ping). */
+bool ha_pc_encendido(void);
+
+/* "apagar", "cancelar", "bloquear". Ver COMANDOS en pc_agente.py. */
+void ha_pc_comando(const char *cmd);
+
 /* Presencia, publicada por HA en labo/estado/presencia. */
 bool ha_hay_alguien(void);
 

@@ -10,6 +10,7 @@ extern const tool_t tool_casa;      /* resumen de la casa          */
 extern const tool_t tool_luces;     /* control de las luces        */
 extern const tool_t tool_escenas;   /* escenas de Home Assistant   */
 extern const tool_t tool_servidor;  /* salud del Mac mini          */
+extern const tool_t tool_pc;        /* apagar el PC de escritorio  */
 extern const tool_t tool_ajustes;   /* brillo, red, reinicio       */
 extern const tool_t tool_wifi;      /* elegir red WiFi             */
 extern const tool_t tool_wifiscan;  /* escaner, se abre desde Red  */
@@ -19,6 +20,7 @@ const tool_t *const g_tools[] = {
     &tool_luces,
     &tool_escenas,
     &tool_servidor,
+    &tool_pc,
     &tool_ajustes,
     &tool_wifi,
 
