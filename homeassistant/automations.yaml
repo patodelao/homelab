@@ -12,11 +12,20 @@
 # alcanza con disparar a las 20:30: tambien se dispara cuando vuelve a la red
 # dentro de la franja, y el reintento insiste hasta que HA la ve encendida.
 - id: living_ampolleta_noche_on
-  alias: Living - ampolleta de noche (20:30)
-  description: Tenue y calida, solo si hay alguien en casa.
+  alias: Living - ampolleta al anochecer
+  description: >
+    Tenue y calida, solo si hay alguien en casa. Sigue al SOL y no al reloj: la
+    hora fija de las 20:30 andaba mal casi todo el ano, porque en Chile el
+    atardecer se mueve tres horas entre junio (17:45) y enero (20:50). En
+    verano se encendia con luz de dia; en invierno, dos horas tarde.
+    El piso de las 19:00 existe para que en pleno invierno no se prenda a las
+    18:05 con la casa todavia vacia: es el unico numero a tocar si molesta.
   triggers:
+  - trigger: sun
+    event: sunset
+    offset: '00:20:00'
   - trigger: time
-    at: '20:30:00'
+    at: '19:00:00'
   - trigger: state
     entity_id: binary_sensor.alguien_en_casa
     to: 'on'
@@ -27,8 +36,11 @@
     - unavailable
     - unknown
   conditions:
+  - condition: sun
+    after: sunset
+    after_offset: '00:20:00'
   - condition: time
-    after: '20:30:00'
+    after: '19:00:00'
     before: '23:00:00'
   - condition: state
     entity_id: binary_sensor.alguien_en_casa
@@ -40,8 +52,8 @@
         target:
           entity_id: light.ampolleta
         data:
-          brightness: 1          # el minimo que acepta la ampolleta
-          color_temp_kelvin: 2000  # lo mas calido que da
+          brightness: 1
+          color_temp_kelvin: 2000
         continue_on_error: true
       - delay: '00:00:30'
       until:
