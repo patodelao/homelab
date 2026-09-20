@@ -134,4 +134,6 @@ del home-lab.
   *PC apagado → apagar TV* queda escrita pero no hace nada.
 - Revisar los permisos de ubicación del Companion App en el celular: el GPS
   reporta `not_home` estando en casa, y por eso la presencia se apoya en el WiFi.
-- **Tailscale**: quedó instalado en el servidor pero sin terminar de autenticar.
+- **Tailscale**: listo, el home-lab se ve desde afuera (ver [`servidor/`](servidor/README.md)).
+- **Próximo nodo**: el análisis de qué conviene sumar está en
+  [`nodos/PROXIMOS-NODOS.md`](nodos/PROXIMOS-NODOS.md).
