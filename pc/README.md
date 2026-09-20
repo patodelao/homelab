@@ -38,24 +38,44 @@ esto sin quedarse sin máquina en el medio de la prueba.
 No es paranoia: el HomeDeck es una pantalla táctil que vive sobre el escritorio,
 y un roce no puede costarte lo que estabas haciendo.
 
-## Instalar (en el PC, PowerShell)
+## Instalar en un PC (el de escritorio, por ejemplo)
+
+Ese PC no tiene el repo, así que los dos archivos se bajan **del propio
+servidor**: viven en la carpeta `www` de Home Assistant, que se sirve en
+`/local/` sin pedir credenciales dentro de la LAN.
+
+En **ese** PC, PowerShell normal (sin administrador):
 
 ```powershell
-py -m pip install paho-mqtt
+cd $env:USERPROFILE\Downloads
+iwr http://192.168.1.104:8123/local/homelab/pc_agente.py -OutFile pc_agente.py -UseBasicParsing
+iwr http://192.168.1.104:8123/local/homelab/instalar.ps1 -OutFile instalar.ps1 -UseBasicParsing
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
 ```
 
-Arranque automático — **acceso directo a `pythonw.exe`, no al `.py`**:
+`instalar.ps1` hace el resto: verifica Python (y dice cómo instalarlo si falta),
+instala `paho-mqtt`, copia el agente a `%LOCALAPPDATA%\homelab`, crea el acceso
+directo en la carpeta de Inicio, lo arranca y comprueba que el broker responda.
+Correrlo dos veces no duplica nada.
+
+**Una máquina más** lleva su propia identidad, para que no se pisen entre ellas:
 
 ```powershell
-$pythonw = "$env:LOCALAPPDATA\Programs\Python\Python312\pythonw.exe"
-$script  = "C:\Users\alons\Documents\Proyectos_ESP32\homelab\pc\pc_agente.py"
-$lnk     = Join-Path ([Environment]::GetFolderPath('Startup')) "HomeLab - agente del PC.lnk"
-$ws = New-Object -ComObject WScript.Shell
-$s = $ws.CreateShortcut($lnk)
-$s.TargetPath = $pythonw; $s.Arguments = "`"$script`""
-$s.WorkingDirectory = Split-Path $script; $s.WindowStyle = 7
-$s.Save()
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1 -Nodo note -Nombre "Note"
 ```
+
+El nodo `pc` conserva el `unique_id` histórico (`pc_escritorio`) para no romper
+la automatización del apagado de la TV, que ya apunta a
+`binary_sensor.pc_escritorio`.
+
+Para republicar los archivos tras editarlos, desde el equipo que tiene el repo:
+
+```bash
+scp pc/pc_agente.py pc/instalar.ps1 homelab:/home/macmini/homelab/ha-config/www/homelab/
+```
+
+> La carpeta `/local/` de HA **no pide autenticación**. Sirve para archivos como
+> estos, que no llevan secretos (solo la IP del broker); nunca para credenciales.
 
 ### Por qué así y no de otra forma
 
@@ -66,7 +86,12 @@ $s.Save()
 - **Tarea programada al inicio de sesión**: sería más prolijo, pero
   `schtasks /Create` pide permisos de administrador en este equipo.
 - Si algún día no arranca, revisar *Administrador de tareas → Inicio*: Windows
-  guarda ahí un interruptor por aplicación y puede haberla deshabilitado sola.
+  guarda ahí un interruptor por aplicación y puede haberla deshabilitado sola
+  (el instalador lo corrige si lo encuentra así).
+- **`instalar.ps1` va en UTF-8 CON BOM.** PowerShell 5.1 lee los `.ps1` sin BOM
+  como ANSI: los acentos se rompen y, peor, el último byte del guion largo cae
+  justo en el código de una comilla y parte las cadenas. El error que da es
+  "falta el terminador de cadena", señalando una línea que se ve perfecta.
 
 ## En Home Assistant
 

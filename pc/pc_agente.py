@@ -34,9 +34,20 @@ SEGURIDAD
   tienen las luces: si algun dia la red deja de ser de confianza, hay que poner
   usuario y contrasena en Mosquitto y en este script.
 
+UNA MAQUINA O VARIAS
+  El mismo archivo sirve para cualquier PC de la casa; lo que cambia es su
+  identidad, que se pasa por linea de comandos:
+
+    pythonw pc_agente.py                          -> el PC de escritorio
+    pythonw pc_agente.py --nodo note --nombre Note -> el notebook
+
+  Sin --nodo se comporta como siempre (nodo "pc", dispositivo "PC escritorio"),
+  asi que la instalacion existente no se entera del cambio.
+
 Requisitos:  py -m pip install paho-mqtt
-Arranque:    tarea programada "HomeLab - agente del PC" (ver README)
+Arranque:    acceso directo en la carpeta de Inicio (ver instalar.ps1)
 """
+import argparse
 import json
 import socket
 import subprocess
@@ -49,11 +60,26 @@ PORT      = 1883
 KEEPALIVE = 15                 # corte duro detectado en ~1.5x = ~22 s
 GRACIA_S  = 20                 # aviso antes de apagar, cancelable
 
-T_STATE = "labo/nodo/pc/estado"
-T_CMD   = "labo/nodo/pc/cmd"
-T_ACK   = "labo/nodo/pc/ack"
+_ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
+_ap.add_argument("--nodo", default="pc",
+                 help="id corto en los topics: pc, note, ... (por defecto: pc)")
+_ap.add_argument("--nombre", default=None,
+                 help="nombre que se ve en Home Assistant")
+ARGS = _ap.parse_args()
 
-DEVICE = {"identifiers": ["pc_escritorio"], "name": "PC escritorio"}
+NODO   = ARGS.nodo
+NOMBRE = ARGS.nombre or ("PC escritorio" if NODO == "pc" else NODO)
+
+# El unique_id define QUE entidad es en HA. El nodo "pc" conserva el id
+# historico (pc_escritorio) para no romper la automatizacion del apagado de la
+# TV, que ya apunta a binary_sensor.pc_escritorio.
+UID = "pc_escritorio" if NODO == "pc" else "pc_" + NODO
+
+T_STATE = "labo/nodo/%s/estado" % NODO
+T_CMD   = "labo/nodo/%s/cmd" % NODO
+T_ACK   = "labo/nodo/%s/ack" % NODO
+
+DEVICE = {"identifiers": [UID], "name": NOMBRE}
 
 # Que hace cada comando. Agregar uno es agregar una fila: el resto (discovery,
 # ack, validacion) sale solo.
@@ -78,20 +104,20 @@ def publicar_discovery(cli):
     """Le dice a HA que entidades crear (retenido: sobrevive a reinicios)."""
     presencia = {
         "name": None,               # hereda el nombre del device y no duplica el id
-        "unique_id": "pc_escritorio",
+        "unique_id": UID,
         "state_topic": T_STATE,
         "payload_on": "online",
         "payload_off": "offline",
         "device_class": "connectivity",
         "device": DEVICE,
     }
-    cli.publish("homeassistant/binary_sensor/pc_escritorio/config",
+    cli.publish("homeassistant/binary_sensor/%s/config" % UID,
                 json.dumps(presencia), qos=1, retain=True)
 
     for cmd, nombre, icono in BOTONES:
         boton = {
             "name": nombre,
-            "unique_id": "pc_escritorio_" + cmd,
+            "unique_id": UID + "_" + cmd,
             "command_topic": T_CMD,
             "payload_press": cmd,
             "availability_topic": T_STATE,
@@ -100,13 +126,13 @@ def publicar_discovery(cli):
             "icon": icono,
             "device": DEVICE,
         }
-        cli.publish("homeassistant/button/pc_escritorio_%s/config" % cmd,
+        cli.publish("homeassistant/button/%s_%s/config" % (UID, cmd),
                     json.dumps(boton), qos=1, retain=True)
 
 
 def on_connect(client, userdata, flags, reason_code=0, properties=None):
     # firma compatible con paho 1.x (4 args) y 2.x (5 args)
-    print("conectado al broker:", reason_code, flush=True)
+    print("conectado al broker:", reason_code, "| nodo:", NODO, flush=True)
     publicar_discovery(client)
     client.publish(T_STATE, "online", qos=1, retain=True)
     client.subscribe(T_CMD, qos=1)
@@ -136,7 +162,7 @@ def on_message(client, userdata, msg):
 
 
 def make_client():
-    cid = "pc-" + socket.gethostname()
+    cid = "%s-%s" % (NODO, socket.gethostname())
     try:  # paho-mqtt 2.x
         return mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=cid)
     except (AttributeError, TypeError):  # paho-mqtt 1.x
