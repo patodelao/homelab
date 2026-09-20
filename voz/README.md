@@ -171,6 +171,35 @@ sudo dmesg -T | grep -i "usb disconnect"    # se cayo el aparato?
 arecord -D plughw:CARD=Device,DEV=0 -f S16_LE -r 16000 -c 1 -d 3 /tmp/x.wav
 ```
 
+## Estado hoy: sin palabra de activación
+
+El micrófono USB era prestado del PC y volvió allá, así que **el satélite está
+apagado a propósito**:
+
+```bash
+sudo systemctl disable --now homelab-satelite homelab-mic-usb
+```
+
+Los tres contenedores (whisper, piper, openwakeword) **siguen corriendo**: el
+asistente del celular los usa igual, y así el día que aparezca un micrófono se
+vuelve a levantar el satélite con un comando y nada más.
+
+### Lista de compras para el satélite propio
+
+Lo que hace falta para tener "oquéi nabu" en la pieza que uno quiera, sin
+depender de dónde esté el Mac:
+
+| Pieza | Para qué | Aprox. |
+|---|---|---|
+| **ESP32-S3** (con PSRAM) | el cerebro; el S3 detecta la palabra a bordo | US$6 |
+| **INMP441** (micrófono I2S) | el oído | US$3 |
+| **MAX98357A** (amplificador I2S) | para que conteste hablando | US$3 |
+| Parlante 4Ω 3W | | US$2 |
+
+Se arma con ESPHome (componente `voice_assistant` + `micro_wake_word`), que ya
+habla con Home Assistant sin escribir una línea de C. La alternativa sin soldar
+es el **HA Voice PE** oficial, ~US$59, que hace lo mismo listo de fábrica.
+
 ## Lo que sigue (opcional, todo sin mensualidad)
 
 - **Palabra de activación** ("OK Nabu") para no apretar ningún botón: se agrega
