@@ -108,6 +108,31 @@ scp homelab/homeassistant/automations.yaml homelab:/home/macmini/homelab/ha-conf
   sudo docker start homeassistant
   ```
 
+## Entrar a HA
+
+La sesión del navegador se guarda **por dirección**: entrar por una IP distinta
+(o por `https://`, que HA no habla en la LAN) es "otro sitio" y pide login de
+nuevo, aunque el usuario esté intacto. La dirección buena es
+**`http://192.168.1.104:8123`**, escrita con el `http://` adelante para que el
+navegador no la fuerce a HTTPS.
+
+**Resetear la contraseña** (desde el servidor, si no hay forma de entrar):
+
+```bash
+sudo docker exec -it homeassistant hass --script auth --config /config      change_password <usuario> '<nueva>'
+sudo docker restart homeassistant     # <-- IMPRESCINDIBLE
+```
+
+El script escribe `.storage/auth_provider.homeassistant`, pero **HA tiene el hash
+viejo cargado en memoria**: sin reiniciar sigue rechazando la contraseña nueva
+con "Nombre de usuario o contraseña no válidos", que despista muchísimo. Y si HA
+guarda su store antes del reinicio, puede pisar el archivo y perderse el cambio:
+por eso conviene **detener el contenedor, cambiarla, y volver a arrancarlo**.
+
+Para saber si el intento siquiera llegó al servidor:
+`sudo docker logs --since 10m homeassistant | grep -i login`. Si no aparece
+nada, el navegador no está llegando a HA (dirección vieja, HTTPS, o la red).
+
 ## Gotchas
 
 - **Ver el estado de las entidades desde la consola**, sin abrir la interfaz ni
