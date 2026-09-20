@@ -78,7 +78,9 @@ no se respete ya no deja la luz muerta.
 
 Sin reserva, y no la necesitan:
 
-- **PC de escritorio** (`.90`): `pc_agente.py` avisa por MQTT y recibe órdenes, no depende de su IP.
+- **PC de escritorio** (`.91`) y **notebook** (`.88`): `pc_agente.py` avisa por
+  MQTT y recibe órdenes (apagar, bloquear), así que no depende de su IP. Cada
+  máquina lleva su propio `--nodo` para no pisarse.
 - **Consola RetroPie** (la Raspberry Pi): se entra por `ssh retropie` (mDNS).
 
 ## Estructura
@@ -94,7 +96,7 @@ Sin reserva, y no la necesitan:
 | [`logger/`](logger) | Registro de sensores a CSV |
 | [`camara/`](camara) | Captura de fotos del esp32cam y galería web |
 | [`homeassistant/`](homeassistant) | El panel, las automatizaciones y la presencia de Home Assistant |
-| [`pc/`](pc) | Presencia del PC de escritorio (apagar la TV al apagarlo) |
+| [`pc/`](pc) | El agente de los PC: presencia por MQTT y apagado remoto |
 | [`nodos/`](nodos) | Firmware de los nodos ESP del home-lab, incluido el **HomeDeck** (el reloj redondo convertido en control de casa) |
 | [`retropie/`](retropie) | La Raspberry Pi, ahora solo consola de emulación |
 
