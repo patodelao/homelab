@@ -50,7 +50,7 @@ el router: así ninguna IP se la puede llevar otro equipo.
 ### Reservas DHCP
 
 Las IP de estos equipos van **fijas en configuración**: la del broker en el
-firmware de los nodos y en `pc/pc_presence.py`, y la de cada dispositivo Tuya en
+firmware de los nodos y en `pc/pc_agente.py`, y la de cada dispositivo Tuya en
 su `.env`. Si el router les cambia la IP, dejan de funcionar (ya pasó con la Pi
 y con la ampolleta). Por eso se **reservan** en el router, en la sección que suele
 llamarse *"DHCP estático"*, *"Reserva de IP"* o *"IP fija por MAC"*:
@@ -78,7 +78,7 @@ no se respete ya no deja la luz muerta.
 
 Sin reserva, y no la necesitan:
 
-- **PC de escritorio** (`.90`): `pc_presence.py` avisa por MQTT, no depende de su IP.
+- **PC de escritorio** (`.90`): `pc_agente.py` avisa por MQTT y recibe órdenes, no depende de su IP.
 - **Consola RetroPie** (la Raspberry Pi): se entra por `ssh retropie` (mDNS).
 
 ## Estructura

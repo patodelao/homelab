@@ -43,7 +43,7 @@ locales de Tuya viven **solo en el Mac**: `~/homelab/tuya*.env` (chmod 600) y
 
 Si el Mac cambia de IP: actualizar `HostName` en `C:\Users\alons\.ssh\config`,
 limpiar la huella vieja con `ssh-keygen -R <ip>`, y recordar que el firmware de
-los nodos ESP y `pc/pc_presence.py` llevan la IP del broker fija.
+los nodos ESP y `pc/pc_agente.py` llevan la IP del broker fija.
 
 ## Entrar desde afuera de la casa (Tailscale)
 

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""
+pc_agente.py — este PC anuncia si esta encendido y obedece ordenes, por MQTT.
+
+Viene de pc_presence.py, que solo anunciaba presencia. Ahora ademas escucha
+comandos, para poder apagar el PC desde el HomeDeck o desde Home Assistant sin
+levantarse del sillon.
+
+PRESENCIA (lo de antes)
+  - al conectar publica  labo/nodo/pc/estado = "online"  (retenido)
+  - deja un Will = "offline" (retenido): el broker lo publica SOLO cuando este
+    PC se apaga o pierde la red (~20 s en un corte duro, al toque si es limpio)
+
+  Por que no por ping: tras "Apagar", Windows deja la placa respondiendo pings
+  un buen rato (Inicio rapido + Wake-on-LAN), asi que HA tardaba >10 minutos en
+  enterarse. El Last Will avisa en segundos y no depende de la IP del PC.
+
+COMANDOS (lo nuevo)
+  Se publican en  labo/nodo/pc/cmd  y se confirman en  labo/nodo/pc/ack.
+
+    apagar     -> apaga con GRACIA_S segundos de aviso (Windows muestra su
+                  cartel y deja cancelar)
+    cancelar   -> aborta un apagado en curso
+    bloquear   -> bloquea la sesion (pantalla de login)
+    probar     -> NO hace nada: solo contesta por el ack. Sirve para verificar
+                  el camino completo sin apagar el PC de verdad.
+
+  El aviso de GRACIA_S no es decoracion: es la diferencia entre un toque
+  accidental en una pantalla tactil y perder lo que estabas haciendo.
+
+SEGURIDAD
+  El broker acepta conexiones anonimas dentro de la LAN, asi que cualquiera con
+  acceso a tu red puede publicar en ese topic. Es la misma frontera que ya
+  tienen las luces: si algun dia la red deja de ser de confianza, hay que poner
+  usuario y contrasena en Mosquitto y en este script.
+
+Requisitos:  py -m pip install paho-mqtt
+Arranque:    tarea programada "HomeLab - agente del PC" (ver README)
+"""
+import json
+import socket
+import subprocess
+import sys
+
+import paho.mqtt.client as mqtt
+
+BROKER    = "192.168.1.104"    # Mosquitto del servidor (Mac mini)
+PORT      = 1883
+KEEPALIVE = 15                 # corte duro detectado en ~1.5x = ~22 s
+GRACIA_S  = 20                 # aviso antes de apagar, cancelable
+
+T_STATE = "labo/nodo/pc/estado"
+T_CMD   = "labo/nodo/pc/cmd"
+T_ACK   = "labo/nodo/pc/ack"
+
+DEVICE = {"identifiers": ["pc_escritorio"], "name": "PC escritorio"}
+
+# Que hace cada comando. Agregar uno es agregar una fila: el resto (discovery,
+# ack, validacion) sale solo.
+COMANDOS = {
+    "apagar":   ["shutdown", "/s", "/t", str(GRACIA_S), "/c",
+                 "Apagado pedido desde el home-lab"],
+    "cancelar": ["shutdown", "/a"],
+    "bloquear": ["rundll32.exe", "user32.dll,LockWorkStation"],
+    "probar":   None,          # sin efecto, a proposito
+}
+
+# Botones que HA crea solo. El de apagar va con device_class "restart"... no:
+# HA no tiene uno para apagar, asi que van sin clase y con icono propio.
+BOTONES = [
+    ("apagar",   "Apagar",           "mdi:power"),
+    ("cancelar", "Cancelar apagado", "mdi:cancel"),
+    ("bloquear", "Bloquear",         "mdi:lock"),
+]
+
+
+def publicar_discovery(cli):
+    """Le dice a HA que entidades crear (retenido: sobrevive a reinicios)."""
+    presencia = {
+        "name": None,               # hereda el nombre del device y no duplica el id
+        "unique_id": "pc_escritorio",
+        "state_topic": T_STATE,
+        "payload_on": "online",
+        "payload_off": "offline",
+        "device_class": "connectivity",
+        "device": DEVICE,
+    }
+    cli.publish("homeassistant/binary_sensor/pc_escritorio/config",
+                json.dumps(presencia), qos=1, retain=True)
+
+    for cmd, nombre, icono in BOTONES:
+        boton = {
+            "name": nombre,
+            "unique_id": "pc_escritorio_" + cmd,
+            "command_topic": T_CMD,
+            "payload_press": cmd,
+            "availability_topic": T_STATE,
+            "payload_available": "online",
+            "payload_not_available": "offline",
+            "icon": icono,
+            "device": DEVICE,
+        }
+        cli.publish("homeassistant/button/pc_escritorio_%s/config" % cmd,
+                    json.dumps(boton), qos=1, retain=True)
+
+
+def on_connect(client, userdata, flags, reason_code=0, properties=None):
+    # firma compatible con paho 1.x (4 args) y 2.x (5 args)
+    print("conectado al broker:", reason_code, flush=True)
+    publicar_discovery(client)
+    client.publish(T_STATE, "online", qos=1, retain=True)
+    client.subscribe(T_CMD, qos=1)
+
+
+def on_message(client, userdata, msg):
+    cmd = msg.payload.decode(errors="replace").strip().lower()
+    if cmd not in COMANDOS:
+        print("comando desconocido:", cmd, flush=True)
+        client.publish(T_ACK, "desconocido:" + cmd, qos=1)
+        return
+
+    accion = COMANDOS[cmd]
+    print("comando:", cmd, flush=True)
+    if accion is None:                       # "probar"
+        client.publish(T_ACK, "probar:ok", qos=1)
+        return
+
+    try:
+        # creationflags evita que aparezca una ventana negra un instante
+        subprocess.run(accion, check=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        client.publish(T_ACK, cmd + ":ok", qos=1)
+    except (subprocess.SubprocessError, OSError) as e:
+        print("fallo %s: %s" % (cmd, e), flush=True)
+        client.publish(T_ACK, "%s:error" % cmd, qos=1)
+
+
+def make_client():
+    cid = "pc-" + socket.gethostname()
+    try:  # paho-mqtt 2.x
+        return mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=cid)
+    except (AttributeError, TypeError):  # paho-mqtt 1.x
+        return mqtt.Client(client_id=cid)
+
+
+def main():
+    if not sys.platform.startswith("win"):
+        print("Este agente usa comandos de Windows (shutdown, rundll32).")
+    cli = make_client()
+    cli.on_connect = on_connect
+    cli.on_message = on_message
+    # el "aviso de muerte": queda armado en el broker y se dispara al desconectar
+    cli.will_set(T_STATE, "offline", qos=1, retain=True)
+    cli.connect(BROKER, PORT, keepalive=KEEPALIVE)
+    cli.loop_forever(retry_first_connection=True)   # reconecta solo
+
+
+if __name__ == "__main__":
+    main()
