@@ -30,7 +30,7 @@ Para **sumar una luz o un interruptor Smart Life**:
 |---|---|
 | Living | La ampolleta se enciende **20 min después del atardecer** (nunca antes de las 19:00) y se apaga a las **23:00**, al mínimo y cálida, **solo si hay alguien en casa** |
 | Pieza | La luz de techo se enciende **1 h después del atardecer** y se apaga a las **02:00**; si la vuelvo a encender de madrugada, se apaga sola 2 h después |
-| Pieza | La tira LED se enciende **en blanco** cada vez que enciendo el monitor (se alimenta de su USB) |
+| Pieza | Al encender el monitor **de día**, la tira saluda con un barrido de brillo y se apaga: de día no se queda prendida |
 | Pieza | Al atardecer la tira sube sola **de casi apagada al máximo en dos horas**; si el monitor se enciende tarde, se suma a la altura que corresponde |
 | Escritorio | Cuando arranca la cuenta regresiva de apagado del PC, la tira se pone **roja parpadeando** como una baliza; si se cancela, vuelve a como estaba |
 

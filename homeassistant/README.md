@@ -53,7 +53,7 @@ Dos vistas, con el formato de **secciones** de HA:
 | `pieza_luz_atardecer` | atardecer + 1 h | Enciende la luz de techo de la pieza. |
 | `pieza_luz_apagar_2am` | 02:00 | La apaga (por si me quedé dormido con la luz prendida). |
 | `pieza_luz_timer_2h` | lleva 2 h encendida, entre las 02:00 y el mediodía | La apaga. Es el caso "la volví a encender porque sigo despierto". |
-| `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible*, **fuera** de la rampa del atardecer | La enciende **en blanco** al máximo. |
+| `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible*, **fuera** de la rampa del atardecer | **De día** hace un barrido de brillo y se apaga sola. **De noche** (ya pasada la rampa) se queda en blanco al máximo. |
 | `pieza_tira_led_rampa` | cada minuto entre el atardecer y 2 h después · o cuando aparece la tira dentro de esa franja | Sube la tira **de casi apagada a máximo**, en blanco, a lo largo de dos horas. |
 | `pc_apagado_sirena` | el PC confirma que arrancó la cuenta regresiva | Pone la tira LED en **rojo parpadeando**, como una baliza, los 20 s que dura la cuenta. Sin importar la hora. |
 | `pc_apagado_sirena_cancelar` | el PC confirma que se canceló el apagado | Corta el parpadeo en el acto y devuelve la tira como estaba. |
@@ -89,6 +89,32 @@ Detalles que no se ven en el YAML:
   ```
 
   El segundo, a mitad del parpadeo, prueba el corte y la restauración.
+
+- **De día la tira no se queda encendida.** Con luz natural no ilumina nada
+  útil, pero que no hiciera *nada* al encender el monitor se sentía como que
+  estaba rota. El saludo —sube, baja, se apaga en 4 segundos— dice "estoy
+  viva" y después se calla.
+
+  La condición es **después del amanecer Y antes del atardecer**. Sólo "antes
+  del atardecer" también incluiría las 3 de la mañana, que de día no tiene
+  nada.
+
+- **Un color pedido a mano le gana a la rampa.** La rampa escribe cada minuto,
+  así que sin esto te pisaba el color a los 60 segundos. La condición compara
+  *los tres canales iguales* y no contra el blanco puro, y esa diferencia
+  importa: el puente declara sólo el modo `rgb`, sin brillo aparte, así que HA
+  atenúa **escalando el color** — un blanco al 30 % viaja como `(76,76,76)`.
+  Contra `[255,255,255]` la rampa se habría apagado a sí misma en cuanto
+  bajara del máximo.
+
+  Cualquier gris es blanco atenuado; un color de verdad tiene los canales
+  distintos. Para devolverle el mando a la rampa: ponerla en blanco, apagarla,
+  o apagar y encender el monitor.
+
+  > **Lo que esto no cubre:** si apagás la tira a mano *durante* la franja de
+  > la rampa, la rampa la vuelve a encender al minuto siguiente. La regla es
+  > sobre el color, no sobre el encendido. Y `modo escritorio`, que deja blanco
+  > al 100 %, sí queda bajo el mando de la rampa: es blanco, no un color.
 
 - **El brillo de la rampa sale del reloj, no de un contador.** Lo publica
   `sensor.rampa_tira_led` (plantilla en `configuration.yaml`), que responde

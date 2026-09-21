@@ -107,3 +107,47 @@ sirena_apagado:
       continue_on_error: true
       target:
         entity_id: scene.tira_antes_de_la_sirena
+
+# --- Saludo: la tira acusa recibo y se apaga --------------------------------
+# De dia la tira no tiene que quedarse encendida -no ilumina nada util con luz
+# natural-, pero que no haga NADA al encender el monitor se siente como que
+# esta rota. Sube el brillo, baja, y se apaga: dice "estoy viva" en 4 segundos
+# y despues se calla.
+#
+# 200 ms por escalon no es un numero al azar: cada orden viaja por Bluetooth y
+# el puente manda color Y brillo con una pausa de 80 ms en el medio, o sea
+# ~160 ms de piso. Mas rapido que eso, las ordenes se encolan y la animacion
+# termina corriendo detras del script.
+saludo_tira:
+  alias: Saludo de la tira
+  icon: mdi:hand-wave
+  mode: restart
+  sequence:
+    - repeat:
+        count: 10
+        sequence:
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: light.tira_led
+            data:
+              rgb_color: [255, 255, 255]
+              brightness: "{{ [ (repeat.index / 10 * 255) | round | int, 1 ] | max }}"
+          - delay:
+              milliseconds: 200
+    - repeat:
+        count: 10
+        sequence:
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: light.tira_led
+            data:
+              rgb_color: [255, 255, 255]
+              brightness: "{{ [ ((10 - repeat.index) / 10 * 255) | round | int, 1 ] | max }}"
+          - delay:
+              milliseconds: 200
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: light.tira_led

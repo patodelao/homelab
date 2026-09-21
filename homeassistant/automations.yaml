@@ -141,7 +141,11 @@
 # queda sin corriente y el puente Bluetooth la marca 'unavailable'. Al encender
 # el monitor vuelve a aparecer, y ese es el disparador.
 - id: pieza_tira_led_monitor
-  alias: Pieza - tira LED blanca al encender el monitor
+  alias: Pieza - la tira saluda al encender el monitor
+  description: >
+    De dia la tira NO se queda encendida: hace un barrido de brillo y se apaga
+    sola. Con luz natural no ilumina nada util, pero que no haga nada se siente
+    como que esta rota. De noche si se queda, que es para lo que esta.
   triggers:
   - trigger: state
     entity_id: light.tira_led
@@ -163,12 +167,33 @@
     state: 'off'
   actions:
   - delay: '00:00:03'          # que el puente termine de conectarse
-  - action: light.turn_on
-    target:
-      entity_id: light.tira_led
-    data:
-      rgb_color: [255, 255, 255]
-      brightness: 255
+  # De dia (entre la salida y la puesta del sol) saluda y se apaga; en
+  # cualquier otro momento se queda encendida.
+  #
+  # Tiene que ser "despues del amanecer Y antes del atardecer": con solo
+  # "antes del atardecer" tambien entrarian las 3 de la manana, que de dia no
+  # tiene nada.
+  #
+  # Ojo: la franja del atardecer no llega hasta aca. Si el monitor se enciende
+  # dentro de las 2 h de rampa, esta automatizacion ni corre (el sensor vale
+  # mas que 0) y manda la rampa. Esto atiende el resto: el dia, y la noche ya
+  # pasada la rampa.
+  - choose:
+    - conditions:
+      - condition: sun
+        after: sunrise
+        before: sunset
+      sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.saludo_tira
+    default:
+    - action: light.turn_on
+      target:
+        entity_id: light.tira_led
+      data:
+        rgb_color: [255, 255, 255]
+        brightness: 255
   mode: single
 
 # --- Pieza: la tira sube de a poco desde el atardecer ------------------------
@@ -211,6 +236,24 @@
   - condition: state
     entity_id: script.sirena_apagado
     state: 'off'
+  # Y si pediste un COLOR, manda tu color. La rampa escribe blanco: si
+  # encuentra la tira en cualquier otro color, esa no fue ella, asi que se
+  # corre. Vale igual para "modo peli", que la deja naranja.
+  #
+  # Se compara "los tres canales iguales" y NO contra el blanco puro, a
+  # proposito: el discovery del puente declara solo el modo rgb, sin brillo
+  # aparte, asi que HA atenua ESCALANDO EL COLOR -un blanco al 30% viaja como
+  # (76,76,76)-. Contra [255,255,255] la condicion fallaria en cuanto la rampa
+  # bajara del maximo, y se apagaria sola a si misma. Cualquier gris es blanco
+  # atenuado; un color de verdad tiene los canales distintos.
+  #
+  # Para devolverle el mando a la rampa: ponerla en blanco, apagarla, o apagar
+  # y encender el monitor.
+  - condition: template
+    value_template: >
+      {% set c = state_attr('light.tira_led', 'rgb_color') %}
+      {{ is_state('light.tira_led', 'off') or c is none
+         or (c[0] == c[1] and c[1] == c[2]) }}
   actions:
   - action: light.turn_on
     target:
