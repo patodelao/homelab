@@ -143,6 +143,12 @@ def main():
             print("          pudo suscribirse. Corre instalar.ps1 y cargalas.")
         else:
             print("          el agente publica su estado pero no esta suscrito a %s" % T_CMD)
+            print("          Con credenciales en orden, lo mas probable es que haya DOS")
+            print("          agentes con el mismo --nodo (p.ej. uno de fondo y otro de")
+            print("          prueba en consola). Comparten client_id, se expulsan entre")
+            print("          si y la suscripcion no se sostiene, mientras el estado")
+            print("          retenido sigue diciendo 'online'.")
+            print("          Mira que haya UN solo proceso: pythonw.exe Y python.exe")
         cli.loop_stop()
         return 1
 

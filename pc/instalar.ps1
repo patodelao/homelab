@@ -147,7 +147,13 @@ if (Test-Path $k) {
 
 # --- 7. Arrancarlo ahora ---------------------------------------------------
 Paso "Poniendolo en marcha"
-Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
+# Tambien python.exe, no solo pythonw: una corrida de prueba desde la consola
+# ("py pc_agente.py", para ver los mensajes) queda viva con ese nombre. Dos
+# agentes a la vez comparten client_id y el broker echa a uno cada vez que el
+# otro entra; el estado retenido sigue diciendo "online", pero la suscripcion a
+# cmd se cae a cada rato y el PC deja de obedecer. Se ve igual que un agente
+# que no arranco, y verificar.py falla en el tercer paso.
+Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
     Where-Object { $_.CommandLine -like "*pc_agente.py*" } |
     ForEach-Object { Write-Host "  (ya corria: lo reinicio)"; Stop-Process -Id $_.ProcessId -Force }
 Start-Process -FilePath $pythonw -ArgumentList $argumentos -WindowStyle Hidden
