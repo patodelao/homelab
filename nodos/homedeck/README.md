@@ -79,6 +79,11 @@ Sin cable: el equipo levanta un servidor HTTP mínimo en el puerto 80.
 curl -X POST --data-binary @build/homedeck.bin "http://<ip>/update?key=homedeck-ota"
 ```
 
+Probado de punta a punta el 20-09-2026: **1,4 MB en 24 segundos** y el equipo
+de vuelta en el broker medio minuto después. (El minitool tenía el vicio de
+degradar su WiFi a ~5 KB/s tras horas de uptime y estancar la subida a medio
+camino; este, por ahora, no.)
+
 Y `http://<ip>/` muestra una página con la versión, la ranura que está
 corriendo, la red y el tiempo encendido — útil para confirmar que el firmware
 nuevo quedó activo sin abrir el monitor serie.
@@ -98,6 +103,38 @@ La clave (`homedeck-ota`) está fija en `ota_server.c` y no pretende ser un
 secreto criptográfico: solo evita reflashear el equipo equivocado con un curl
 distraído. El servidor escucha únicamente en la LAN, la misma frontera que ya
 tiene el broker MQTT.
+
+## Las tildes: `UI_FONT_TEXT`, no `montserrat_16`
+
+Los `lv_font_montserrat_*` que trae LVGL son **ASCII puro**: "sin conexión"
+salía *sin conexi n*, con un hueco donde iba la tilde, y media interfaz está en
+castellano. En `main/tools/font_text_16.c` vive el mismo Montserrat de 16 px
+con los glifos que faltaban (`áéíóúÁÉÍÓÚñÑüÜ°¿¡`), heredado del minitool pero
+sin usar hasta el 20-09-2026.
+
+Las etiquetas de texto usan `UI_FONT_TEXT` (definido en `ui_theme.h`). Como es
+el mismo tipo y el mismo cuerpo, el cambio no movió nada de lugar.
+
+> ⚠️ **Esa fuente no trae los `LV_SYMBOL_*`**, que viven en los montserrat. Las
+> etiquetas que muestran un icono —el WiFi del reloj, los chips del menú, el
+> del PC— siguen con `lv_font_montserrat_*`. Si a una de ellas se le pone
+> `UI_FONT_TEXT`, el icono desaparece y no hay ningún error que lo diga.
+
+Para agregar un glifo nuevo hay que regenerar la fuente con `lv_font_conv`
+(Node), que no está instalado acá: por eso las etiquetas de 14 px que llevan
+tilde se subieron a 16 en vez de generar un `font_text_14`.
+
+## Las credenciales del broker
+
+El HomeDeck conecta como usuario `fleet` (`MQTT_USER`/`MQTT_PASS` en
+`secrets.h`). No es decorativo: desde el 20-09-2026 el broker tiene un ACL que
+le niega a los clientes anónimos el topic de órdenes a los PC, así que **sin
+esas credenciales el botón "Apagar PC" no haría nada** —el resto sí, porque las
+luces siguen abiertas dentro de la LAN. Ver
+[`../../mosquitto/README.md`](../../mosquitto/README.md).
+
+Una clave equivocada no degrada a "anónimo": el broker rechaza la conexión
+entera. Síntoma: conecta al WiFi y ninguna tool muestra datos.
 
 ## El WiFi: manda la NVS, no `secrets.h`
 
@@ -134,8 +171,6 @@ que muestra solo lo que este equipo sí sabe.
 
 ## Pendientes
 
-- Probar el OTA de punta a punta (compila y el endpoint está en el binario,
-  pero todavía no se subió un firmware por WiFi).
 - Ver si conviene que el HomeDeck muestre también las alertas del servidor
   (`labo/alerta/#`): el servicio ya está enganchado, falta decidir si molesta.
 - Un gesto para "apagar todo" sin entrar al menú.

@@ -12,13 +12,12 @@ RetroPie (ver [`../retropie/`](../retropie)).
 | IP | `192.168.1.104` — **fija en el propio Debian**, fuera del rango DHCP |
 | Entrar | `ssh homelab` — **solo con clave** (`~/.ssh/id_ed25519_homelab`) |
 | Home Assistant | http://192.168.1.104:8123 |
-| Galería de fotos | http://192.168.1.104:8088 |
 
 ## Qué corre
 
 | Servicio | Qué hace |
 |---|---|
-| `mosquitto` | El broker MQTT. Usuario `fleet` + anónimos en la LAN. **Sin** el puente al refri. |
+| `mosquitto` | El broker MQTT. Anónimos en la LAN, con un ACL que reserva las órdenes a los PC para el usuario `fleet` (ver [`../mosquitto/`](../mosquitto/README.md)) |
 | `docker` → `homeassistant` | HA en contenedor, `--network host`, config en `~/homelab/ha-config` |
 | `homelab-tuya` | Ampolleta del living (Tuya v3.5) → `light.ampolleta` |
 | `homelab-tuya-switch@luz_pieza` | Interruptor de la pieza (Tuya v3.3) → `light.luz_pieza` |
@@ -26,12 +25,41 @@ RetroPie (ver [`../retropie/`](../retropie)).
 | `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
 | `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor** |
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
-| `homelab-cam` / `homelab-gallery` | Fotos periódicas del esp32cam + galería web |
 | `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
 | `cron` → `backup-servidor.sh` | Respaldo semanal (domingos 04:00) de HA, broker y `.env` en `~/backups`, rotando 4 |
 
 Todos los servicios de Python usan un **único entorno virtual**: `~/venv`
 (paho-mqtt, requests, tinytuya, bleak, aiomqtt).
+
+## Qué está abierto
+
+Los puertos que el Mac expone **a toda la LAN**, y por qué:
+
+| Puerto | Qué | Por qué está abierto |
+|---|---|---|
+| 22 | SSH | administración. Solo con clave: sin root, sin contraseña ([`ssh/`](ssh)) |
+| 1883 | MQTT | los nodos y los PC viven en la LAN, no hay alternativa |
+| 8123 | Home Assistant | el panel, desde el celular y desde afuera por Tailscale |
+| 18555 | go2rtc | viene dentro de HA (`default_config`); sin cámaras no hace nada |
+
+Todo lo demás escucha **solo en `127.0.0.1`**, aunque el cliente que lo usa
+viva en el mismo Mac:
+
+- **10200 / 10300 / 10400** — Piper, Whisper y openWakeWord. Son contenedores
+  Docker, y `docker run -p 10300:10300` publica en *todas* las interfaces sin
+  avisar. Van con `-p 127.0.0.1:10300:10300`. HA los consume por localhost, así
+  que atarlos no le cambia nada.
+- **631** (CUPS) y el resto, igual.
+
+> **Ojo con Docker y los cortafuegos.** Los puertos que publica Docker se
+> saltan `ufw`: escribe sus propias reglas en nftables, por debajo. Por eso acá
+> la defensa es *no publicar* lo que no hace falta, en vez de publicarlo y
+> taparlo después.
+
+El **20-09-2026** se dieron de baja `homelab-cam` y `homelab-gallery`: la
+cámara se retiró del home-lab hace meses y la galería seguía viva en el 8088,
+sirviendo fotos viejas a quien pasara. Los scripts siguen en
+[`../camara/`](../camara) por si el nodo vuelve.
 
 ## Dispositivos y red
 
@@ -74,6 +102,11 @@ sudo tailscale up --hostname=homelab --accept-dns=false
   eso conviene usar **el nombre MagicDNS y no la IP** en la app del celular.
 - En Home Assistant, esa dirección va en *Ajustes → Sistema → Red* como **URL
   externa** (la interna sigue siendo `http://192.168.1.104:8123`).
+- **La clave del nodo vence el 19-03-2027.** Ese día el servidor se cae de la
+  tailnet y el acceso remoto muere en silencio, sin aviso previo y justo cuando
+  no estás en casa para arreglarlo. Un servidor no debería tener vencimiento:
+  conviene desactivárselo en https://login.tailscale.com/admin/machines → el
+  nodo `homelab` → *Disable key expiry*.
 - El dominio del servidor de coordinación es `controlplane.tailscale.**com**`;
   `tailscale.net` no existe y consultarlo da `NXDOMAIN`, que despista al
   diagnosticar.

@@ -30,9 +30,15 @@ static const char *TAG = "mqtt_hub";
 #define MQTT_BROKER_URI "mqtt://192.168.1.104"
 
 /* Credenciales del broker. Sin secrets.h (o con MQTT_USER sin definir) el
- * cliente conecta anónimo, compatible con el broker sin auth. Para migrar a un
- * broker con password, definí MQTT_USER/MQTT_PASS en secrets.h (mismos que el
- * usuario creado con `mosquitto_passwd` en la Pi). NULL = sin credenciales. */
+ * cliente conecta anónimo, y así funciona TODO menos apagar el PC: el ACL del
+ * broker (homelab/mosquitto/acl) le niega a los anónimos labo/nodo/+/cmd, que
+ * es lo único cuyo mal uso cuesta caro. Para poder mandar ese comando hay que
+ * definir MQTT_USER/MQTT_PASS en secrets.h, con el usuario creado en el
+ * servidor con `mosquitto_passwd`. NULL = sin credenciales.
+ *
+ * Síntoma de credenciales mal puestas: el reloj no conecta al broker y todas
+ * las tools quedan vacías (el broker rechaza al cliente aunque acepte anónimos;
+ * una clave equivocada NO cae de vuelta en "anónimo"). */
 #if __has_include("secrets.h")
 #include "secrets.h"
 #endif

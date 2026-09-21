@@ -54,9 +54,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
 ```
 
 `instalar.ps1` hace el resto: verifica Python (y dice cómo instalarlo si falta),
-instala `paho-mqtt`, copia el agente a `%LOCALAPPDATA%\homelab`, crea el acceso
-directo en la carpeta de Inicio, lo arranca y comprueba que el broker responda.
-Correrlo dos veces no duplica nada.
+instala `paho-mqtt`, copia el agente a `%LOCALAPPDATA%\homelab`, **pregunta las
+credenciales del broker**, crea el acceso directo en la carpeta de Inicio, lo
+arranca y comprueba que el broker responda. Correrlo dos veces no duplica nada
+(y si las credenciales ya estaban, no las vuelve a pedir).
 
 **Una máquina más** lleva su propia identidad, para que no se pisen entre ellas:
 
@@ -101,7 +102,20 @@ Los botones se marcan no disponibles cuando el PC está apagado.
 
 ## Seguridad
 
-El broker acepta conexiones anónimas dentro de la LAN, así que cualquiera con
-acceso a tu red puede publicar en `labo/nodo/pc/cmd`. Es la misma frontera que
-ya tienen las luces. Si la red deja de ser de confianza, hay que poner usuario y
-contraseña en Mosquitto y en este script.
+`labo/nodo/pc/cmd` es **el único topic del home-lab que pide credenciales**. El
+ACL del broker se las niega a los clientes anónimos, así que sin usuario y clave
+este agente arranca igual y sigue anunciando presencia, pero no recibe órdenes.
+El síntoma es **silencio, no un error**: el broker acepta la suscripción y
+después no le entrega nada.
+
+Las luces siguen abiertas a cualquiera en la LAN, y es a propósito: el peor caso
+ahí es quedarse a oscuras. Apagar un PC cuesta lo que estuvieras haciendo, y eso
+merece una llave. El razonamiento completo está en
+[`mosquitto/README.md`](../mosquitto/README.md).
+
+`instalar.ps1` pregunta el usuario y la clave y los deja en
+`%LOCALAPPDATA%\homelab\mqtt.env`. Nunca van en el repo ni por línea de
+comandos, que se ve entera en el Administrador de tareas. El agente también las
+toma de `HOMELAB_MQTT_USER` / `HOMELAB_MQTT_PASS` si están en el entorno.
+
+Para cambiarlas: borrar `mqtt.env` y volver a correr el instalador.

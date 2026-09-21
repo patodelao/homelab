@@ -88,13 +88,13 @@ Sin reserva, y no la necesitan:
 | Carpeta | Qué hay |
 |---|---|
 | [`servidor/`](servidor) | El Mac mini: servicios systemd, SSH, restauración desde cero y sus particularidades |
-| [`mosquitto/`](mosquitto) | Configuración del broker (usuarios + anónimos en la LAN) |
+| [`mosquitto/`](mosquitto) | Configuración del broker: anónimos en la LAN, con llave sobre las órdenes a los PC |
 | [`tuya/`](tuya) | Puentes de luces e interruptores Smart Life + ayudante de alta |
 | [`led/`](led) | Puente Bluetooth de la tira LED |
 | [`push/`](push) | Reenvío de alertas al celular (ntfy) |
 | [`monitor/`](monitor) | Salud del servidor (temperatura, CPU, disco) por MQTT |
 | [`logger/`](logger) | Registro de sensores a CSV |
-| [`camara/`](camara) | Captura de fotos del esp32cam y galería web |
+| [`camara/`](camara) | Captura de fotos del esp32cam y galería web *(de baja: el nodo se retiró)* |
 | [`homeassistant/`](homeassistant) | El panel, las automatizaciones y la presencia de Home Assistant |
 | [`pc/`](pc) | El agente de los PC: presencia por MQTT y apagado remoto |
 | [`nodos/`](nodos) | Firmware de los nodos ESP del home-lab, incluido el **HomeDeck** (el reloj redondo convertido en control de casa) |
@@ -109,6 +109,28 @@ Sin reserva, y no la necesitan:
 | `labo/nodo/<id>/status` · `/ip` | `online`/`offline` (con Last Will) e IP de cada nodo |
 | `labo/alerta/<origen>` | Alertas en JSON; `push` las reenvía al celular |
 | `homeassistant/<tipo>/<id>/config` | MQTT Discovery: HA agrega las entidades solo |
+
+## Seguridad
+
+**La frontera es la clave del WiFi.** Adentro de la LAN, el broker acepta a
+cualquiera y el panel de HA está a un login de distancia. Eso fue una decisión
+—nueve clientes, cuatro de ellos firmware— y no un descuido, pero conviene
+tenerla escrita en vez de suponerla.
+
+Lo que sí está cerrado:
+
+| | |
+|---|---|
+| Apagar un PC | pide credenciales MQTT ([`mosquitto/`](mosquitto/README.md)) |
+| Entrar al servidor | SSH solo con clave, sin root, sin contraseña |
+| Entrar a HA | baneo de la IP a los 5 intentos fallidos |
+| Llegar de afuera | Tailscale; **cero puertos abiertos en el router** |
+| Las claves Tuya | solo en el Mac, `chmod 600`, nunca en el repo |
+
+Lo que queda abierto a propósito: **las luces y las escenas**. El peor caso es
+quedarse a oscuras, y el precio de cerrarlo es reflashear cada nodo. Si algún
+día la red deja de ser de confianza, el camino está escrito en
+[`mosquitto/README.md`](mosquitto/README.md).
 
 ## Secretos
 
@@ -128,10 +150,25 @@ del home-lab.
 
 ## Pendientes
 
+- **Cargar las credenciales MQTT en Home Assistant** (Ajustes → Dispositivos →
+  MQTT → Configurar). Sin eso, sus tres botones del PC no hacen efecto: el ACL
+  del broker no deja mandar órdenes a quien conecta anónimo. El HomeDeck ya las
+  tiene, así que desde el reloj sí funciona. Detalle en
+  [`mosquitto/README.md`](mosquitto/README.md#estado).
 - **Reservas DHCP** en el router (tabla de arriba). Es lo más urgente: la
-  ampolleta ya se cambió sola de IP una vez y dejó el living sin automatización.
+  ampolleta ya se cambió sola de IP **dos** veces, y el 20-09-2026 apareció en
+  `192.168.1.81`, **dentro** del rango que reparte el router.
+- **La ampolleta del living se está cayendo de la red.** Desde las 22:42 del
+  20-09-2026 el puente la reconecta cada ~40 s y se le vuelve a caer
+  (`Err 901`); no responde ni a `ping`. El puente hace lo suyo (la redescubre
+  sola), así que el problema es del dispositivo o de la señal: revisar si está
+  lejos del router o si conviene re-emparejarla.
 - Bajar cada tanto un respaldo al PC: `scp homelab:~/backups/*.tar.gz D:\migracion-macmini\`
-  (los respaldos viven en el mismo disco que protegen).
+  (los respaldos viven en el mismo disco que protegen: si ese disco muere, se
+  van HA, el historial y las claves Tuya de una sola vez).
+- **Desactivar el vencimiento de la clave de Tailscale** del servidor, que cae
+  el 19-03-2027 y se lleva el acceso remoto sin avisar (ver
+  [`servidor/`](servidor/README.md)).
 - Volver a conectar el nodo `pieza` (el emisor IR): sin él, la automatización
   *PC apagado → apagar TV* queda escrita pero no hace nada.
 - Revisar los permisos de ubicación del Companion App en el celular: el GPS

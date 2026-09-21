@@ -29,10 +29,17 @@ COMANDOS (lo nuevo)
   accidental en una pantalla tactil y perder lo que estabas haciendo.
 
 SEGURIDAD
-  El broker acepta conexiones anonimas dentro de la LAN, asi que cualquiera con
-  acceso a tu red puede publicar en ese topic. Es la misma frontera que ya
-  tienen las luces: si algun dia la red deja de ser de confianza, hay que poner
-  usuario y contrasena en Mosquitto y en este script.
+  El topic de ordenes es el unico del home-lab que pide credenciales: el ACL
+  del broker (mosquitto/acl) se las niega a los clientes anonimos. Las luces
+  siguen abiertas dentro de la LAN a proposito -el peor caso es quedarse a
+  oscuras-, pero apagar una maquina cuesta lo que esa persona estuviera
+  haciendo, y eso merece una llave.
+
+  Por eso, sin usuario y clave este agente ARRANCA IGUAL y sigue anunciando
+  presencia, pero no recibe ordenes: el broker acepta la suscripcion y despues
+  no le entrega nada, asi que el sintoma es silencio, no un error. Las
+  credenciales se buscan como explica credenciales(); nunca van en el repo ni
+  en la linea de comandos, que se ve entera en el Administrador de tareas.
 
 UNA MAQUINA O VARIAS
   El mismo archivo sirve para cualquier PC de la casa; lo que cambia es su
@@ -49,6 +56,7 @@ Arranque:    acceso directo en la carpeta de Inicio (ver instalar.ps1)
 """
 import argparse
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -161,6 +169,48 @@ def on_message(client, userdata, msg):
         client.publish(T_ACK, "%s:error" % cmd, qos=1)
 
 
+def credenciales():
+    """Usuario y clave del broker, o (None, None) para conectar anonimo.
+
+    Se buscan en tres lugares, en este orden:
+
+      1. las variables de entorno HOMELAB_MQTT_USER / HOMELAB_MQTT_PASS
+      2. mqtt.env al lado de este script
+      3. mqtt.env en la carpeta homelab de %LOCALAPPDATA% (la que usa instalar.ps1)
+
+    El archivo tiene dos lineas:
+
+        usuario=fleet
+        clave=la-que-sea
+
+    Vive fuera del repo a proposito: asi la clave queda en una sola maquina y
+    no hay forma de versionarla sin querer. Tampoco va por linea de comandos,
+    que se ve entera en el Administrador de tareas.
+    """
+    usuario = os.environ.get("HOMELAB_MQTT_USER")
+    if usuario:
+        return usuario, os.environ.get("HOMELAB_MQTT_PASS")
+
+    rutas = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "mqtt.env")]
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        rutas.append(os.path.join(local, "homelab", "mqtt.env"))
+
+    for ruta in rutas:
+        try:
+            with open(ruta, encoding="utf-8-sig") as f:
+                datos = {}
+                for linea in f:
+                    if "=" in linea and not linea.lstrip().startswith("#"):
+                        k, _, v = linea.partition("=")
+                        datos[k.strip().lower()] = v.strip()
+            if datos.get("usuario"):
+                return datos["usuario"], datos.get("clave")
+        except OSError:
+            continue
+    return None, None
+
+
 def make_client():
     cid = "%s-%s" % (NODO, socket.gethostname())
     try:  # paho-mqtt 2.x
@@ -173,6 +223,12 @@ def main():
     if not sys.platform.startswith("win"):
         print("Este agente usa comandos de Windows (shutdown, rundll32).")
     cli = make_client()
+    usuario, clave = credenciales()
+    if usuario:
+        cli.username_pw_set(usuario, clave)
+    else:
+        print("sin credenciales: se anuncia, pero no va a recibir ordenes",
+              flush=True)
     cli.on_connect = on_connect
     cli.on_message = on_message
     # el "aviso de muerte": queda armado en el broker y se dispara al desconectar

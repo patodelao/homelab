@@ -1,0 +1,39 @@
+# acl — quien puede publicar que en el broker del home-lab.
+#
+# Va en /etc/mosquitto/acl y se activa con la linea acl_file de auth.conf.
+#
+# LA REGLA DE LA CASA
+#
+#   Dentro de la LAN cualquiera puede mirar el estado y encender luces: el peor
+#   caso es quedarse a oscuras. APAGAR UNA MAQUINA, no. Desde que existe
+#   pc/pc_agente.py, un "apagar" publicado por cualquiera conectado al WiFi
+#   cuesta lo que esa persona estuviera haciendo, y eso ya no es una travesura.
+#
+#   Por eso esto no es una lista blanca completa (seria mentirse: el broker
+#   escucha en toda la LAN y la frontera real sigue siendo la clave del WiFi).
+#   Es una sola puerta con llave sobre lo unico que hace dano de verdad.
+#
+# COMO LO LEE MOSQUITTO
+#
+#   Las lineas de arriba, ANTES del primer "user", son las de los clientes
+#   anonimos. Despues de "user <nombre>" van las de ese usuario del
+#   password_file. Un "deny" pisa a cualquier permiso mas amplio, asi que el
+#   orden entre las lineas no cambia el resultado.
+
+# --- anonimos: la casa entera, igual que siempre --------------------------
+topic readwrite #
+
+# ...menos las ordenes a las maquinas (apagar / bloquear).
+# Ojo: "deny" tapa tambien la lectura, asi que el propio pc_agente.py necesita
+# credenciales para recibir sus ordenes. Sin ellas el broker le acepta la
+# suscripcion y despues no le entrega nada: el sintoma es silencio, no un error.
+#
+# Comprobado el 20-09-2026 con log_type all:
+#   Denied PUBLISH from auto-6F6A... (... 'labo/nodo/prueba/cmd', 6 bytes)
+#   Received PUBLISH from auto-59CB... (... 'labo/actuador/led/set', 14 bytes)
+topic deny labo/nodo/+/cmd
+
+# --- con credenciales: sin limites ----------------------------------------
+# El usuario se crea con:  sudo mosquitto_passwd /etc/mosquitto/passwd fleet
+user fleet
+topic readwrite #

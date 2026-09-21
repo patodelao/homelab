@@ -129,6 +129,24 @@ con "Nombre de usuario o contraseña no válidos", que despista muchísimo. Y si
 guarda su store antes del reinicio, puede pisar el archivo y perderse el cambio:
 por eso conviene **detener el contenedor, cambiarla, y volver a arrancarlo**.
 
+### Baneo por intentos fallidos
+
+Desde el 20-09-2026 `configuration.yaml` lleva:
+
+```yaml
+http:
+  ip_ban_enabled: true
+  login_attempts_threshold: 5
+```
+
+Sin ese bloque el panel acepta contraseñas sin límite: cualquiera en la LAN (o
+en la tailnet) puede probar toda la noche. Con él, a los 5 intentos fallidos la
+IP queda anotada en `ip_bans.yaml` (al lado de `configuration.yaml`) y no
+vuelve a entrar.
+
+> Si te baneás a vos mismo, se arregla borrando la línea de tu IP de ese archivo
+> y reiniciando HA. Vale la pena saberlo **antes** de necesitarlo.
+
 Para saber si el intento siquiera llegó al servidor:
 `sudo docker logs --since 10m homeassistant | grep -i login`. Si no aparece
 nada, el navegador no está llegando a HA (dirección vieja, HTTPS, o la red).

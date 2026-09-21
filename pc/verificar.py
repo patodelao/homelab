@@ -15,6 +15,7 @@ Uso:  py verificar.py            (nodo "pc", el de escritorio)
       py verificar.py --nodo note
 """
 import argparse
+import os
 import socket
 import sys
 import threading
@@ -51,6 +52,48 @@ def on_message(cli, u, msg):
         listo.set()
 
 
+def credenciales():
+    """Usuario y clave del broker, o (None, None) para conectar anonimo.
+
+    Se buscan en tres lugares, en este orden:
+
+      1. las variables de entorno HOMELAB_MQTT_USER / HOMELAB_MQTT_PASS
+      2. mqtt.env al lado de este script
+      3. mqtt.env en la carpeta homelab de %LOCALAPPDATA% (la que usa instalar.ps1)
+
+    El archivo tiene dos lineas:
+
+        usuario=fleet
+        clave=la-que-sea
+
+    Vive fuera del repo a proposito: asi la clave queda en una sola maquina y
+    no hay forma de versionarla sin querer. Tampoco va por linea de comandos,
+    que se ve entera en el Administrador de tareas.
+    """
+    usuario = os.environ.get("HOMELAB_MQTT_USER")
+    if usuario:
+        return usuario, os.environ.get("HOMELAB_MQTT_PASS")
+
+    rutas = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "mqtt.env")]
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        rutas.append(os.path.join(local, "homelab", "mqtt.env"))
+
+    for ruta in rutas:
+        try:
+            with open(ruta, encoding="utf-8-sig") as f:
+                datos = {}
+                for linea in f:
+                    if "=" in linea and not linea.lstrip().startswith("#"):
+                        k, _, v = linea.partition("=")
+                        datos[k.strip().lower()] = v.strip()
+            if datos.get("usuario"):
+                return datos["usuario"], datos.get("clave")
+        except OSError:
+            continue
+    return None, None
+
+
 def main():
     print("verificando el nodo '%s' contra %s" % (args.nodo, args.broker))
 
@@ -70,6 +113,9 @@ def main():
         cli = mqtt.Client()
     cli.on_connect = on_connect
     cli.on_message = on_message
+    usuario, clave = credenciales()
+    if usuario:
+        cli.username_pw_set(usuario, clave)
     cli.connect(args.broker, PORT, keepalive=15)
     cli.loop_start()
 
@@ -91,7 +137,12 @@ def main():
         print("  [ok] responde a las ordenes (%s -> %s)" % (T_CMD, recibido["ack"]))
     else:
         print("  [FALLA] no contesto al comando de prueba")
-        print("          el agente publica su estado pero no esta suscrito a %s" % T_CMD)
+        if not usuario:
+            print("          %s pide credenciales (ver mosquitto/acl) y no hay" % T_CMD)
+            print("          mqtt.env: ni este script pudo publicar, ni el agente")
+            print("          pudo suscribirse. Corre instalar.ps1 y cargalas.")
+        else:
+            print("          el agente publica su estado pero no esta suscrito a %s" % T_CMD)
         cli.loop_stop()
         return 1
 

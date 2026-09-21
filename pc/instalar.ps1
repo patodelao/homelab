@@ -63,7 +63,40 @@ if (-not (Test-Path $origen)) {
 Copy-Item $origen $agente -Force
 Write-Host "  $agente"
 
-# --- 4. Arranque automatico ------------------------------------------------
+# --- 4. Credenciales del broker --------------------------------------------
+# El ACL de Mosquitto le niega a los clientes anonimos el topic de ordenes, asi
+# que sin usuario y clave este PC se anuncia igual pero NO se puede apagar desde
+# el HomeDeck ni desde Home Assistant. Se guardan aca y no en la linea de
+# comandos, que se ve entera en el Administrador de tareas.
+Paso "Credenciales del broker"
+$envFile = Join-Path $destino "mqtt.env"
+if (Test-Path $envFile) {
+    Write-Host "  ya estaban cargadas ($envFile)"
+    Write-Host "  (para cambiarlas, borra ese archivo y volve a correr esto)"
+} else {
+    Write-Host "  El usuario se crea en el servidor con:"
+    Write-Host "    sudo mosquitto_passwd /etc/mosquitto/passwd fleet" -ForegroundColor Yellow
+    $usuario = Read-Host "  Usuario MQTT (Enter para seguir sin credenciales)"
+    if ($usuario) {
+        $sec = Read-Host "  Clave de $usuario" -AsSecureString
+        $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+        try {
+            $clave = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+        } finally {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
+        # WriteAllLines escribe UTF-8 SIN BOM a proposito: Set-Content -Encoding
+        # utf8 en PowerShell 5.1 lo escribe CON BOM, y entonces la primera clave
+        # del archivo le llega a Python con el BOM pegado a la clave y no matchea.
+        [IO.File]::WriteAllLines($envFile, @("usuario=$usuario", "clave=$clave"))
+        Write-Host "  guardadas en $envFile" -ForegroundColor Green
+    } else {
+        Write-Host "  sin credenciales: el PC se vera encendido/apagado," -ForegroundColor Yellow
+        Write-Host "  pero no va a obedecer el boton de apagar." -ForegroundColor Yellow
+    }
+}
+
+# --- 5. Arranque automatico ------------------------------------------------
 # Acceso directo a pythonw.exe (sin ventana), NO el .py suelto: dejar el .py en
 # la carpeta de Inicio depende de con que programa este asociada la extension, y
 # si abre con python.exe aparece una consola negra en cada arranque.
@@ -91,7 +124,7 @@ if (Test-Path $k) {
     }
 }
 
-# --- 5. Arrancarlo ahora ---------------------------------------------------
+# --- 6. Arrancarlo ahora ---------------------------------------------------
 Paso "Poniendolo en marcha"
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
     Where-Object { $_.CommandLine -like "*pc_agente.py*" } |
@@ -109,7 +142,7 @@ if ($proc) {
     exit 1
 }
 
-# --- 6. Comprobacion -------------------------------------------------------
+# --- 7. Comprobacion -------------------------------------------------------
 Paso "Comprobando el broker"
 $t = Test-NetConnection -ComputerName $Broker -Port 1883 -WarningAction SilentlyContinue
 if ($t.TcpTestSucceeded) {
