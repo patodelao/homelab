@@ -156,6 +156,11 @@
   - condition: numeric_state
     entity_id: sensor.rampa_tira_led
     below: 1
+  # Y la sirena del apagado le gana a todos: es la unica que avisa de algo
+  # que se pierde si no se mira.
+  - condition: state
+    entity_id: script.sirena_apagado
+    state: 'off'
   actions:
   - delay: '00:00:03'          # que el puente termine de conectarse
   - action: light.turn_on
@@ -201,6 +206,11 @@
   # Sin monitor no hay tira: sin esto, HA loguearia un error por minuto.
   - condition: template
     value_template: "{{ states('light.tira_led') not in ['unavailable', 'unknown'] }}"
+  # La sirena del apagado manda sobre la rampa: 20 segundos de rojo valen mas
+  # que un escalon de blanco.
+  - condition: state
+    entity_id: script.sirena_apagado
+    state: 'off'
   actions:
   - action: light.turn_on
     target:
@@ -208,6 +218,62 @@
     data:
       rgb_color: [255, 255, 255]
       brightness: "{{ states('sensor.rampa_tira_led') | int }}"
+  mode: single
+
+# --- El PC avisa que arranco la cuenta: sirena en la tira --------------------
+# El disparador es el ACK y no el comando: pc_agente.py publica "apagar:ok"
+# recien DESPUES de que Windows acepto el shutdown, asi que la sirena no puede
+# mentir avisando de una cuenta que nunca arranco. Y como escucha el ack, da lo
+# mismo de donde vino la orden: HomeDeck, panel o voz.
+#
+# Sin hora: si el PC se esta apagando importa a las 4 de la tarde igual que a
+# las 3 de la manana.
+- id: pc_apagado_sirena
+  alias: PC - sirena roja mientras corre la cuenta regresiva
+  description: >
+    Rojo parpadeando en la tira LED durante los 20 s de gracia del apagado. El
+    parpadeo vive en script.sirena_apagado porque un script se puede matar a
+    mitad de camino, que es lo que hace falta si se cancela.
+  triggers:
+  - trigger: mqtt
+    topic: labo/nodo/pc/ack
+    payload: 'apagar:ok'
+  conditions:
+  # Sin monitor encendido la tira no tiene corriente y no hay sirena posible.
+  - condition: template
+    value_template: "{{ states('light.tira_led') not in ['unavailable', 'unknown'] }}"
+  actions:
+  - action: script.turn_on
+    target:
+      entity_id: script.sirena_apagado
+  mode: single
+
+# --- Se cancelo: cortar la sirena y devolver la tira ------------------------
+# script.turn_off mata el parpadeo en el acto, aunque este a mitad de un delay.
+# Como el script muere antes de su ultimo paso, el que restaura la foto es
+# ESTA automatizacion.
+#
+# La condicion evita trabajo al pedo y un efecto feo: si el ack de cancelacion
+# llega cuando la sirena ya termino sola, el script ya restauro la tira, y
+# volver a aplicar la foto vieja le pisaria el brillo a la rampa del atardecer.
+- id: pc_apagado_sirena_cancelar
+  alias: PC - cortar la sirena si se cancela el apagado
+  triggers:
+  - trigger: mqtt
+    topic: labo/nodo/pc/ack
+    payload: 'cancelar:ok'
+  conditions:
+  - condition: state
+    entity_id: script.sirena_apagado
+    state: 'on'
+  actions:
+  - action: script.turn_off
+    target:
+      entity_id: script.sirena_apagado
+  - action: scene.turn_on
+    continue_on_error: true
+    target:
+      entity_id: scene.tira_antes_de_la_sirena
   mode: single
 
 # --- PC de escritorio: al apagarlo, apagar la TV ----------------------------

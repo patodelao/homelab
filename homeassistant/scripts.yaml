@@ -49,3 +49,61 @@ modo_escritorio:
       continue_on_error: true
       target:
         entity_id: light.luz_pieza
+
+# --- Sirena: el PC esta por apagarse ----------------------------------------
+# Rojo parpadeando en la tira mientras corre la cuenta regresiva de Windows.
+#
+# Por que un SCRIPT y no una automatizacion: un script se puede matar a mitad
+# de camino con script.turn_off, que es justo lo que hace falta cuando se
+# cancela el apagado. Una automatizacion ya en marcha no se corta asi.
+sirena_apagado:
+  alias: Sirena - el PC se esta apagando
+  icon: mdi:alarm-light
+  mode: single
+  sequence:
+    # 1. Como estaba la tira, para poder devolverla tal cual. scene.create hace
+    # la foto en el momento: no hay que anticipar que guardar.
+    - action: scene.create
+      data:
+        scene_id: tira_antes_de_la_sirena
+        snapshot_entities:
+          - light.tira_led
+
+    # 2. El parpadeo. Alterna rojo fuerte y rojo casi apagado en vez de prender
+    # y apagar: cada orden viaja por Bluetooth y el puente manda color Y brillo
+    # con una pausa en el medio, asi que 24 encendidos lo saturan. Al 4% se lee
+    # igual como un faro, y la tira nunca se "va".
+    #
+    # 24 vueltas de 0,8 s = 19,2 s, apenas menos que los 20 s de gracia que da
+    # Windows (GRACIA_S en pc/pc_agente.py). Si alguna vez se cambia alla,
+    # cambiar la cuenta aca.
+    - repeat:
+        count: 24
+        sequence:
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: light.tira_led
+            data:
+              rgb_color: [255, 0, 0]
+              brightness: 255
+          - delay:
+              milliseconds: 400
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: light.tira_led
+            data:
+              rgb_color: [255, 0, 0]
+              brightness: 10
+          - delay:
+              milliseconds: 400
+
+    # 3. Devolver la tira como estaba. Si la cuenta llego al final, el PC ya se
+    # apago y con el el monitor y la tira, asi que esto no hace nada: de ahi el
+    # continue_on_error. Si se cancelo, este paso no llega a correr -el script
+    # muere antes- y el que restaura es la automatizacion que cancela.
+    - action: scene.turn_on
+      continue_on_error: true
+      target:
+        entity_id: scene.tira_antes_de_la_sirena

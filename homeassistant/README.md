@@ -55,9 +55,40 @@ Dos vistas, con el formato de **secciones** de HA:
 | `pieza_luz_timer_2h` | lleva 2 h encendida, entre las 02:00 y el mediodía | La apaga. Es el caso "la volví a encender porque sigo despierto". |
 | `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible*, **fuera** de la rampa del atardecer | La enciende **en blanco** al máximo. |
 | `pieza_tira_led_rampa` | cada minuto entre el atardecer y 2 h después · o cuando aparece la tira dentro de esa franja | Sube la tira **de casi apagada a máximo**, en blanco, a lo largo de dos horas. |
+| `pc_apagado_sirena` | el PC confirma que arrancó la cuenta regresiva | Pone la tira LED en **rojo parpadeando**, como una baliza, los 20 s que dura la cuenta. Sin importar la hora. |
+| `pc_apagado_sirena_cancelar` | el PC confirma que se canceló el apagado | Corta el parpadeo en el acto y devuelve la tira como estaba. |
 | `pc_apagado_apagar_tv_verificado` | el PC lleva 20 s apagado | Manda el IR de apagado a la TV. **En pausa**: el emisor estaba en el nodo `pieza`, que hoy no está conectado. |
 
 Detalles que no se ven en el YAML:
+
+- **La sirena vive en un `script`, no en una automatización.** No es capricho:
+  un script se puede matar a mitad de camino con `script.turn_off`, aunque esté
+  dormido en un `delay`. Una automatización ya en marcha no se corta así, y
+  "parar cuando se cancela" era medio requisito.
+
+  Por eso el script **no** es el que restaura cuando se cancela: muere antes de
+  llegar a su último paso. Restaura la automatización que cancela. El script
+  solo restaura cuando llega hasta el final por sus propios medios.
+
+- **La foto de "cómo estaba" la saca `scene.create` en el momento**, no una
+  variable escrita a mano. Así devuelve el color, el brillo y el encendido tal
+  cual estaban, sin tener que anticipar qué guardar.
+
+- **El disparador es el `ack` del PC, no el comando.** `pc_agente.py` publica
+  `apagar:ok` recién *después* de que Windows aceptó el `shutdown`, así que la
+  sirena no puede avisar de una cuenta que nunca arrancó. Y como escucha la
+  confirmación, da igual de dónde vino la orden: HomeDeck, panel o voz.
+
+- **Probarla sin apagar nada.** El `ack` es un aviso, no una orden: publicarlo
+  a mano dispara la sirena y no hay PC que se entere. Con el monitor encendido
+  (si no, la tira no tiene corriente):
+
+  ```bash
+  ssh homelab "mosquitto_pub -h 127.0.0.1 -t labo/nodo/pc/ack -m 'apagar:ok'"
+  ssh homelab "mosquitto_pub -h 127.0.0.1 -t labo/nodo/pc/ack -m 'cancelar:ok'"
+  ```
+
+  El segundo, a mitad del parpadeo, prueba el corte y la restauración.
 
 - **El brillo de la rampa sale del reloj, no de un contador.** Lo publica
   `sensor.rampa_tira_led` (plantilla en `configuration.yaml`), que responde

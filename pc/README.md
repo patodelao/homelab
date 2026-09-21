@@ -38,6 +38,15 @@ esto sin quedarse sin máquina en el medio de la prueba.
 No es paranoia: el HomeDeck es una pantalla táctil que vive sobre el escritorio,
 y un roce no puede costarte lo que estabas haciendo.
 
+Y desde el 21-09-2026 hay un tercer aviso, esta vez visual: al arrancar la
+cuenta, la tira LED del escritorio se pone **roja parpadeando** como una
+baliza, y vuelve a como estaba si se cancela (`script.sirena_apagado` en
+[`homeassistant/`](../homeassistant/README.md)).
+
+> Si cambiás `GRACIA_S`, cambiá también las vueltas del parpadeo: son 24 de
+> 0,8 s para quedar apenas por debajo de los 20 segundos. Es el único número
+> que vive en dos lados.
+
 ## Instalar en un PC (el de escritorio, por ejemplo)
 
 Ese PC no tiene el repo, así que los dos archivos se bajan **del propio
