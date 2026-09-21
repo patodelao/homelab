@@ -159,6 +159,13 @@ luces siguen abiertas dentro de la LAN. Ver
 Una clave equivocada no degrada a "anónimo": el broker rechaza la conexión
 entera. Síntoma: conecta al WiFi y ninguna tool muestra datos.
 
+El caso feo es el del **PC** sin credenciales, porque ahí no hay síntoma: el
+broker le acepta la suscripción y después no le entrega nada. La orden se
+publica, nadie la recibe y nadie se queja. Por eso la herramienta **PC** espera
+el `ack` que publica `pc_agente.py` en `labo/nodo/pc/ack` en vez de dar por
+buena la orden: si en 3 segundos no contesta nadie, el reloj dice *"no
+contestó"* en lugar de anunciar un apagado que no va a ocurrir.
+
 ## El WiFi: manda la NVS, no `secrets.h`
 
 `wifi_manager` guarda la red en la **NVS** (namespace `cfg`, claves `ssid`/`pass`)

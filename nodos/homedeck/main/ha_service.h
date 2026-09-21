@@ -92,6 +92,38 @@ bool ha_pc_encendido(void);
 /* "apagar", "cancelar", "bloquear". Ver COMANDOS en pc_agente.py. */
 void ha_pc_comando(const char *cmd);
 
+/* --- El apagado pendiente --------------------------------------------------
+ * El agente confirma cada orden en labo/nodo/pc/ack, y escuchar esa
+ * confirmacion no es un lujo: el ACL del broker le niega el topic de ordenes a
+ * los clientes anonimos, y cuando eso pasa el PC no recibe nada y NO hay error
+ * — el broker acepta la suscripcion y despues se queda callado. Sin el ack, el
+ * reloj anunciaba "apagando" con la misma cara tanto si el PC habia obedecido
+ * como si nunca se habia enterado.
+ *
+ * Vive aca y no en la vista a proposito: si sales al menu durante los segundos
+ * de gracia y volves, el boton de cancelar tiene que seguir estando. */
+
+typedef enum {
+    HA_PC_NADA = 0,       /* no hay nada pendiente */
+    HA_PC_ESPERANDO,      /* orden enviada, todavia sin confirmar */
+    HA_PC_EN_CURSO,       /* el PC confirmo: corre la cuenta regresiva */
+    HA_PC_SIN_RESPUESTA,  /* nadie contesto: la orden no le llego */
+    HA_PC_RECHAZADO,      /* contesto que no pudo ejecutarla */
+} ha_pc_apagado_t;
+
+/* Gracia que da pc_agente.py antes de apagar. Si cambias GRACIA_S alla,
+ * cambialo aca tambien: es lo que cuenta la pantalla. */
+#define HA_PC_GRACIA_S 20
+
+/* Cuanto se espera el ack antes de dar la orden por perdida. */
+#define HA_PC_ACK_TIMEOUT_MS 3000
+
+/* En que anda el apagado pedido desde el reloj. */
+ha_pc_apagado_t ha_pc_apagado(void);
+
+/* Segundos que faltan para que el PC se apague; 0 si no hay cuenta corriendo. */
+int ha_pc_apagado_restante(void);
+
 /* Presencia, publicada por HA en labo/estado/presencia. */
 bool ha_hay_alguien(void);
 

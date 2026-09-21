@@ -9,6 +9,7 @@
 
 #include "cJSON.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 
 #include "mqtt_hub.h"
 
@@ -38,7 +39,14 @@ static bool s_presencia;
 static bool s_pc_on;
 static uint32_t s_gen;
 
+/* Apagado pedido desde el reloj. Ver el bloque "El apagado pendiente" en el .h. */
+static ha_pc_apagado_t s_pc_apagado;
+static int64_t s_pc_t_cmd;      /* ms: cuando se mando la ultima orden */
+static int64_t s_pc_t_apagar;   /* ms: cuando el PC confirmo el apagado (0 = ninguno) */
+
 static void cambio(void) { s_gen++; }
+
+static int64_t ahora_ms(void) { return esp_timer_get_time() / 1000; }
 
 /* ---------------------------------------------------------------- utilidades */
 
@@ -178,7 +186,39 @@ static void on_pc(const char *topic, int topic_len,
     char d[16];
     copiar(d, sizeof(d), data, data_len);
     bool on = (strcmp(d, "online") == 0);
-    if (s_pc_on != on) { s_pc_on = on; cambio(); }
+    if (s_pc_on != on) {
+        s_pc_on = on;
+        /* Se fue de la red: lo que estuviera pendiente ya ocurrio. */
+        if (!on) { s_pc_apagado = HA_PC_NADA; s_pc_t_apagar = 0; }
+        cambio();
+    }
+}
+
+/* labo/nodo/pc/ack -> "apagar:ok", "cancelar:ok", "apagar:error", ...
+ * Lo publica pc_agente.py al ejecutar cada orden. Es la unica prueba de que la
+ * orden llego: sin esto, una orden perdida y una cumplida se ven igual. */
+static void on_pc_ack(const char *topic, int topic_len,
+                      const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[32];
+    copiar(d, sizeof(d), data, data_len);
+    ESP_LOGI(TAG, "PC ack: %s", d);
+
+    if (strcmp(d, "apagar:ok") == 0) {
+        s_pc_apagado = HA_PC_EN_CURSO;
+        s_pc_t_apagar = ahora_ms();
+        cambio();
+    } else if (strcmp(d, "apagar:error") == 0) {
+        s_pc_apagado = HA_PC_RECHAZADO;
+        s_pc_t_apagar = 0;
+        cambio();
+    } else if (strcmp(d, "cancelar:ok") == 0) {
+        s_pc_apagado = HA_PC_NADA;
+        s_pc_t_apagar = 0;
+        cambio();
+    }
+    /* bloquear:ok y probar:ok no abren ninguna espera: no se siguen. */
 }
 
 void ha_service_init(void)
@@ -191,6 +231,7 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/nodo/macmini/status", on_servidor, NULL);
     mqtt_hub_subscribe("labo/estado/presencia", on_presencia, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/estado", on_pc, NULL);
+    mqtt_hub_subscribe("labo/nodo/pc/ack", on_pc_ack, NULL);
     ESP_LOGI(TAG, "escuchando la casa");
 }
 
@@ -247,6 +288,37 @@ void ha_pc_comando(const char *cmd)
     if (!cmd) return;
     mqtt_hub_publish("labo/nodo/pc/cmd", cmd, 1, false);
     ESP_LOGI(TAG, "PC: %s", cmd);
+
+    /* Solo estas dos abren una espera. El cancelar tambien: si se perdio, hace
+     * falta saberlo justamente ahi, con la cuenta regresiva corriendo. */
+    if (strcmp(cmd, "apagar") == 0 || strcmp(cmd, "cancelar") == 0) {
+        s_pc_apagado = HA_PC_ESPERANDO;
+        s_pc_t_cmd = ahora_ms();
+        cambio();
+    }
+}
+
+ha_pc_apagado_t ha_pc_apagado(void)
+{
+    /* El vencimiento se evalua al consultar, no con un timer: cuando la orden
+     * se pierde no llega nada, asi que no hay evento al que engancharse. */
+    if (s_pc_apagado == HA_PC_ESPERANDO &&
+        ahora_ms() - s_pc_t_cmd > HA_PC_ACK_TIMEOUT_MS) {
+        return HA_PC_SIN_RESPUESTA;
+    }
+    /* Confirmo, paso la gracia con margen y sigue encendido: tampoco se apago. */
+    if (s_pc_apagado == HA_PC_EN_CURSO && s_pc_on &&
+        ahora_ms() - s_pc_t_apagar > (HA_PC_GRACIA_S + 5) * 1000) {
+        return HA_PC_SIN_RESPUESTA;
+    }
+    return s_pc_apagado;
+}
+
+int ha_pc_apagado_restante(void)
+{
+    if (!s_pc_t_apagar) return 0;
+    int quedan = HA_PC_GRACIA_S - (int)((ahora_ms() - s_pc_t_apagar) / 1000);
+    return quedan > 0 ? quedan : 0;
 }
 
 uint32_t ha_generacion(void) { return s_gen; }
