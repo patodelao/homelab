@@ -78,6 +78,21 @@ scp pc/pc_agente.py pc/instalar.ps1 homelab:/home/macmini/homelab/ha-config/www/
 > La carpeta `/local/` de HA **no pide autenticación**. Sirve para archivos como
 > estos, que no llevan secretos (solo la IP del broker); nunca para credenciales.
 
+### El instalador pregunta en qué máquina está
+
+Antes de tocar nada muestra el nombre del equipo y pide confirmación. Parece
+exceso de celo para un script que se corre tres veces en la vida, pero **dos
+equipos con el mismo `--nodo` comparten el topic de órdenes**: los dos escuchan
+`apagar` y los dos se apagan. Ya pasó dos veces.
+
+La segunda fue de manual: las instrucciones venían en un bloque de comandos con
+botón de ejecutar, y se corrieron en el equipo desde el que se estaba
+escribiendo en vez del de destino. El notebook quedó anunciándose como *PC
+escritorio* y fue el que se apagó al probar el botón.
+
+Si no hay nadie que conteste —corrido desde otro script— `Read-Host` devuelve
+vacío y se cancela. El default es no instalar.
+
 ### Por qué así y no de otra forma
 
 - **Dejar el `.py` suelto en la carpeta de Inicio no funciona** de forma

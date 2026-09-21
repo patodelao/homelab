@@ -26,7 +26,28 @@ $lnk     = Join-Path ([Environment]::GetFolderPath('Startup')) "HomeLab - agente
 
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 
-# --- 1. Python -------------------------------------------------------------
+# --- 1. La maquina correcta ------------------------------------------------
+# Esto se instala pocas veces y en la maquina equivocada sale caro: dos equipos
+# con el mismo --nodo comparten el topic de ordenes, asi que el boton "Apagar
+# PC" apaga los dos. Ya paso dos veces, la segunda porque el comando de
+# instalacion venia en un bloque con boton de ejecutar y se corrio en el
+# equipo desde el que se estaba escribiendo, no en el de destino.
+#
+# La confirmacion es a prueba de distraidos a proposito: si no hay nadie que
+# conteste (corrido desde un script), Read-Host devuelve vacio y se cancela.
+Paso "Maquina"
+Write-Host "  Vas a instalar el nodo '$Nodo' en: $env:COMPUTERNAME" -ForegroundColor Yellow
+if ($Nodo -eq "pc") {
+    Write-Host "  Ese es el nodo del PC DE ESCRITORIO: es el que apaga el boton." -ForegroundColor Yellow
+}
+$respuesta = Read-Host "  Es esta la maquina correcta? (s/N)"
+if ($respuesta -notmatch '^[sSyY]') {
+    Write-Host "  Cancelado. Corre esto EN la maquina que corresponda." -ForegroundColor Red
+    Write-Host "  Para otra maquina:  .\instalar.ps1 -Nodo note -Nombre `"Note`"" -ForegroundColor Yellow
+    exit 1
+}
+
+# --- 2. Python -------------------------------------------------------------
 Paso "Python"
 $pythonw = $null
 try {
@@ -40,7 +61,7 @@ if (-not $pythonw -or -not (Test-Path $pythonw)) {
 }
 Write-Host "  $pythonw"
 
-# --- 2. paho-mqtt ----------------------------------------------------------
+# --- 3. paho-mqtt ----------------------------------------------------------
 Paso "Biblioteca MQTT"
 # Sin --upgrade a proposito: si ya hay una version que funciona, no se toca.
 & py -m pip install --quiet paho-mqtt
@@ -48,7 +69,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host "  fallo pip" -ForegroundColor Red; exit 1
 $v = & py -c "import paho.mqtt as p; print(getattr(p,'__version__','instalada'))"
 Write-Host "  paho-mqtt $v"
 
-# --- 3. El agente, en una ruta estable -------------------------------------
+# --- 4. El agente, en una ruta estable -------------------------------------
 # Deliberadamente NO se deja en Descargas ni en el escritorio: si el archivo se
 # mueve o se borra, el arranque automatico queda apuntando al vacio y el PC
 # desaparece del home-lab sin avisar.
@@ -63,7 +84,7 @@ if (-not (Test-Path $origen)) {
 Copy-Item $origen $agente -Force
 Write-Host "  $agente"
 
-# --- 4. Credenciales del broker --------------------------------------------
+# --- 5. Credenciales del broker --------------------------------------------
 # El ACL de Mosquitto le niega a los clientes anonimos el topic de ordenes, asi
 # que sin usuario y clave este PC se anuncia igual pero NO se puede apagar desde
 # el HomeDeck ni desde Home Assistant. Se guardan aca y no en la linea de
@@ -96,7 +117,7 @@ if (Test-Path $envFile) {
     }
 }
 
-# --- 5. Arranque automatico ------------------------------------------------
+# --- 6. Arranque automatico ------------------------------------------------
 # Acceso directo a pythonw.exe (sin ventana), NO el .py suelto: dejar el .py en
 # la carpeta de Inicio depende de con que programa este asociada la extension, y
 # si abre con python.exe aparece una consola negra en cada arranque.
@@ -124,7 +145,7 @@ if (Test-Path $k) {
     }
 }
 
-# --- 6. Arrancarlo ahora ---------------------------------------------------
+# --- 7. Arrancarlo ahora ---------------------------------------------------
 Paso "Poniendolo en marcha"
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
     Where-Object { $_.CommandLine -like "*pc_agente.py*" } |
@@ -142,7 +163,7 @@ if ($proc) {
     exit 1
 }
 
-# --- 7. Comprobacion -------------------------------------------------------
+# --- 8. Comprobacion -------------------------------------------------------
 Paso "Comprobando el broker"
 $t = Test-NetConnection -ComputerName $Broker -Port 1883 -WarningAction SilentlyContinue
 if ($t.TcpTestSucceeded) {
