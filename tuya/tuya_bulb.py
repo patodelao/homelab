@@ -108,10 +108,17 @@ class Bulb:
         self.fallos = 0
 
     def fallo(self, que):
-        """Una vuelta sin respuesta: cada tantas, busca la IP de nuevo."""
+        """Una vuelta sin respuesta: busca la IP de nuevo cada tantas.
+
+        Rebusca al PRIMER fallo y despues cada REBUSCAR_CADA. Esperar a las 10
+        vueltas son ~6 minutos con la luz muerta, y el caso mas comun es
+        justamente el primero: el puente arranca con la IP del .env y el
+        aparato ya se mudo. Como los fallos solo se reinician cuando el aparato
+        contesta, una racha larga sigue escaneando espaciado y no zumba.
+        """
         self.dev = None                  # fuerza reconexion la proxima
         self.fallos += 1
-        if self.fallos % REBUSCAR_CADA:
+        if self.fallos != 1 and self.fallos % REBUSCAR_CADA:
             return
         ip = buscar_ip()
         if ip and ip != self.ip:
@@ -251,10 +258,21 @@ def main():
         cli = mqtt.Client()
     cli.will_set(T_AVAIL, "offline", retain=True)
 
+    # Lo ultimo que se le dijo al broker. Va en un dict, y no en una variable
+    # suelta, para que on_connect pueda invalidarlo desde el hilo de red.
+    publicado = {"avail": None}
+
     def on_connect(c, userdata, flags, rc):
         log.info("MQTT conectado (rc=%s)", rc)
         c.publish(T_DISC, json.dumps(DISCOVERY), retain=True)
         c.subscribe(T_SET)
+        # Reconectar no es volver al estado anterior. Si el broker se
+        # reinicio, disparo nuestro Last Will y dejo un "offline" RETENIDO con
+        # nuestro nombre; como el aparato no habia cambiado, el bucle no tenia
+        # nada nuevo que decir y ese offline se quedaba pegado para siempre.
+        # HA mostraba la luz muerta con el aparato sano al lado. Por eso al
+        # reconectar se olvida lo ya dicho y se vuelve a decir todo.
+        publicado["avail"] = None
 
     def on_message(c, userdata, msg):
         try:
@@ -282,14 +300,13 @@ def main():
     cli.connect(BROKER, 1883, keepalive=30)
     cli.loop_start()
 
-    last_avail = None
     while True:
         dps = bulb.status()
         avail = "online" if dps else "offline"
-        if avail != last_avail:
+        if avail != publicado["avail"]:
             cli.publish(T_AVAIL, avail, retain=True)
             log.info("ampolleta %s", "alcanzable" if dps else "INALCANZABLE")
-            last_avail = avail
+            publicado["avail"] = avail
         if dps:
             # Refleja en HA lo que se haya cambiado desde la app o la pared.
             dps_to_state(dps)

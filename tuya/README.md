@@ -46,9 +46,14 @@ Cada dispositivo usa su *slug* (`ampolleta`, `luz_pieza`, …):
 
 Los Tuya cambian de IP más seguido de lo que uno quisiera (el router les da
 otra, o se re-emparejan y vuelven con MAC nueva). Desde el 20-09-2026 los dos
-puentes se **redescubren solos**: tras 4 vueltas sin respuesta hacen el
-descubrimiento UDP de Tuya, buscan su `TUYA_DEV_ID` en la LAN y se mudan a la IP
-donde esté, sin reiniciar el servicio. En el log queda:
+puentes se **redescubren solos**: hacen el descubrimiento UDP de Tuya, buscan
+su `TUYA_DEV_ID` en la LAN y se mudan a la IP donde esté, sin reiniciar el
+servicio. Lo intentan **al primer fallo** y después cada 10 vueltas
+(`REBUSCAR_CADA`). El primer fallo importa porque es el caso más común y el más
+caro: el puente arranca con la IP del `.env`, el aparato ya se mudó, y esperar
+las 10 vueltas son ~6 minutos con la luz muerta. Los fallos solo se reinician
+cuando el aparato contesta, así que una racha larga sigue escaneando espaciado
+y no zumba. En el log queda:
 
 ```
 la ampolleta cambio de IP: 192.168.1.106 -> 192.168.1.150 (conviene actualizar el .env)
@@ -61,6 +66,21 @@ red pero rechaza la clave, el log lo dice con todas las letras y apunta a la
 misma herramienta.
 
 ## Lo que aprendimos (gotchas)
+
+### El Last Will dejaba la luz muerta tras reiniciar el broker
+
+**21-09-2026.** Tras un `systemctl restart mosquitto`, `luz_pieza` quedó
+`unavailable` en HA con el interruptor sano y respondiendo al lado. Al
+desconectarse el puente, el broker publicó su **Last Will** —`avail = offline`,
+retenido— y cuando el puente volvió no dijo nada: solo publicaba la
+disponibilidad **cuando cambiaba**, y para él nada había cambiado. Ese
+`offline` se quedaba pegado hasta que el aparato se cayera de verdad.
+
+El arreglo es que `on_connect` olvide lo ya dicho (`publicado["avail"] = None`)
+para que la vuelta siguiente lo repita. Vale para cualquier puente con Last
+Will: **reconectar no es volver al estado anterior**, porque el broker habló en
+tu nombre mientras no estabas.
+
 
 - **La versión del protocolo cambia por dispositivo**: la ampolleta es **3.5** y el
   interruptor **3.3**. No asumir: `tinytuya scan` la informa.
