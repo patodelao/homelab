@@ -68,7 +68,7 @@ static void add_escena(lv_obj_t *list, int idx)
 
     lv_obj_t *name = lv_label_create(btn);
     lv_label_set_text(name, ESCENAS[idx].label);
-    lv_obj_set_style_text_font(name, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(name, UI_FONT_TEXT, 0);
     lv_obj_set_style_text_color(name, lv_color_hex(UI_TEXT), 0);
     lv_obj_align(name, LV_ALIGN_LEFT_MID, 50, 0);
 }

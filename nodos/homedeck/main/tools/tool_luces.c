@@ -86,7 +86,7 @@ static void abrir_detalle(ha_luz_t luz)
     lv_obj_t *t = lv_label_create(s_detalle);
     lv_label_set_text(t, ha_luz_nombre(luz));
     lv_obj_set_style_text_color(t, lv_color_hex(UI_TITLE), 0);
-    lv_obj_set_style_text_font(t, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(t, UI_FONT_TEXT, 0);
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 26);
 
     /* Botón grande de encendido: es lo que uno busca el 90% de las veces. */
@@ -107,6 +107,7 @@ static void abrir_detalle(ha_luz_t luz)
 
     if (ha_luz_tiene_brillo(luz)) {
         lv_obj_t *l = lv_label_create(s_detalle);
+        lv_obj_set_style_text_font(l, UI_FONT_TEXT, 0);
         lv_label_set_text(l, "Brillo");
         lv_obj_set_style_text_color(l, lv_color_hex(UI_MUTED), 0);
         lv_obj_align(l, LV_ALIGN_TOP_LEFT, 30, y - 16);
@@ -125,6 +126,7 @@ static void abrir_detalle(ha_luz_t luz)
 
     if (ha_luz_tiene_temperatura(luz)) {
         lv_obj_t *l = lv_label_create(s_detalle);
+        lv_obj_set_style_text_font(l, UI_FONT_TEXT, 0);
         lv_label_set_text(l, "Fría - Cálida");
         lv_obj_set_style_text_color(l, lv_color_hex(UI_MUTED), 0);
         lv_obj_align(l, LV_ALIGN_TOP_LEFT, 30, y - 16);
@@ -245,7 +247,7 @@ static void add_fila(int idx)
 
     lv_obj_t *name = lv_label_create(btn);
     lv_label_set_text(name, ha_luz_nombre((ha_luz_t)idx));
-    lv_obj_set_style_text_font(name, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(name, UI_FONT_TEXT, 0);
     lv_obj_set_style_text_color(name, lv_color_hex(UI_TEXT), 0);
     lv_obj_align(name, LV_ALIGN_LEFT_MID, 34, -8);
 

@@ -12,6 +12,7 @@
  */
 #include "ui_notify.h"
 #include "ui_power.h"
+#include "ui_theme.h"
 
 #include "lvgl.h"
 #include "freertos/FreeRTOS.h"
@@ -192,7 +193,7 @@ static void show_toast(const notify_item_t *it)
     lv_obj_set_width(msg, LV_PCT(100));
     lv_label_set_text(msg, it->msg);
     lv_obj_set_style_text_color(msg, lv_color_white(), 0);
-    lv_obj_set_style_text_font(msg, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(msg, UI_FONT_TEXT, 0);
 
     lv_obj_align(card, LV_ALIGN_TOP_MID, 0, NOTIFY_TOP_Y);
     s_toast = card;

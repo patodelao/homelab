@@ -88,7 +88,7 @@ static void apagar_cb(lv_event_t *e)
 
     lv_obj_t *t = lv_label_create(s_confirm);
     lv_label_set_text(t, "¿Apagar el PC?");
-    lv_obj_set_style_text_font(t, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(t, UI_FONT_TEXT, 0);
     lv_obj_set_style_text_color(t, lv_color_hex(UI_TEXT), 0);
     lv_obj_align(t, LV_ALIGN_CENTER, 0, -34);
 
@@ -134,7 +134,7 @@ static void pc_open(lv_obj_t *parent)
 
     s_estado = lv_label_create(card);
     lv_label_set_text(s_estado, "...");
-    lv_obj_set_style_text_font(s_estado, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(s_estado, UI_FONT_TEXT, 0);
     lv_obj_align(s_estado, LV_ALIGN_BOTTOM_MID, 0, -10);
 
     s_boton_apagar = ui_pill(parent, "Apagar PC", UI_ALERT, apagar_cb, NULL);

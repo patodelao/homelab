@@ -40,6 +40,19 @@ extern "C" {
 #define UI_INFO        0x3498DB
 #define UI_ACCENT      0x2E82C8   /* acento por defecto del menú              */
 
+/* --- Tipografia ----------------------------------------------------------- */
+
+/* Los montserrat que trae LVGL son ASCII puro: cualquier tilde o "n con virgulilla"
+ * sale como un hueco, y media interfaz esta en castellano. font_text_16 es el
+ * mismo Montserrat 16 px mas los glifos que faltaban (aeiou con tilde, nN, uU,
+ * grado, signos de apertura), asi que cambiar uno por otro no mueve nada de sitio.
+ *
+ * OJO: esta fuente NO trae los iconos LV_SYMBOL_*, que viven en los montserrat.
+ * Las etiquetas que muestran un icono siguen con lv_font_montserrat_*; si a una
+ * de ellas se le pone UI_FONT_TEXT, el icono desaparece sin avisar. */
+LV_FONT_DECLARE(font_text_16);
+#define UI_FONT_TEXT (&font_text_16)
+
 /* --- Piezas --------------------------------------------------------------- */
 
 /* Título de herramienta: mismo tipo, color y altura en todas. Antes cada tool

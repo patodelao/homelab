@@ -638,7 +638,7 @@ void create_main_menu(void)
     /* Columna central (derecha/legible): reloj, ícono, nombre, Wi-Fi/BT.
      * NO clickable: el toque pasa a la ruleta y se resuelve por hit-test. */
     s_clock_lbl = lv_label_create(s_ring);
-    lv_obj_set_style_text_font(s_clock_lbl, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(s_clock_lbl, UI_FONT_TEXT, 0);
     lv_obj_set_style_text_color(s_clock_lbl, lv_color_hex(UI_TITLE), 0);
     lv_label_set_text(s_clock_lbl, "--:--");
     lv_obj_align(s_clock_lbl, LV_ALIGN_CENTER, 0, -40);
@@ -649,7 +649,7 @@ void create_main_menu(void)
     lv_obj_align(s_center_icon, LV_ALIGN_CENTER, 0, -6);
 
     s_center_name = lv_label_create(s_ring);
-    lv_obj_set_style_text_font(s_center_name, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(s_center_name, UI_FONT_TEXT, 0);
     lv_obj_set_style_text_color(s_center_name, lv_color_hex(UI_TEXT), 0);
     lv_label_set_text(s_center_name, "");
     lv_obj_align(s_center_name, LV_ALIGN_CENTER, 0, 20);

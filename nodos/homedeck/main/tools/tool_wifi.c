@@ -4,6 +4,7 @@
  * teclado en pantalla (persisten en NVS vía wifi_manager).
  */
 #include "tool.h"
+#include "ui_theme.h"
 #include "wifi_manager.h"
 #include "ui_textinput.h"
 
@@ -96,7 +97,7 @@ static void wifi_open(lv_obj_t *parent)
     lv_obj_align(icon, LV_ALIGN_CENTER, 0, -62);
 
     s_status_label = lv_label_create(parent);
-    lv_obj_set_style_text_font(s_status_label, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(s_status_label, UI_FONT_TEXT, 0);
     lv_obj_align(s_status_label, LV_ALIGN_CENTER, 0, -30);
 
     s_ssid_label = lv_label_create(parent);

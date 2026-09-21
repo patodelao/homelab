@@ -105,10 +105,12 @@ void ui_home_show(void)
     lv_obj_align(s_hora, LV_ALIGN_CENTER, 0, -14);
 
     s_fecha = lv_label_create(s_scr);
+    lv_obj_set_style_text_font(s_fecha, UI_FONT_TEXT, 0);   /* mie, sab */
     lv_obj_set_style_text_color(s_fecha, lv_color_hex(UI_TITLE), 0);
     lv_obj_align(s_fecha, LV_ALIGN_CENTER, 0, 22);
 
     s_resumen = lv_label_create(s_scr);
+    lv_obj_set_style_text_font(s_resumen, UI_FONT_TEXT, 0);  /* sin conexion */
     lv_obj_set_style_text_color(s_resumen, lv_color_hex(UI_MUTED), 0);
     lv_obj_align(s_resumen, LV_ALIGN_CENTER, 0, 56);
 

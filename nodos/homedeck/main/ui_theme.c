@@ -6,7 +6,7 @@
 lv_obj_t *ui_title(lv_obj_t *parent, const char *text)
 {
     lv_obj_t *l = lv_label_create(parent);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(l, UI_FONT_TEXT, 0);
     lv_obj_set_style_text_color(l, lv_color_hex(UI_TITLE), 0);
     lv_label_set_text(l, text);
     /* 18 px desde arriba: más arriba lo recorta el círculo, más abajo se come
@@ -47,7 +47,7 @@ lv_obj_t *ui_pill(lv_obj_t *parent, const char *text, uint32_t color,
     if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user_data);
 
     lv_obj_t *l = lv_label_create(b);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(l, UI_FONT_TEXT, 0);
     /* Sobre un color fuerte el texto va oscuro; sobre uno apagado, claro. */
     bool light_bg = (color == UI_OK) || (color == UI_WARN);
     lv_obj_set_style_text_color(l, lv_color_hex(light_bg ? UI_BG : UI_TEXT), 0);

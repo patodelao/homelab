@@ -62,6 +62,7 @@ static void linea(lv_obj_t *parent, const char *etiqueta, const char *valor, int
     lv_obj_align(l, LV_ALIGN_TOP_LEFT, 0, y);
 
     lv_obj_t *v = lv_label_create(parent);
+    lv_obj_set_style_text_font(v, UI_FONT_TEXT, 0);
     lv_label_set_text(v, valor);
     lv_obj_set_style_text_color(v, lv_color_hex(UI_TEXT), 0);
     lv_obj_align(v, LV_ALIGN_TOP_RIGHT, 0, y);

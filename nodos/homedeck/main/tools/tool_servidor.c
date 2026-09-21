@@ -26,7 +26,7 @@ static lv_obj_t *dato(lv_obj_t *parent, const char *etiqueta, int y)
 
     lv_obj_t *v = lv_label_create(parent);
     lv_label_set_text(v, "--");
-    lv_obj_set_style_text_font(v, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(v, UI_FONT_TEXT, 0);
     lv_obj_set_style_text_color(v, lv_color_hex(UI_TEXT), 0);
     lv_obj_align(v, LV_ALIGN_TOP_RIGHT, -10, y - 2);
     return v;
