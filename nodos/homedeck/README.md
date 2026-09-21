@@ -104,6 +104,29 @@ secreto criptográfico: solo evita reflashear el equipo equivocado con un curl
 distraído. El servidor escucha únicamente en la LAN, la misma frontera que ya
 tiene el broker MQTT.
 
+## El anillo de la pantalla de reposo
+
+La pantalla es redonda y el canto no hacía nada: toda la composición estaba
+armada como si fuera un rectángulo chico. Desde el 21-09-2026 cada luz tiene su
+arco en el borde —apagada es una línea tenue, encendida se pinta de su color—,
+así el reloj contesta *"¿qué quedó prendido?"* desde el otro lado del
+escritorio, sin tocarlo y sin leer una palabra.
+
+Los tres arcos van separados por huecos, con uno centrado arriba: pegados
+parecen el borde de la pantalla y no tres cosas distintas.
+
+Detalles que muerden si se toca:
+
+- En LVGL el **cero está a las 3** y los ángulos crecen en el sentido del
+  reloj. Un tramo que cruza el 0 se escribe con el principio mayor que el final
+  (`276 -> 24`).
+- Un `lv_arc` es **arrastrable y trae perilla**. Acá es puro adorno: se le quita
+  la perilla y el flag de clickable, o se come el toque que cierra el reposo.
+- Se dibuja sobre `LV_PART_MAIN` (el fondo del arco) con el indicador en ancho
+  0. El indicador es el que sigue al valor, y acá no hay valor que seguir.
+- **Sin bus MQTT los arcos se apagan** en vez de quedarse con el último color
+  conocido. Un anillo que miente es peor que uno vacío.
+
 ## Las tildes: `UI_FONT_TEXT`, no `montserrat_16`
 
 Los `lv_font_montserrat_*` que trae LVGL son **ASCII puro**: "sin conexión"

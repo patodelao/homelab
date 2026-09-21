@@ -41,11 +41,15 @@
                 {
                   "type": "light-color-temp"
                 }
+              ],
+              "state_content": [
+                "state",
+                "brightness"
               ]
             },
             {
               "type": "markdown",
-              "content": "Se enciende sola a las **20:30** al mínimo y bien cálida, **solo si hay alguien en casa**, y se apaga a las **23:00**.\n\nSi está sin WiFi a esa hora, se prende cuando vuelve a la red (hasta las 23:00)."
+              "content": "Se enciende sola **20 min después del atardecer** (nunca antes de las **19:00**), al mínimo y bien cálida, **solo si hay alguien en casa**, y se apaga a las **23:00**.\n\nSi está sin WiFi a esa hora, se prende cuando vuelve a la red (hasta las 23:00)."
             }
           ]
         },
@@ -78,6 +82,10 @@
                 {
                   "type": "light-brightness"
                 }
+              ],
+              "state_content": [
+                "state",
+                "brightness"
               ]
             },
             {
@@ -98,7 +106,8 @@
             {
               "type": "tile",
               "entity": "binary_sensor.alguien_en_casa",
-              "name": "Hay alguien en casa"
+              "name": "Hay alguien en casa",
+              "color": "green"
             },
             {
               "type": "tile",
@@ -169,7 +178,7 @@
             },
             {
               "type": "markdown",
-              "content": "Por voz: **\"oquéi nabu, buenas noches\"**, **\"modo peli\"**, **\"modo escritorio\"**."
+              "content": "Por voz, abriendo el asistente en la app: **\"buenas noches\"**, **\"modo peli\"**, **\"modo escritorio\"**.\n\nLa palabra de activación quedó sin micrófono, así que por ahora hay que abrirlo a mano."
             }
           ]
         }
@@ -206,12 +215,21 @@
             {
               "type": "tile",
               "entity": "binary_sensor.servidor",
-              "name": "Conexión"
+              "name": "Conexión",
+              "color": "green"
             },
             {
-              "type": "tile",
+              "type": "gauge",
               "entity": "sensor.servidor_temperatura",
-              "name": "Temperatura"
+              "name": "Temperatura",
+              "min": 20,
+              "max": 90,
+              "needle": true,
+              "severity": {
+                "green": 20,
+                "yellow": 60,
+                "red": 75
+              }
             },
             {
               "type": "tile",
@@ -219,9 +237,16 @@
               "name": "CPU"
             },
             {
-              "type": "tile",
+              "type": "gauge",
               "entity": "sensor.servidor_disco",
-              "name": "Disco"
+              "name": "Disco",
+              "min": 0,
+              "max": 100,
+              "severity": {
+                "green": 0,
+                "yellow": 75,
+                "red": 90
+              }
             },
             {
               "type": "tile",

@@ -15,6 +15,7 @@
 
 static lv_obj_t *s_scr;          /* capa completa; NULL = oculta */
 static lv_obj_t *s_hora, *s_fecha, *s_resumen, *s_icono_wifi;
+static lv_obj_t *s_anillo[HA_LUZ_COUNT];
 static lv_timer_t *s_timer;
 static uint32_t s_gen_vista;
 
@@ -22,6 +23,68 @@ static void tocar_cb(lv_event_t *e)
 {
     (void)e;
     ui_home_hide();
+}
+
+/* --- El anillo del borde ---------------------------------------------------
+ *
+ * La pantalla es redonda y el canto no hacia nada: toda la composicion estaba
+ * armada como si fuera un rectangulo chico. Cada luz tiene ahi su arco —tenue
+ * si esta apagada, de su color si esta encendida— asi el reloj contesta "que
+ * quedo prendido" desde el otro lado del escritorio, sin tocarlo y sin leer.
+ *
+ * Los tres arcos van separados por huecos, con uno centrado arriba: pegados
+ * parecen el borde de la pantalla y no tres cosas distintas. En LVGL el cero
+ * esta a las 3 y los angulos crecen en el sentido del reloj; un tramo que
+ * cruza el 0 se escribe con el principio mayor que el final (276 -> 24).
+ */
+static const struct { uint16_t desde, hasta; } ARCOS[HA_LUZ_COUNT] = {
+    [HA_LUZ_AMPOLLETA] = { 276,  24 },   /* arriba a la derecha */
+    [HA_LUZ_PIEZA]     = {  36, 144 },   /* abajo                */
+    [HA_LUZ_TIRA]      = { 156, 264 },   /* arriba a la izquierda*/
+};
+
+/* Color de una luz encendida: las de color muestran el suyo real, las demas
+ * uno fijo que las distingue entre si de un vistazo. */
+static uint32_t color_encendida(ha_luz_t luz, const ha_luz_state_t *st)
+{
+    if (st->modo_color)
+        return ((uint32_t)st->r << 16) | ((uint32_t)st->g << 8) | st->b;
+    return (luz == HA_LUZ_AMPOLLETA) ? 0xFF9632   /* calido, como la ampolleta */
+                                     : 0xBFE0FF;  /* blanco frio               */
+}
+
+static void crear_anillo(lv_obj_t *parent)
+{
+    for (int i = 0; i < HA_LUZ_COUNT; i++) {
+        lv_obj_t *a = lv_arc_create(parent);
+        lv_obj_set_size(a, 232, 232);
+        lv_obj_center(a);
+        lv_arc_set_bg_angles(a, ARCOS[i].desde, ARCOS[i].hasta);
+        /* Un lv_arc trae perilla y es arrastrable: aca es puro adorno, asi que
+         * se le saca la perilla y se le quita el click, o se come el toque que
+         * cierra la pantalla de reposo. */
+        lv_obj_remove_style(a, NULL, LV_PART_KNOB);
+        lv_obj_clear_flag(a, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_arc_width(a, 6, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(a, 0, LV_PART_INDICATOR);  /* solo el fondo */
+        lv_obj_set_style_arc_rounded(a, true, LV_PART_MAIN);
+        s_anillo[i] = a;
+    }
+}
+
+static void pintar_anillo(void)
+{
+    bool bus = mqtt_hub_connected();
+    for (int i = 0; i < HA_LUZ_COUNT; i++) {
+        if (!s_anillo[i]) continue;
+        ha_luz_state_t st;
+        /* Sin bus o sin el puente, lo que sabemos esta viejo: se apaga el arco
+         * en vez de mentir con el ultimo color conocido. */
+        uint32_t color = UI_CARD;
+        if (bus && ha_luz_get((ha_luz_t)i, &st) && st.online)
+            color = st.on ? color_encendida((ha_luz_t)i, &st) : UI_LINE;
+        lv_obj_set_style_arc_color(s_anillo[i], lv_color_hex(color), LV_PART_MAIN);
+    }
 }
 
 static void pintar_hora(void)
@@ -46,6 +109,7 @@ static void pintar_hora(void)
 
 static void pintar_casa(void)
 {
+    pintar_anillo();
     if (!s_resumen) return;
     char buf[64];
     int n = ha_luces_encendidas();
@@ -94,6 +158,8 @@ void ui_home_show(void)
     lv_obj_add_flag(s_scr, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_scr, tocar_cb, LV_EVENT_CLICKED, NULL);
 
+    crear_anillo(s_scr);
+
     s_icono_wifi = lv_label_create(s_scr);
     lv_label_set_text(s_icono_wifi, LV_SYMBOL_WIFI);
     lv_obj_set_style_text_color(s_icono_wifi, lv_color_hex(UI_TITLE), 0);
@@ -125,6 +191,7 @@ void ui_home_hide(void)
     if (s_timer) { lv_timer_del(s_timer); s_timer = NULL; }
     if (s_scr)   { lv_obj_del(s_scr); s_scr = NULL; }
     s_hora = s_fecha = s_resumen = s_icono_wifi = NULL;
+    for (int i = 0; i < HA_LUZ_COUNT; i++) s_anillo[i] = NULL;
 }
 
 bool ui_home_active(void) { return s_scr != NULL; }
