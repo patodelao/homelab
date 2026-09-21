@@ -1,0 +1,111 @@
+# configuration.yaml - configuracion base de Home Assistant (copia del servidor).
+#
+# Vive en /home/macmini/homelab/ha-config/configuration.yaml. Se edita aca, se
+# copia con scp y se recarga (ver homeassistant/README.md). Al reves que
+# automations.yaml, HA NO reescribe este archivo desde la interfaz: lo que
+# manda es esta copia.
+#
+# Lo que NO se versiona y vive solo en el servidor: .storage (el registro de
+# entidades, el panel, los usuarios y sus hashes), secrets.yaml y la base de
+# datos del historial. Si algo de aca necesitara una clave, va en secrets.yaml
+# y se referencia con !secret, nunca escrita en este archivo.
+#
+# scenes.yaml existe pero esta vacio: el !include de abajo lo necesita igual, y
+# HA no arranca si falta. Las escenas de esta casa son scripts (scripts.yaml).
+
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# "Hay alguien en casa": lo usan las automatizaciones del living.
+#
+# Tres senales, con que una diga que si alcanza:
+#   - el GPS del celular (person.patricio). Cuenta tanto 'home' como la zona
+#     'depa', que es el mismo lugar: quedo creada a mano cuando la zona Home de
+#     HA todavia apuntaba a otra ciudad. Si algun dia se borra 'depa', esto
+#     sigue funcionando igual.
+#   - el celular conectado al WiFi de la casa. El router publica DOS redes,
+#     "MOVISTAR-31A" (2,4 GHz, la de los ESP) y "MOVISTAR-31A-5GHz", y el
+#     celular salta de una a otra: por eso se compara por PREFIJO.
+#   - el PC de escritorio encendido, que lo anuncia por MQTT (pc/pc_agente.py).
+#
+# OJO: los entity_id del celular llevan el nombre del dispositivo. Si se
+# renombra en la interfaz, HA los renombra tambien y hay que actualizarlos aca.
+template:
+  # --- Rampa de la tira LED al atardecer -----------------------------------
+  # El brillo que le toca a la tira AHORA: 0 fuera de la ventana, 12..255
+  # durante las 2 h siguientes al atardecer.
+  #
+  # Por que un sensor y no la cuenta adentro de la automatizacion: asi el
+  # brillo sale del RELOJ y no de un contador de pasos. Da lo mismo si HA se
+  # reinicia a la mitad o si el monitor se enciende 40 min tarde: la respuesta
+  # a "cuanto brillo toca" siempre es correcta. Ademas se puede mirar el valor
+  # en Herramientas para desarrolladores mientras se prueba.
+  #
+  # sun.sun solo publica la PROXIMA puesta, asi que ya pasado el atardecer esa
+  # fecha es la de manana: se le resta un dia para tener la de hoy. El error es
+  # de un par de minutos, irrelevante para una rampa de dos horas.
+  #
+  # El cuadrado no es capricho: el ojo percibe el brillo de forma logaritmica,
+  # asi que una rampa lineal se siente rapida al principio y estancada al
+  # final. Elevando al cuadrado, la SENSACION sube pareja.
+  #
+  # now() hace que HA reevalue esto cada minuto solo: la rampa avanza sin
+  # bucles, que son lo que se muere cuando HA se reinicia.
+  - sensor:
+      - name: "Rampa tira LED"
+        unique_id: labo_rampa_tira_led
+        icon: mdi:television-ambient-light
+        state: >
+          {% set puesta = as_timestamp(state_attr('sun.sun', 'next_setting')) %}
+          {% set puesta = puesta - 86400 if is_state('sun.sun', 'below_horizon') else puesta %}
+          {% set p = (as_timestamp(now()) - puesta) / 7200 %}
+          {{ 0 if (p < 0 or p >= 1) else (12 + 243 * p * p) | round | int }}
+  - binary_sensor:
+      - name: "Alguien en casa"
+        unique_id: labo_alguien_en_casa
+        device_class: presence
+        state: >
+          {% set wifi = states('sensor.celu_alonso_wi_fi_connection') | replace('"', '') %}
+          {{ states('person.patricio') in ['home', 'depa']
+             or is_state('binary_sensor.pc_escritorio', 'on')
+             or wifi.startswith('MOVISTAR-31A') }}
+
+
+# Une las frases propias (custom_sentences/es/casa.yaml) con las escenas de
+# scripts.yaml. El "speech" es lo que contesta hablando el asistente.
+intent_script:
+  BuenasNoches:
+    action:
+      - action: script.turn_on
+        target:
+          entity_id: script.buenas_noches
+    speech:
+      text: "Buenas noches, apago todo"
+  ModoPeli:
+    action:
+      - action: script.turn_on
+        target:
+          entity_id: script.modo_peli
+    speech:
+      text: "Listo, luces bajas"
+  ModoEscritorio:
+    action:
+      - action: script.turn_on
+        target:
+          entity_id: script.modo_escritorio
+    speech:
+      text: "Dale, modo escritorio"
+
+# Servidor web de HA. Sin este bloque no hay baneo por intentos fallidos: el
+# panel queda aceptando contraseñas a discreción de quien esté en la LAN.
+http:
+  ip_ban_enabled: true
+  login_attempts_threshold: 5

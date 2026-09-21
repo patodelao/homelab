@@ -13,11 +13,25 @@ cómo quedó armado.
 
 ## Archivos
 
+Todos son **copias de lo que corre en el servidor**, en
+`/home/macmini/homelab/ha-config/`.
+
 | Archivo | Qué es |
 |---|---|
+| `configuration.yaml` | La base: `binary_sensor.alguien_en_casa`, `sensor.rampa_tira_led`, las frases del asistente y el baneo por intentos fallidos. |
 | `automations.yaml` | Copia de las automatizaciones (abajo se explican una por una). |
+| `scripts.yaml` | Las tres escenas: buenas noches, modo peli, modo escritorio. |
+| `custom_sentences/es/` | Las frases propias que entiende el asistente de voz. |
 | `dashboard-home-lab.json` | El panel **Home-lab**: dos vistas, *Casa* y *Sistema*. |
 | `ha_discovery.py` | Publica el discovery de los sensores de los nodos ESP (de la etapa anterior). |
+
+**Lo que no está acá, y por qué**: `.storage` (registro de entidades, el panel
+en vivo, los usuarios y sus hashes), `secrets.yaml` y la base de datos del
+historial viven **solo en el servidor**. Son secretos o son estado, no
+configuración. El respaldo semanal del Mac sí los incluye.
+
+`scenes.yaml` existe en el servidor pero está vacío: el `!include` lo necesita
+igual o HA no arranca. Las escenas de esta casa son scripts.
 
 ## El panel
 
@@ -112,13 +126,30 @@ Companion App **viene deshabilitado** y hay que habilitarlo a mano
 ## Desplegar cambios
 
 ```bash
-scp homelab/homeassistant/automations.yaml homelab:/home/macmini/homelab/ha-config/
+scp homelab/homeassistant/{configuration,automations,scripts}.yaml homelab:/home/macmini/homelab/ha-config/
 ```
 
-- **Automatizaciones**: se recargan sin reiniciar, desde *Herramientas para
-  desarrolladores → YAML → Recargar automatizaciones*.
-- **`configuration.yaml`** (la plantilla de presencia): *Recargar plantillas*, o
-  reiniciar HA.
+Qué hace falta después de copiar, según lo que se tocó:
+
+| Cambio | Cómo se aplica |
+|---|---|
+| `automations.yaml` | *Herramientas para desarrolladores → YAML → Recargar automatizaciones* |
+| `scripts.yaml` | ídem, *Recargar scripts* |
+| `template:` en `configuration.yaml` | ídem, *Recargar plantillas* |
+| `http:`, `intent_script:`, `default_config:` | **reiniciar HA** (`sudo docker restart homeassistant`) |
+
+Antes de reiniciar conviene validar, que avisa de un YAML roto sin dejar HA
+caído:
+
+```bash
+ssh homelab "docker exec homeassistant python -m homeassistant --script check_config -c /config"
+```
+
+> **`automations.yaml` es el único de doble vía.** Si se edita una
+> automatización desde la interfaz, HA **reescribe el archivo del servidor** y
+> la copia del repo queda vieja. En ese caso hay que traerla de vuelta:
+> `scp homelab:/home/macmini/homelab/ha-config/automations.yaml homelab/homeassistant/`.
+> `configuration.yaml` no tiene ese problema: HA nunca lo escribe.
 - **El panel y el registro de entidades** viven en `.storage`, que HA lee al
   arrancar y reescribe al apagarse: para editarlos a mano hay que **detener HA
   primero**, o los cambios se pierden.

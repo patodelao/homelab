@@ -4,6 +4,9 @@
 !**/*.env.example
 **/secrets.ini
 **/secrets.h
+# HA: configuration.yaml SI se versiona; esto no.
+secrets.yaml
+.storage/
 devices.json
 tinytuya.json
 tuya-raw.json
