@@ -149,6 +149,13 @@
     not_to:
     - unavailable
     - unknown
+  conditions:
+  # Dos automatizaciones mandando sobre la misma luz se pisan. El acuerdo es
+  # este: mientras la rampa del atardecer este corriendo, manda ella. Fuera de
+  # esa ventana el sensor vale 0 y esto sigue funcionando como siempre.
+  - condition: numeric_state
+    entity_id: sensor.rampa_tira_led
+    below: 1
   actions:
   - delay: '00:00:03'          # que el puente termine de conectarse
   - action: light.turn_on
@@ -157,6 +164,50 @@
     data:
       rgb_color: [255, 255, 255]
       brightness: 255
+  mode: single
+
+# --- Pieza: la tira sube de a poco desde el atardecer ------------------------
+# El brillo NO se cuenta aca: lo publica sensor.rampa_tira_led, que lo deduce
+# de cuanto paso desde la puesta del sol. Esta automatizacion solo obedece.
+#
+# De ahi que no haya ningun bucle. El sensor se recalcula solo cada minuto (usa
+# now()), cada cambio dispara esto, y cada disparo escribe el brillo que toca.
+# Si HA se reinicia a la mitad, la rampa sigue donde iba; un bucle se habria
+# perdido.
+#
+# El segundo disparador es por el monitor: la tira vive de su USB, asi que si
+# esta apagado al atardecer la tira ni existe. Cuando el monitor se enciende,
+# la tira reaparece y ahi se suma A LA ALTURA QUE CORRESPONDE, no desde cero.
+- id: pieza_tira_led_rampa
+  alias: Pieza - tira LED de menos a mas desde el atardecer
+  description: >
+    Blanca, arrancando casi apagada al atardecer y llegando al maximo dos horas
+    despues. Sube en curva (cuadratica) y no en linea recta porque el ojo
+    percibe el brillo de forma logaritmica: en linea recta se siente todo el
+    cambio en los primeros minutos y despues nada.
+  triggers:
+  - trigger: state
+    entity_id: sensor.rampa_tira_led
+  - trigger: state
+    entity_id: light.tira_led
+    from: unavailable
+    not_to:
+    - unavailable
+    - unknown
+  conditions:
+  - condition: numeric_state
+    entity_id: sensor.rampa_tira_led
+    above: 0
+  # Sin monitor no hay tira: sin esto, HA loguearia un error por minuto.
+  - condition: template
+    value_template: "{{ states('light.tira_led') not in ['unavailable', 'unknown'] }}"
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.tira_led
+    data:
+      rgb_color: [255, 255, 255]
+      brightness: "{{ states('sensor.rampa_tira_led') | int }}"
   mode: single
 
 # --- PC de escritorio: al apagarlo, apagar la TV ----------------------------

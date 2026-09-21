@@ -34,15 +34,36 @@ Dos vistas, con el formato de **secciones** de HA:
 
 | Automatización | Cuándo | Qué hace |
 |---|---|---|
-| `living_ampolleta_noche_on` | 20:30 · o cuando llega alguien · o cuando la ampolleta recupera WiFi, hasta las 23:00 | Enciende la ampolleta del living **al mínimo y bien cálida** (brillo 1, 2000 K), **solo si hay alguien en casa**. Insiste hasta 6 veces. |
+| `living_ampolleta_noche_on` | atardecer + 20 min (nunca antes de las 19:00) · o cuando llega alguien · o cuando la ampolleta recupera WiFi, hasta las 23:00 | Enciende la ampolleta del living **al mínimo y bien cálida** (brillo 1, 2000 K), **solo si hay alguien en casa**. Insiste hasta 6 veces. |
 | `living_ampolleta_noche_off` | 23:00 | La apaga. Insiste 20 minutos, por si en ese momento está sin WiFi. |
 | `pieza_luz_atardecer` | atardecer + 1 h | Enciende la luz de techo de la pieza. |
 | `pieza_luz_apagar_2am` | 02:00 | La apaga (por si me quedé dormido con la luz prendida). |
 | `pieza_luz_timer_2h` | lleva 2 h encendida, entre las 02:00 y el mediodía | La apaga. Es el caso "la volví a encender porque sigo despierto". |
-| `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible* | La enciende **en blanco** al máximo. |
+| `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible*, **fuera** de la rampa del atardecer | La enciende **en blanco** al máximo. |
+| `pieza_tira_led_rampa` | cada minuto entre el atardecer y 2 h después · o cuando aparece la tira dentro de esa franja | Sube la tira **de casi apagada a máximo**, en blanco, a lo largo de dos horas. |
 | `pc_apagado_apagar_tv_verificado` | el PC lleva 20 s apagado | Manda el IR de apagado a la TV. **En pausa**: el emisor estaba en el nodo `pieza`, que hoy no está conectado. |
 
 Detalles que no se ven en el YAML:
+
+- **El brillo de la rampa sale del reloj, no de un contador.** Lo publica
+  `sensor.rampa_tira_led` (plantilla en `configuration.yaml`), que responde
+  *"¿cuánto brillo le toca a la tira ahora?"* mirando cuánto pasó desde la
+  puesta del sol. Por eso no hay ningún bucle: HA reevalúa la plantilla cada
+  minuto porque usa `now()`, y cada cambio dispara la automatización.
+
+  La diferencia se nota en los casos raros: si HA se reinicia a las 20:30, la
+  rampa sigue donde iba; si el monitor se enciende 40 minutos tarde, la tira se
+  suma **a la altura que corresponde** y no desde cero. Un bucle con contador
+  fallaría en los dos.
+
+  La curva es cuadrática y no lineal porque el ojo percibe el brillo de forma
+  logarítmica: en línea recta todo el cambio se siente en los primeros minutos
+  y después parece que se quedó quieta.
+
+- **Dos automatizaciones sobre la misma luz tienen que ponerse de acuerdo.**
+  `pieza_tira_led_monitor` pone la tira al máximo cuando aparece, y eso pisaría
+  la rampa. El acuerdo es el propio sensor: mientras vale más que 0 manda la
+  rampa, y fuera de esa ventana vale 0 y el monitor manda como siempre.
 
 - **La tira LED no tiene sensor de "monitor encendido"**: se alimenta del USB del
   monitor, así que cuando el monitor se apaga la tira queda sin corriente y el
