@@ -60,6 +60,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 
 import paho.mqtt.client as mqtt
 
@@ -67,6 +68,7 @@ BROKER    = "192.168.1.104"    # Mosquitto del servidor (Mac mini)
 PORT      = 1883
 KEEPALIVE = 15                 # corte duro detectado en ~1.5x = ~22 s
 GRACIA_S  = 20                 # aviso antes de apagar, cancelable
+LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -138,9 +140,33 @@ def publicar_discovery(cli):
                     json.dumps(boton), qos=1, retain=True)
 
 
+def log(*partes):
+    """Deja rastro en agente.log, al lado del script.
+
+    El agente arranca con pythonw.exe para no mostrar una consola negra en
+    cada inicio de sesion, y eso tiene un precio: TODO lo que imprime se
+    pierde. Cuando algo sale raro -una orden que no llega, un apagado que no
+    se cancela- no queda ni una linea que mirar, y hay que reproducirlo a
+    ciegas. Este archivo es esa linea.
+
+    Se trunca solo al pasar LOG_MAX: un log que crece sin fin en el disco de
+    alguien es una forma lenta de romperle la maquina.
+    """
+    linea = time.strftime("%Y-%m-%d %H:%M:%S") + " " + " ".join(str(p) for p in partes)
+    print(linea, flush=True)
+    try:
+        ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agente.log")
+        if os.path.exists(ruta) and os.path.getsize(ruta) > LOG_MAX:
+            os.replace(ruta, ruta + ".1")
+        with open(ruta, "a", encoding="utf-8") as f:
+            f.write(linea + "\n")
+    except OSError:
+        pass      # sin disco o sin permisos, el agente sigue andando igual
+
+
 def on_connect(client, userdata, flags, reason_code=0, properties=None):
     # firma compatible con paho 1.x (4 args) y 2.x (5 args)
-    print("conectado al broker:", reason_code, "| nodo:", NODO, flush=True)
+    log("conectado al broker:", reason_code, "| nodo:", NODO)
     publicar_discovery(client)
     client.publish(T_STATE, "online", qos=1, retain=True)
     client.subscribe(T_CMD, qos=1)
@@ -148,24 +174,31 @@ def on_connect(client, userdata, flags, reason_code=0, properties=None):
 
 def on_message(client, userdata, msg):
     cmd = msg.payload.decode(errors="replace").strip().lower()
+    log("orden recibida:", cmd)
     if cmd not in COMANDOS:
-        print("comando desconocido:", cmd, flush=True)
+        log("comando desconocido:", cmd)
         client.publish(T_ACK, "desconocido:" + cmd, qos=1)
         return
 
     accion = COMANDOS[cmd]
-    print("comando:", cmd, flush=True)
     if accion is None:                       # "probar"
         client.publish(T_ACK, "probar:ok", qos=1)
         return
 
     try:
-        # creationflags evita que aparezca una ventana negra un instante
-        subprocess.run(accion, check=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        client.publish(T_ACK, cmd + ":ok", qos=1)
-    except (subprocess.SubprocessError, OSError) as e:
-        print("fallo %s: %s" % (cmd, e), flush=True)
+        # creationflags evita que aparezca una ventana negra un instante.
+        # check=False y no True: lo que interesa es el CODIGO y el mensaje
+        # que devuelve shutdown.exe, no una excepcion sin detalle. Windows
+        # explica sus negativas ahi ("no hay ningun apagado en curso",
+        # "ya hay un apagado programado") y sin capturarlas se perdian.
+        r = subprocess.run(accion, check=False, capture_output=True,
+                           text=True, errors="replace",
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        salida = " ".join((r.stdout or "").split()) + " " + " ".join((r.stderr or "").split())
+        log("%s: %s -> codigo %d %s" % (cmd, " ".join(accion), r.returncode, salida.strip()))
+        client.publish(T_ACK, "%s:%s" % (cmd, "ok" if r.returncode == 0 else "error"), qos=1)
+    except OSError as e:
+        log("fallo %s: %s" % (cmd, e))
         client.publish(T_ACK, "%s:error" % cmd, qos=1)
 
 
@@ -222,6 +255,7 @@ def make_client():
 def main():
     if not sys.platform.startswith("win"):
         print("Este agente usa comandos de Windows (shutdown, rundll32).")
+    log("arranca el agente | nodo:", NODO, "| gracia:", GRACIA_S, "s")
     cli = make_client()
     usuario, clave = credenciales()
     if usuario:

@@ -118,6 +118,42 @@ vacío y se cancela. El default es no instalar.
   justo en el código de una comilla y parte las cadenas. El error que da es
   "falta el terminador de cadena", señalando una línea que se ve perfecta.
 
+## El log del agente
+
+`pythonw.exe` no tiene consola, así que **todo lo que el agente imprime se
+pierde**. Cuando algo sale raro —una orden que no llega, un apagado que no se
+cancela— no queda ni una línea que mirar y hay que reproducirlo a ciegas.
+
+Desde el 21-09-2026 escribe en `%LOCALAPPDATA%\homelab\agente.log`, con la
+hora de cada orden recibida, **el comando exacto que ejecutó, su código de
+salida y lo que contestó Windows**:
+
+```
+2026-09-21 22:57:45 orden recibida: apagar
+2026-09-21 22:57:45 apagar: shutdown /s /t 20 /c ... -> codigo 0
+2026-09-21 22:57:50 orden recibida: cancelar
+2026-09-21 22:57:50 cancelar: shutdown /a -> codigo 0
+```
+
+Eso importa porque `shutdown.exe` explica sus negativas por ahí —*"no hay
+ningún apagado en curso"*, *"ya hay un apagado programado"*— y antes se
+descartaban: el código corría con `check=True` y sin capturar la salida, así
+que un fallo llegaba como una excepción sin detalle y un éxito no dejaba nada.
+
+Se trunca solo al pasar los 200 KB. Para verlo:
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\homelab\agente.log" -Tail 30
+```
+
+Y para contrastarlo con lo que dice Windows —quién pidió el apagado, con cuánto
+aviso, y si llegó a completarse:
+
+```powershell
+Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074,6006,6008} -MaxEvents 5 |
+  Format-List TimeCreated, Message
+```
+
 ## En Home Assistant
 
 Aparece solo (MQTT Discovery), sin tocar YAML: el dispositivo **PC escritorio**
