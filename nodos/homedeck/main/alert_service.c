@@ -1,24 +1,20 @@
 /*
- * alert_service.c — Servicio de alertas en segundo plano.
+ * alert_service.c — Bus de alertas. Ver alert_service.h.
  *
- * Dos responsabilidades, sobre el cliente MQTT compartido (mqtt_hub):
+ * Una sola responsabilidad: escuchar `labo/alerta/#` y convertir cada mensaje
+ * en una notificación flotante.
  *
- *  1) BUS DE ALERTAS MULTICANAL (`labo/alerta/#`): cualquier equipo publica un
- *     JSON {"origen","nivel","msg"} y se muestra como notificación flotante.
- *     Es agnóstico del equipo: sumar uno nuevo no requiere tocar el minitool.
- *
- *  2) ESTADO DEL REFRI (`labo/nodo/refri/puerta`): mantiene abierto/cerrado
- *     para la vista Dashboard (con watchdog). Ya NO emite notificación por aquí:
- *     eso lo hace el bus (niveles aviso/alarma/ok), evitando duplicados.
- *
- *     Va bajo labo/nodo/<id>/ y no bajo labo/sensor/<id>/ porque el payload es
- *     texto, no un número: los sensores del minitool asumen números.
+ * Hasta el 21-09-2026 también seguía la puerta del refrigerador, de la época en
+ * que este código vivía en el minitool: dos suscripciones (una al topic viejo
+ * `proyectos/casa/...`), un watchdog y dos funciones públicas que no llamaba
+ * nadie, para un nodo que se retiró del home-lab hace meses. Si algún día
+ * vuelve, que publique al bus de alertas como todos y no necesita código
+ * propio acá: de eso se trata que el bus sea agnóstico.
  */
 #include "alert_service.h"
 #include "ui_notify.h"
 #include "mqtt_hub.h"
 
-#include "esp_timer.h"
 #include "esp_log.h"
 #include "cJSON.h"
 
@@ -27,8 +23,6 @@
 static const char *TAG = "alert_svc";
 
 #define ALERT_BUS_FILTER "labo/alerta/#"
-
-/* --- Bus de alertas multicanal -------------------------------------------- */
 
 static notify_level_t level_from_str(const char *s)
 {
@@ -65,75 +59,6 @@ static void alert_bus_cb(const char *topic, int topic_len, const char *data, int
     cJSON_Delete(root);
 }
 
-/* --- Estado del refri (para el Dashboard) --------------------------------- */
-
-typedef struct {
-    const char *topic;        /* topic MQTT del estado                      */
-    const char *active_word;  /* payload que significa "activo/abierto"     */
-    uint32_t    watchdog_ms;  /* 0 = sin watchdog                           */
-
-    bool               active;
-    bool               has_data;
-    esp_timer_handle_t wd_timer;
-} door_source_t;
-
-static door_source_t s_refri = {
-    .topic       = "labo/nodo/refri/puerta",
-    .active_word = "ABIERTO",
-    .watchdog_ms = 12000,
-};
-
-/* Topic anterior, de cuando el refri no seguía la convención labo/. Se sigue
- * escuchando porque ese nodo no tiene OTA: hasta que lo flashees por cable
- * sigue publicando acá, y sin esto el Dashboard quedaría ciego. Se puede
- * borrar esta línea una vez que el refri esté actualizado. */
-#define REFRI_TOPIC_LEGACY "proyectos/casa/refri/puerta"
-
-static void watchdog_cb(void *arg)
-{
-    door_source_t *s = (door_source_t *)arg;
-    if (s->active) {
-        ESP_LOGW(TAG, "watchdog: sin heartbeat, se asume cerrado");
-        s->active = false; /* sin señal por un rato => cerrado (silencioso) */
-    }
-}
-
-static void watchdog_arm(door_source_t *s)
-{
-    if (!s->watchdog_ms) return;
-    if (!s->wd_timer) {
-        const esp_timer_create_args_t args = { .callback = watchdog_cb, .arg = s, .name = "alert_wd" };
-        if (esp_timer_create(&args, &s->wd_timer) != ESP_OK) return;
-    }
-    esp_timer_stop(s->wd_timer);
-    esp_timer_start_once(s->wd_timer, (uint64_t)s->watchdog_ms * 1000ULL);
-}
-
-static void watchdog_disarm(door_source_t *s)
-{
-    if (s->wd_timer) esp_timer_stop(s->wd_timer);
-}
-
-/* Solo actualiza estado (abierto/cerrado). La notificación la da el bus. */
-static void door_cb(const char *topic, int topic_len, const char *data, int data_len, void *arg)
-{
-    (void)topic; (void)topic_len;
-    door_source_t *s = (door_source_t *)arg;
-    s->has_data = true;
-
-    bool now_active = ((int)strlen(s->active_word) == data_len &&
-                       strncmp(data, s->active_word, data_len) == 0);
-    if (now_active) {
-        s->active = true;
-        watchdog_arm(s);
-    } else {
-        s->active = false;
-        watchdog_disarm(s);
-    }
-}
-
-/* --- API pública ----------------------------------------------------------- */
-
 void alert_service_init(void)
 {
     static bool started = false;
@@ -141,13 +66,6 @@ void alert_service_init(void)
     started = true;
 
     mqtt_hub_init();
-    mqtt_hub_subscribe(ALERT_BUS_FILTER, alert_bus_cb, NULL);       /* multicanal */
-    mqtt_hub_subscribe(s_refri.topic, door_cb, &s_refri);           /* estado refri */
-    mqtt_hub_subscribe(REFRI_TOPIC_LEGACY, door_cb, &s_refri);      /* topic viejo */
-    ESP_LOGI(TAG, "Alertas: bus %s + estado %s (y %s)",
-             ALERT_BUS_FILTER, s_refri.topic, REFRI_TOPIC_LEGACY);
+    mqtt_hub_subscribe(ALERT_BUS_FILTER, alert_bus_cb, NULL);
+    ESP_LOGI(TAG, "Alertas: escuchando %s", ALERT_BUS_FILTER);
 }
-
-bool alert_service_refri_open(void)     { return s_refri.active; }
-bool alert_service_refri_has_data(void) { return s_refri.has_data; }
-bool alert_service_mqtt_connected(void) { return mqtt_hub_connected(); }

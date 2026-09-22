@@ -12,10 +12,12 @@
 #include "ha_service.h"
 #include "wifi_manager.h"
 #include "mqtt_hub.h"
+#include "ui_notify.h"
 
 static lv_obj_t *s_scr;          /* capa completa; NULL = oculta */
 static lv_obj_t *s_hora, *s_fecha, *s_resumen, *s_icono_wifi;
 static lv_obj_t *s_anillo[HA_LUZ_COUNT];
+static lv_obj_t *s_pista;
 static lv_timer_t *s_timer;
 static uint32_t s_gen_vista;
 
@@ -23,6 +25,44 @@ static void tocar_cb(lv_event_t *e)
 {
     (void)e;
     ui_home_hide();
+}
+
+/* Mantener apretada la pantalla de reposo apaga todas las luces.
+ *
+ * Es el gesto de la noche: hasta ahora eran cuatro toques -despertar, menu,
+ * Luces, y una por una- para lo que mas se hace al final del dia. Mantener
+ * apretado no se dispara por accidente (LVGL pide ~400 ms) y no pide
+ * confirmacion a proposito: apagar una luz de mas se deshace con un toque, y
+ * un dialogo para eso seria mas caro que el error.
+ *
+ * Va DIRECTO a cada luz por MQTT y no por la escena "buenas noches" de HA: los
+ * puentes son autonomos, asi que esto sigue funcionando con HA caido, que es
+ * justo cuando uno no quiere pelear con el reloj.
+ */
+static void apagar_todo_cb(lv_event_t *e)
+{
+    (void)e;
+
+    if (!mqtt_hub_connected()) {
+        ui_notify_push("Casa", NOTIFY_WARNING, "Sin conexion MQTT");
+        return;
+    }
+
+    int apagadas = 0;
+    for (int i = 0; i < HA_LUZ_COUNT; i++) {
+        ha_luz_state_t st;
+        if (ha_luz_get((ha_luz_t)i, &st) && st.online && st.on) {
+            ha_luz_set_on((ha_luz_t)i, false);
+            apagadas++;
+        }
+    }
+
+    if (apagadas > 0) {
+        ui_notify_push("Casa", NOTIFY_SUCCESS,
+                       apagadas == 1 ? "Luz apagada" : "Luces apagadas");
+    } else {
+        ui_notify_push("Casa", NOTIFY_INFO, "Ya estaba todo apagado");
+    }
 }
 
 /* --- El anillo del borde ---------------------------------------------------
@@ -127,6 +167,13 @@ static void pintar_casa(void)
     }
     lv_label_set_text(s_resumen, buf);
 
+    /* La pista del gesto aparece solo cuando hay algo que apagar: un gesto
+     * escondido no lo usa nadie, pero un cartel permanente es ruido. */
+    if (s_pista) {
+        if (n > 0 && mqtt_hub_connected()) lv_obj_clear_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
+        else                               lv_obj_add_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
+    }
+
     if (s_icono_wifi) {
         if (wifi_manager_is_connected()) lv_obj_clear_flag(s_icono_wifi, LV_OBJ_FLAG_HIDDEN);
         else                             lv_obj_add_flag(s_icono_wifi, LV_OBJ_FLAG_HIDDEN);
@@ -156,7 +203,11 @@ void ui_home_show(void)
     lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
     lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_scr, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(s_scr, tocar_cb, LV_EVENT_CLICKED, NULL);
+    /* SHORT_CLICKED y no CLICKED: LVGL manda CLICKED tambien al soltar un
+     * long press, asi que con CLICKED el gesto de apagar todo terminaria
+     * ademas abriendo el menu. */
+    lv_obj_add_event_cb(s_scr, tocar_cb, LV_EVENT_SHORT_CLICKED, NULL);
+    lv_obj_add_event_cb(s_scr, apagar_todo_cb, LV_EVENT_LONG_PRESSED, NULL);
 
     crear_anillo(s_scr);
 
@@ -180,6 +231,13 @@ void ui_home_show(void)
     lv_obj_set_style_text_color(s_resumen, lv_color_hex(UI_MUTED), 0);
     lv_obj_align(s_resumen, LV_ALIGN_CENTER, 0, 56);
 
+    s_pista = lv_label_create(s_scr);
+    lv_obj_set_style_text_font(s_pista, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(s_pista, lv_color_hex(UI_DIM), 0);
+    lv_label_set_text(s_pista, "manten para apagar");
+    lv_obj_align(s_pista, LV_ALIGN_CENTER, 0, 78);
+    lv_obj_add_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
+
     pintar_hora();
     pintar_casa();
     s_gen_vista = ha_generacion();
@@ -190,7 +248,7 @@ void ui_home_hide(void)
 {
     if (s_timer) { lv_timer_del(s_timer); s_timer = NULL; }
     if (s_scr)   { lv_obj_del(s_scr); s_scr = NULL; }
-    s_hora = s_fecha = s_resumen = s_icono_wifi = NULL;
+    s_hora = s_fecha = s_resumen = s_icono_wifi = s_pista = NULL;
     for (int i = 0; i < HA_LUZ_COUNT; i++) s_anillo[i] = NULL;
 }
 

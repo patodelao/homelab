@@ -3,7 +3,7 @@
 Segunda vida del *minitool*: el mismo reloj redondo Waveshare, pero con el
 firmware reescrito para lo único que hace falta hoy — **ver y manejar la casa**.
 Los sensores de la etapa anterior (refri, velador, cámara) ya no existen, así
-que no quedó nada de eso: cinco herramientas y listo.
+que no quedó nada de eso: seis herramientas y listo.
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@ que no quedó nada de eso: cinco herramientas y listo.
 | Se conecta a | el **broker MQTT** del [servidor](../../servidor/README.md), `192.168.1.104:1883` |
 | Aparece en HA | como el nodo `homedeck` (se publica solo, igual que el servidor) |
 
-## Las cinco herramientas
+## Las seis herramientas
 
 | | Qué hace |
 |---|---|
@@ -20,10 +20,22 @@ que no quedó nada de eso: cinco herramientas y listo.
 | **Luces** | Las tres luces con su estado **real**. Un toque prende o apaga; la flecha abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
 | **Servidor** | Salud del Mac mini: temperatura, CPU, disco y encendido, con los mismos umbrales que usa el monitor para alertar. |
-| **Ajustes** | Brillo de pantalla, datos de red para diagnosticar y reinicio. |
+| **Ajustes** | Pantalla (brillo, apagado por inactividad, despertar al mover), modo noche, red y datos del equipo. Ver abajo. |
+| **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Red*. |
 
-En reposo aparece la pantalla de inicio: hora grande y una línea con el estado
-de la casa. Un toque vuelve al menú.
+En reposo aparece la pantalla de inicio: hora grande, el anillo de luces en el
+borde y una línea con el estado de la casa. **Un toque** vuelve al menú;
+**mantener apretado apaga todas las luces**.
+
+Ese gesto es el de la noche: antes eran cuatro toques —despertar, menú, Luces,
+y una por una— para lo que más se hace al final del día. No pide confirmación a
+propósito: apagar una luz de más se deshace con un toque, y un diálogo para eso
+sería más caro que el error. Va **directo a cada luz por MQTT** y no por la
+escena de HA, así que sigue funcionando con Home Assistant caído, que es justo
+cuando uno no quiere pelear con el reloj.
+
+La pista *"mantén para apagar"* aparece sólo cuando hay algo encendido: un
+gesto escondido no lo usa nadie, pero un cartel permanente es ruido.
 
 ## Por qué habla MQTT y no la API de HA
 
@@ -103,6 +115,43 @@ La clave (`homedeck-ota`) está fija en `ota_server.c` y no pretende ser un
 secreto criptográfico: solo evita reflashear el equipo equivocado con un curl
 distraído. El servidor escucha únicamente en la LAN, la misma frontera que ya
 tiene el broker MQTT.
+
+## Ajustes: lo que ya sabía hacer y no se podía tocar
+
+Hasta el 21-09-2026 esta tool era un slider de brillo y cuatro líneas de
+diagnóstico. Mientras tanto `ui_power` **ya sabía** apagar la pantalla por
+inactividad, despertar al mover con tres sensibilidades y respetar una franja
+de modo noche. Todo eso existía, funcionaba y no tenía ninguna forma de
+tocarse.
+
+La interfaz está portada de la tool *Config* del minitool, que ya estaba
+pensada para una pantalla redonda:
+
+- **Lista curvada**: cada fila se corre siguiendo el borde y se atenúa al
+  alejarse del centro. Una lista recta en una pantalla redonda desperdicia las
+  esquinas y se corta fea.
+- **Snap al centro**: el scroll siempre deja una fila centrada, la que está en
+  foco.
+- Los booleanos son **switches**, no texto que dice sí o no.
+- Lo que tiene varias opciones abre una **subpágina con check** en la elegida,
+  en vez de ciclar a ciegas con cada toque. El brillo abre un **arco a pantalla
+  completa**, que es el control natural de un display redondo.
+
+Secciones: *Pantalla* (brillo, apagar, al mover, sensibilidad), *Modo noche*
+(no molestar y su franja), *Red* (Wi-Fi y escáner) y *Equipo* (versión, ranura
+OTA, encendido, red con señal en dBm **y en palabras**, IP, broker, memoria) más
+*Reiniciar*, ahora con confirmación: en una lista que se recorre con el dedo, un
+toque de más no puede costar un reinicio.
+
+> **Un bug que venía de antes:** el slider de brillo llamaba a
+> `bsp_backlight_set()` directo, saltándose a `ui_power`, que es quien guarda el
+> valor y quien lo repone al despertar la pantalla. El brillo elegido se perdía
+> en el siguiente apagado. Ahora pasa por `ui_power_set_brightness()`.
+
+La tool **Wi-Fi sigue saliendo en el menú principal** además de estar en
+*Ajustes → Red*. Que esté en los dos lados es a propósito: es la única vía de
+cambiar de red sin reflashear, y una vía de recuperación no se esconde un nivel
+más adentro para que el menú quede prolijo.
 
 ## El anillo de la pantalla de reposo
 
@@ -199,8 +248,23 @@ linterna, y el panel web propio. La **cara de reloj vieja** también quedó fuer
 —arrastraba podómetro, sensores y estado BLE— y en su lugar está `ui_home.c`,
 que muestra solo lo que este equipo sí sabe.
 
+## Alertas del servidor
+
+Ya funcionan, y el pendiente que decía "falta decidir si molesta" estaba
+resuelto sin que nadie lo notara: `monitor/pi_monitor.py` publica la salud del
+Mac en `labo/alerta/<nodo>` y `alert_service` las muestra como aviso flotante,
+con el nivel que traiga el mensaje (`alarma` rojo, `aviso` ámbar, `ok` verde).
+El modo noche las silencia salvo las críticas.
+
+Hasta el 21-09-2026 ese mismo servicio arrastraba la puerta del refrigerador de
+la época del minitool: dos suscripciones —una al topic viejo
+`proyectos/casa/...`—, un watchdog y dos funciones públicas **que no llamaba
+nadie**, para un nodo retirado hace meses. Si alguna vez vuelve, que publique al
+bus de alertas como todos: de eso se trata que el bus sea agnóstico.
+
 ## Pendientes
 
-- Ver si conviene que el HomeDeck muestre también las alertas del servidor
-  (`labo/alerta/#`): el servicio ya está enganchado, falta decidir si molesta.
-- Un gesto para "apagar todo" sin entrar al menú.
+- Que el reloj sepa del sol: hoy su modo noche usa horas fijas, justo lo que le
+  sacamos a las luces. Necesita que HA publique el atardecer al bus.
+- Mostrar la cuenta regresiva del PC cuando el apagado se dispara desde HA o
+  por voz: hoy el reloj sólo lo sabe si la orden salió de él.
