@@ -50,7 +50,7 @@ Dos vistas, con el formato de **secciones** de HA:
 |---|---|---|
 | `living_ampolleta_noche_on` | atardecer + 20 min (nunca antes de las 19:00) · o cuando llega alguien · o cuando la ampolleta recupera WiFi, hasta las 23:00 | Enciende la ampolleta del living **al mínimo y bien cálida** (brillo 1, 2000 K), **solo si hay alguien en casa**. Insiste hasta 6 veces. |
 | `living_ampolleta_noche_off` | 23:00 | La apaga. Insiste 20 minutos, por si en ese momento está sin WiFi. |
-| `pieza_luz_atardecer` | atardecer + 1 h | Enciende la luz de techo de la pieza. |
+| `pieza_luz_atardecer` | atardecer + 1 h · o cuando llega alguien | Enciende la luz de techo de la pieza, **solo si hay alguien en casa**. |
 | `pieza_luz_apagar_2am` | 02:00 | La apaga (por si me quedé dormido con la luz prendida). |
 | `pieza_luz_timer_2h` | lleva 2 h encendida, entre las 02:00 y el mediodía | La apaga. Es el caso "la volví a encender porque sigo despierto". |
 | `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible*, **fuera** de la rampa del atardecer | **De día** hace un barrido de brillo y se apaga sola. **De noche** (ya pasada la rampa) se queda en blanco al máximo. |
@@ -149,36 +149,72 @@ Detalles que no se ven en el YAML:
 
 ## Presencia: `binary_sensor.alguien_en_casa`
 
-Es una plantilla en `configuration.yaml` (no está en el repo porque lleva el
-nombre de la red WiFi). Da **encendido** si se cumple alguna:
-
-1. `person.patricio` está en casa (GPS del celular);
-2. el celular está conectado al WiFi de la casa
-   (`sensor.celular_wi_fi_connection`). El router publica **dos redes** (2,4 GHz
-   y 5 GHz) con el mismo nombre base y el celular salta de una a otra, así que
-   se compara **por prefijo**, no contra una lista;
-3. el PC de escritorio está encendido (`binary_sensor.pc_escritorio`).
+Es una plantilla en [`configuration.yaml`](configuration.yaml). Manda **la
+ubicación del celular**; el WiFi es sólo una red de seguridad.
 
 ```yaml
-template:
-  - binary_sensor:
-      - name: "Alguien en casa"
-        unique_id: labo_alguien_en_casa
-        device_class: presence
-        state: >
-          {% set wifi = states('sensor.celular_wi_fi_connection') | replace('"', '') %}
-          {{ is_state('person.patricio', 'home')
-             or is_state('binary_sensor.pc_escritorio', 'on')
-             or wifi.startswith('<PREFIJO-DE-TU-RED>') }}
+state: >
+  {% set donde = states('person.patricio') %}
+  {% set wifi = states('sensor.celu_alonso_wi_fi_connection') | replace('"', '') %}
+  {{ donde in ['home', 'depa']
+     or (donde != 'not_home' and wifi.startswith('MOVISTAR-31A')) }}
 ```
 
-Si el sensor no está disponible, `states()` devuelve `unavailable`, que no
-empieza con el prefijo, así que la comparación simplemente da falso.
+`depa` y `home` son la misma casa: la zona `depa` quedó creada a mano cuando la
+zona Home de HA todavía apuntaba a otra ciudad. El router publica **dos redes**
+(2,4 GHz y 5 GHz) con el mismo nombre base y el celular salta de una a otra,
+así que el WiFi se compara **por prefijo**.
 
-El GPS solo no alcanza: se queda pegado en `not_home` cuando Android le corta a
-la app los permisos de ubicación en segundo plano. El sensor de WiFi del
-Companion App **viene deshabilitado** y hay que habilitarlo a mano
-(*Ajustes → Dispositivos → Celular → +91 entidades deshabilitadas*).
+### Por qué el WiFi no puede votar solo (23-09-2026)
+
+Antes el WiFi era una tercera señal independiente, y resultó ser un **pestillo**:
+
+```
+sensor.celu_alonso_wi_fi_connection
+   MOVISTAR-31A-5GHz   x20
+   MOVISTAR-31A        x10
+   <not connected>     x2     <- en toda su historia, los dos el mismo día
+```
+
+El sensor del Companion App **casi nunca avisa que se desconectó**: se queda
+con el último SSID indefinidamente. Como la plantilla decía "si el WiFi empieza
+con MOVISTAR-31A hay alguien", la presencia podía encenderse pero **no volver a
+apagarse**. Estuvo tres días clavada en `on`.
+
+El arreglo es un matiz, no una señal menos: el WiFi vale mientras el GPS **no
+esté diciendo activamente que no estás**. Sigue cubriendo el caso "estoy en
+casa y el GPS se confundió", que es para lo que se agregó, pero ya no puede
+sostener la presencia por su cuenta.
+
+### Por qué el PC ya no cuenta
+
+Un PC encendido no es una persona. Se sale del depa, el PC queda prendido, y la
+casa cree que hay alguien — justo el error que esta señal existe para evitar.
+Estaba ahí como parche de cuando el GPS era poco confiable; hoy
+`device_tracker.celular` se actualiza cientos de veces por día y el parche
+costaba más de lo que cubría.
+
+Para volver atrás, agregar `or is_state('binary_sensor.pc_escritorio', 'on')`.
+El precio de no tenerlo: si estás en casa con el celular apagado o sin batería,
+la casa te da por ausente.
+
+### Lo que todavía conviene arreglar (en la interfaz de HA)
+
+**Dos zonas superpuestas.** `depa` y `Home` están a **5 metros** una de otra,
+las dos con **100 m de radio**. El celular queda dentro de ambas y HA elige una
+u otra: 320 cambios de estado en tres días que no significan nada.
+
+Y 100 m es generoso: con la precisión típica del GPS, salir a la esquina o
+estar en la calle de abajo sigue contando como estar en casa. Por eso
+`person.patricio` casi no reporta `not_home` en salidas cortas.
+
+Lo razonable es **borrar la zona `depa`** (Home ya apunta al lugar correcto) y
+bajarle el radio a Home a unos 60-70 m. Va en *Ajustes → Áreas y zonas*. Si se
+borra `depa`, la plantilla sigue funcionando: `home` ya está en la lista.
+
+**Entidades fantasma del celular.** Quedaron `sensor.celular_*` (batería, WiFi,
+cargador) sin actualizarse desde el 20-09: son del nombre anterior del
+dispositivo. No molestan, pero confunden al buscar.
 
 ## Desplegar cambios
 

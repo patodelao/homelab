@@ -93,10 +93,37 @@
 # --- Pieza: luz de techo (interruptor Tuya) ---------------------------------
 - id: pieza_luz_atardecer
   alias: Pieza - luz de techo 1 h despues del atardecer
+  description: >
+    Solo si hay alguien en casa. Hasta el 23-09-2026 esta automatizacion no
+    tenia NINGUNA condicion: encendia la luz de la pieza a la hora y punto,
+    estuviera la casa vacia o no. La presencia existia y nadie se la
+    preguntaba.
+
+    El segundo disparador no es adorno: con la condicion sola, salir un rato
+    justo al atardecer dejaba la pieza a oscuras toda la noche aunque volvieras
+    a los diez minutos, porque el unico momento en que se miraba ya habia
+    pasado. Ahora tambien se dispara al llegar, y la condicion del sol se
+    encarga de que no haga nada de dia.
   triggers:
   - trigger: sun
     event: sunset
     offset: '01:00:00'
+  - trigger: state
+    entity_id: binary_sensor.alguien_en_casa
+    to: 'on'
+  - trigger: state
+    entity_id: light.luz_pieza
+    from: unavailable
+    not_to:
+    - unavailable
+    - unknown
+  conditions:
+  - condition: sun
+    after: sunset
+    after_offset: '01:00:00'
+  - condition: state
+    entity_id: binary_sensor.alguien_en_casa
+    state: 'on'
   actions:
   - action: light.turn_on
     target:

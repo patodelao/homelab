@@ -24,17 +24,29 @@ automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
-# "Hay alguien en casa": lo usan las automatizaciones del living.
+# "Hay alguien en casa": lo usan las automatizaciones que no deben encender
+# luces en un depa vacio.
 #
-# Tres senales, con que una diga que si alcanza:
-#   - el GPS del celular (person.patricio). Cuenta tanto 'home' como la zona
-#     'depa', que es el mismo lugar: quedo creada a mano cuando la zona Home de
-#     HA todavia apuntaba a otra ciudad. Si algun dia se borra 'depa', esto
-#     sigue funcionando igual.
-#   - el celular conectado al WiFi de la casa. El router publica DOS redes,
-#     "MOVISTAR-31A" (2,4 GHz, la de los ESP) y "MOVISTAR-31A-5GHz", y el
-#     celular salta de una a otra: por eso se compara por PREFIJO.
-#   - el PC de escritorio encendido, que lo anuncia por MQTT (pc/pc_agente.py).
+# MANDA LA UBICACION DEL CELULAR (person.patricio). Cuenta tanto 'home' como la
+# zona 'depa', que es el mismo lugar: quedo creada a mano cuando la zona Home
+# de HA todavia apuntaba a otra ciudad.
+#
+# El WiFi es solo una RED DE SEGURIDAD, y con una condicion importante: vale
+# mientras el GPS no este diciendo activamente que no estas. Sirve para el caso
+# "estoy en casa pero el GPS se confundio"; no puede sostener la presencia por
+# su cuenta.
+#
+# Ese matiz es todo el arreglo del 23-09-2026. Antes el WiFi era una tercera
+# senal independiente, y resulto ser un PESTILLO: el sensor del celular casi
+# nunca avisa que se desconecto -en toda su historia reporto "<not connected>"
+# dos veces, y se queda con el ultimo SSID para siempre-, asi que una vez que
+# decia MOVISTAR-31A la presencia no podia volver a apagarse. Estuvo tres dias
+# clavada en "on".
+#
+# Tambien se cayo el PC de escritorio como senal. Un PC encendido no es una
+# persona: se sale del depa y queda prendido, y la casa creia que habia alguien.
+# Era justo el error que esto tiene que evitar. Para volver atras, agregar
+# "or is_state('binary_sensor.pc_escritorio', 'on')".
 #
 # OJO: los entity_id del celular llevan el nombre del dispositivo. Si se
 # renombra en la interfaz, HA los renombra tambien y hay que actualizarlos aca.
@@ -73,10 +85,10 @@ template:
         unique_id: labo_alguien_en_casa
         device_class: presence
         state: >
+          {% set donde = states('person.patricio') %}
           {% set wifi = states('sensor.celu_alonso_wi_fi_connection') | replace('"', '') %}
-          {{ states('person.patricio') in ['home', 'depa']
-             or is_state('binary_sensor.pc_escritorio', 'on')
-             or wifi.startswith('MOVISTAR-31A') }}
+          {{ donde in ['home', 'depa']
+             or (donde != 'not_home' and wifi.startswith('MOVISTAR-31A')) }}
 
 
 # Une las frases propias (custom_sentences/es/casa.yaml) con las escenas de
