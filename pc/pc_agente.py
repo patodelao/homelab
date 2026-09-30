@@ -70,6 +70,13 @@ KEEPALIVE = 15                 # corte duro detectado en ~1.5x = ~22 s
 GRACIA_S  = 20                 # aviso antes de apagar, cancelable
 LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 
+# Version del agente, publicada retenida al conectar. Existe porque averiguar
+# que copia corre en una maquina ajena costo dos rondas de diagnostico: el
+# sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
+# parece demasiado a un problema de red o de permisos. Ahora se pregunta:
+#   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
+VERSION   = "2026-09-30"       # subirla al cambiar lo que el agente ENTIENDE
+
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
                  help="id corto en los topics: pc, note, ... (por defecto: pc)")
@@ -88,6 +95,7 @@ UID = "pc_escritorio" if NODO == "pc" else "pc_" + NODO
 T_STATE = "labo/nodo/%s/estado" % NODO
 T_CMD   = "labo/nodo/%s/cmd" % NODO
 T_ACK   = "labo/nodo/%s/ack" % NODO
+T_VER   = "labo/nodo/%s/version" % NODO
 
 DEVICE = {"identifiers": [UID], "name": NOMBRE}
 
@@ -177,6 +185,7 @@ def on_connect(client, userdata, flags, reason_code=0, properties=None):
     log("conectado al broker:", reason_code, "| nodo:", NODO)
     publicar_discovery(client)
     client.publish(T_STATE, "online", qos=1, retain=True)
+    client.publish(T_VER, VERSION, qos=1, retain=True)
     client.subscribe(T_CMD, qos=1)
 
 
@@ -280,7 +289,7 @@ def make_client():
 def main():
     if not sys.platform.startswith("win"):
         print("Este agente usa comandos de Windows (shutdown, rundll32).")
-    log("arranca el agente | nodo:", NODO, "| gracia:", GRACIA_S, "s")
+    log("arranca el agente", VERSION, "| nodo:", NODO, "| gracia:", GRACIA_S, "s")
     cli = make_client()
     usuario, clave = credenciales()
     if usuario:

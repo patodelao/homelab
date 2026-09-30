@@ -119,6 +119,12 @@ static void avisar(ha_pc_apagado_t ap)
     case HA_PC_RECHAZADO:
         ui_notify_push("PC", NOTIFY_ALERT, "El PC no pudo apagarse");
         break;
+    case HA_PC_NO_ENTENDIDO:
+        /* Apunta a la causa real y no a un generico: el agente de esa
+         * maquina no entiende los tiempos a medida. Se arregla corriendo
+         * pc/instalar.ps1 alla. */
+        ui_notify_push("PC", NOTIFY_ALERT, "Agente viejo en el PC");
+        break;
     case HA_PC_CANCELAR_FALLO:
         /* Es lo contrario de "no contesto", que es lo que decia antes: el PC
          * contesto que ya no puede parar. Con la cuenta casi en cero no queda
@@ -247,6 +253,10 @@ static void pintar(void)
             break;
         case HA_PC_RECHAZADO:
             t = "no pudo apagarse";
+            color = UI_ALERT;
+            break;
+        case HA_PC_NO_ENTENDIDO:
+            t = "agente viejo";
             color = UI_ALERT;
             break;
         default:

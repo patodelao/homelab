@@ -233,6 +233,15 @@ static void on_pc_ack(const char *topic, int topic_len,
         s_pc_apagado = HA_PC_RECHAZADO;
         s_pc_t_apagar = 0;
         cambio();
+    } else if (strncmp(d, "desconocido:", 12) == 0) {
+        /* Solo importa si estabamos esperando algo: el agente contesta
+         * "desconocido" a cualquier orden rara que pase por el bus, y no
+         * queremos que un mensaje ajeno pinte un error en la pantalla. */
+        if (s_pc_apagado == HA_PC_ESPERANDO) {
+            s_pc_apagado = HA_PC_NO_ENTENDIDO;
+            s_pc_t_apagar = 0;
+            cambio();
+        }
     } else if (strcmp(d, "cancelar:ok") == 0) {
         s_pc_apagado = HA_PC_NADA;
         s_pc_t_apagar = 0;

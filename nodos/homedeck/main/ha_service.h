@@ -127,6 +127,15 @@ typedef enum {
      * 3 s degradaba a SIN_RESPUESTA -"El PC no contesto"-, que es justo al
      * reves de lo que paso: el PC contesto, y contesto que no. */
     HA_PC_CANCELAR_FALLO,
+    /* El PC contesto "desconocido": recibio la orden y no supo que hacer con
+     * ella. En la practica significa una sola cosa -el agente de esa maquina
+     * es viejo y no entiende el formato con el tiempo a medida ("apagar:300")-
+     * y por eso el mensaje apunta ahi en vez de quedarse en un generico.
+     *
+     * Mismo caso que CANCELAR_FALLO: sin este estado se quedaba en ESPERANDO y
+     * degradaba a SIN_RESPUESTA, diciendo "El PC no contesto" cuando el PC
+     * contesto perfectamente. Costo dos rondas de diagnostico descubrirlo. */
+    HA_PC_NO_ENTENDIDO,
 } ha_pc_apagado_t;
 
 /* Gracia que da pc_agente.py antes de apagar. Si cambias GRACIA_S alla,
