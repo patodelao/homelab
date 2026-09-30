@@ -118,8 +118,30 @@ if ($hello -eq 2) {
            'Configuración > Cuentas > Opciones de inicio de sesión y vuelve a correr esto.')
 }
 
-foreach ($f in 'guardia.py', 'pc_agente.py', 'permiso.key', 'mqtt.env') {
-    if (-not (Test-Path (Join-Path $dir $f))) { Salir "Falta $f en $dir." }
+foreach ($f in 'pc_agente.py', 'mqtt.env') {
+    if (-not (Test-Path (Join-Path $dir $f))) { Salir "Falta $f en $dir (correr antes instalar.ps1)." }
+}
+
+# El guardia se copia siempre desde al lado de este script: asi una version
+# vieja no queda vigilando.
+$origen = Join-Path $PSScriptRoot 'guardia.py'
+if (-not (Test-Path $origen)) { Salir "Falta guardia.py al lado de este script ($PSScriptRoot)." }
+Copy-Item $origen (Join-Path $dir 'guardia.py') -Force
+Write-Host 'guardia.py copiado.'
+
+# La clave del permiso: 32 bytes al azar, en hex. Solo se crea si no existe:
+# cambiarla obliga a regrabar el HomeDeck.
+$fclave = Join-Path $dir 'permiso.key'
+if (-not (Test-Path $fclave)) {
+    $bytes = New-Object byte[] 32
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    [IO.File]::WriteAllText($fclave, (($bytes | ForEach-Object { $_.ToString('x2') }) -join '') + "`n")
+    Write-Host ''
+    Write-Host 'Clave del permiso NUEVA en permiso.key. Hay que llevarla al servidor y al HomeDeck:'
+    Write-Host '  scp "$env:LOCALAPPDATA\homelab\permiso.key" homelab:homelab/permiso-pc.key'
+    Write-Host ''
+} else {
+    Write-Host 'permiso.key ya existia: se usa esa.'
 }
 
 # pythonw.exe: el mismo que usa el acceso directo del agente.

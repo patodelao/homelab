@@ -132,10 +132,12 @@ Requisito: *Configuración → Cuentas → Opciones de inicio de sesión → "Re
 el inicio de sesión con Windows Hello"* **desactivado**. Con eso activo Windows
 ignora el inicio automático, y el instalador se niega a seguir.
 
-En `%LOCALAPPDATA%\homelab` tienen que estar `guardia.py`, `pc_agente.py`,
-`mqtt.env` y `permiso.key` (64 caracteres hex, generada una vez; hay copia en el
-servidor en `~/homelab/permiso-pc.key`, `chmod 600`). Después, en PowerShell
-**como administrador**:
+Antes tiene que estar instalado el agente (`instalar.ps1`: deja `pc_agente.py` y
+`mqtt.env` en `%LOCALAPPDATA%\homelab`). El instalador copia `guardia.py` desde
+el repo y, si no existe, crea `permiso.key` (64 caracteres hex). Cuando la crea
+lo avisa: hay que copiarla al servidor (`~/homelab/permiso-pc.key`, `chmod 600`)
+y al `secrets.h` del HomeDeck. En PowerShell **como administrador**, desde
+`pc/`:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1
