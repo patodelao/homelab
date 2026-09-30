@@ -1,0 +1,170 @@
+# Recuperar el PC de escritorio después de formatearlo
+
+> Paso a paso para devolverle al PC su lugar en el home-lab partiendo de
+> Windows recién instalado. Pensado para leerse **desde otra máquina**, porque
+> la que se está recuperando todavía no tiene nada.
+
+## La buena noticia primero
+
+El PC **no guarda nada irreemplazable**. Todo lo que hace en el home-lab sale
+de tres lugares que sobreviven a un formateo:
+
+| Qué | Dónde vive fuera del PC |
+|---|---|
+| El código (`pc_agente.py`, `guardia.py`, los instaladores) | el repo, en GitHub |
+| La clave del broker (usuario `fleet`) | el `secrets.h` del HomeDeck, y HA |
+| La clave del permiso (`permiso.key`) | el servidor: `~/homelab/permiso-pc.key` |
+
+Lo único que se pierde de verdad son tus archivos personales. El rol del PC
+dentro de la casa se rearma en unos quince minutos.
+
+## Qué hace el PC en el home-lab
+
+Conviene tenerlo claro antes de empezar, porque define qué hay que reinstalar:
+
+1. **Se anuncia** encendido o apagado por MQTT, con Last Will. De eso dependen
+   la presencia y la automatización que apaga la TV.
+2. **Obedece órdenes** desde el HomeDeck y desde HA: apagar (con temporizador),
+   cancelar, bloquear.
+3. **Entra solo a la sesión** al encenderse a distancia, y un guardia la bloquea
+   si el HomeDeck no firmó el permiso.
+
+Los tres los da el mismo par de scripts. Si sólo querés el 1 y el 2, con el
+primer instalador alcanza.
+
+---
+
+## Paso 0 — Lo que necesitás a mano
+
+- El PC con Windows instalado y en la red de casa.
+- **Otra máquina** con acceso al servidor (`ssh homelab`), para sacar las dos
+  claves. El notebook sirve.
+- Si el servidor también se perdió: empezá por
+  [`servidor/README.md`](../servidor/README.md), que explica cómo restaurarlo
+  desde el respaldo del disco externo. Sin servidor no hay a qué conectarse.
+
+## Paso 1 — Python
+
+```powershell
+winget install Python.Python.3.12
+```
+
+Cerrá y abrí la terminal para que tome el PATH. Comprobá con `py --version`.
+
+## Paso 2 — El repo
+
+```powershell
+winget install Git.Git
+cd $env:USERPROFILE\Documents
+git clone https://github.com/patodelao/homelab.git
+```
+
+## Paso 3 — Las dos claves
+
+Son lo único que no está en el repo, a propósito: son secretos.
+
+**La del broker.** Es la del usuario `fleet`. La tenés en el `secrets.h` del
+HomeDeck (en la máquina donde compilás el firmware, `MQTT_PASS`) o en Home
+Assistant, en *Ajustes → Dispositivos → MQTT → Configurar*. No hace falta
+copiarla a mano: el instalador la pide y la guarda.
+
+**La del permiso**, desde la máquina que sí entra al servidor:
+
+```bash
+ssh homelab cat homelab/permiso-pc.key
+```
+
+Guardala, la vas a necesitar en el paso 5.
+
+> Si esa copia tampoco está, se puede generar una nueva — pero entonces hay que
+> **regrabar el HomeDeck** con la clave nueva en su `secrets.h`
+> (`PC_PERMISO_KEY`), porque es un secreto compartido entre los dos. Mientras no
+> coincidan, el guardia bloquea la sesión siempre.
+
+## Paso 4 — El agente
+
+```powershell
+cd $env:USERPROFILE\Documents\homelab\pc
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
+```
+
+Va a preguntar dos cosas:
+
+- **Si ésta es la máquina correcta.** Tiene que decir el nombre del PC de
+  escritorio. Esa pregunta existe porque el instalador se corrió una vez en el
+  equipo equivocado y apagó el que no era.
+- **El usuario y la clave del broker**: `fleet` y la del paso 3.
+
+Con esto ya funcionan la presencia y el apagado desde el reloj. Verificá:
+
+```powershell
+py verificar.py
+```
+
+Comprueba tres cosas en orden y dice cuál falla. Usa el comando `probar`, que
+**no apaga nada**.
+
+## Paso 5 — El encendido a distancia y el guardia
+
+Sólo si querés que el PC entre solo a la sesión al encenderlo desde el reloj.
+
+Antes de correr el instalador, poné la clave del paso 3 en su lugar, para que
+**no genere una nueva**:
+
+```powershell
+$dir = "$env:LOCALAPPDATA\homelab"
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+Set-Content -Path "$dir\permiso.key" -Value "<la-clave-del-paso-3>" -NoNewline
+```
+
+Y recién ahí:
+
+```powershell
+cd $env:USERPROFILE\Documents\homelab\pc
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1
+```
+
+Si dice *"permiso.key ya existía: se usa esa"*, quedó bien. Si dice *"Clave del
+permiso NUEVA"*, la pusiste tarde: hay que llevar la nueva al servidor y al
+HomeDeck.
+
+> `instalar-inicio.ps1` **no instala el agente**, sólo verifica que ya esté. El
+> orden importa: primero el paso 4, después éste.
+
+## Paso 6 — Comprobar desde afuera
+
+Desde la máquina que entra al servidor:
+
+```bash
+ssh homelab "mosquitto_sub -h 127.0.0.1 -t 'labo/nodo/pc/#' -v -W 5"
+```
+
+Tiene que aparecer `estado online` y `version` con la fecha del agente. Si la
+versión es vieja, el paso 4 no copió lo que creías.
+
+Y en el HomeDeck: **menú → PC**. Debería decir *encendido*, con el botón de
+apagar disponible.
+
+---
+
+## Opcional: el entorno de desarrollo
+
+Sólo si vas a compilar firmware desde este PC. No hace falta para que el
+home-lab funcione.
+
+- **ESP-IDF**: instalador gráfico de Espressif. Cuidado con dos cosas que ya
+  mordieron: pide administrador **sólo** para los drivers USB (la placa
+  Waveshare usa un CH343 que Windows ya trae, así que se puede saltar), y si
+  queda a medio instalar, `export.ps1` aborta con *"tool ... has no installed
+  versions"*. Se completa por terminal sin administrador; está documentado en
+  [`nodos/homedeck/README.md`](../nodos/homedeck/README.md).
+- **`secrets.h`**: no está en el repo. Sin él el build **falla a propósito**,
+  con instrucciones. Copialo de la máquina donde ya compilás.
+
+## Si el servidor también se perdió
+
+Ese es otro runbook y va primero: el PC no tiene a qué conectarse sin broker.
+Está en [`servidor/README.md`](../servidor/README.md), y el respaldo vive en el
+disco externo, en `/mnt/respaldo/homelab`. Incluye la configuración de Home
+Assistant, los usuarios del broker, los `.env` con las claves de Tuya y la copia
+de `permiso-pc.key`.
