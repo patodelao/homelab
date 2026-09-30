@@ -130,6 +130,12 @@ avisó** (pasaron 3 min sin que apareciera el agente; lo más común es que est�
 la pantalla de login, ver [`pc/README.md`](../../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)).
 Si el encendido lo pidió el panel o la voz, el reloj lo muestra igual.
 
+Antes de pedir el encendido, el reloj deja en `labo/nodo/pc/permiso` un
+**permiso firmado** (HMAC-SHA256 con `PC_PERMISO_KEY` de `secrets.h`) para que
+el PC entre a la sesión sin pedir el PIN. Sin esa clave, o sin hora por SNTP,
+avisa *"Sin permiso: pedirá PIN"* y prende igual. Ver
+[`pc/README.md`](../../pc/README.md#entrar-a-la-sesión-al-encenderlo-desde-el-homedeck).
+
 ## El temporizador de apagado
 
 Tocar *Apagar PC* ya no abre un cartel de sí/no: abre un **dial**. Se arrastra

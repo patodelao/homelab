@@ -397,7 +397,9 @@ static void encender_cb(lv_event_t *e)
         ui_notify_push("PC", NOTIFY_WARNING, "Sin conexión MQTT");
         return;
     }
-    ha_pc_encender();
+    if (!ha_pc_encender()) {
+        ui_notify_push("PC", NOTIFY_WARNING, "Sin permiso: pedirá PIN");
+    }
     pintar();
 }
 

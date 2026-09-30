@@ -24,6 +24,7 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | `labo/nodo/pc/estado` | → | `online` / `offline`, retenido, con Last Will |
 | `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` |
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |
+| `labo/nodo/pc/permiso` | ← | permiso firmado para entrar a la sesión: lo publica el **HomeDeck**, retenido; lo consume `guardia.py` |
 | `labo/nodo/pc/wol` | → | lo publica **HA**, no el agente: `enviado` · `encendido` · `sin_aviso` · `ya_encendido` (ver *Encenderlo*) |
 
 `probar` no hace nada a propósito: sirve para verificar el camino completo
@@ -81,6 +82,81 @@ paquete sale desde el servidor, que está dentro de la LAN.
 
 Encender **no pide llave**: `labo/escena/set` sigue abierto a los clientes
 anónimos. Despertar un PC no le cuesta nada a nadie, al revés que apagarlo.
+
+## Entrar a la sesión al encenderlo desde el HomeDeck
+
+Encender no sirve de mucho si el PC se queda en la pantalla de login. Desde el
+30-09-2026 el PC **entra solo a la sesión en cada arranque**, y un guardia
+decide en segundos si la deja abierta:
+
+1. Al tocar *Encender PC*, el HomeDeck publica **retenido** en
+   `labo/nodo/pc/permiso` un permiso `<epoch>:<firma>`. La firma es un
+   HMAC-SHA256 de `pc:entrar:<epoch>` con una clave que solo tienen el HomeDeck
+   (`PC_PERMISO_KEY` en `secrets.h`) y el PC (`permiso.key`). Recién después le
+   pide a HA el paquete mágico.
+2. El PC arranca y entra solo (Winlogon `AutoAdminLogon`, con la contraseña
+   guardada como **secreto LSA**, cifrada).
+3. Al empezar la sesión, la tarea *HomeLab - guardia de inicio* corre
+   [`guardia.py`](guardia.py): lee el permiso, comprueba la firma, que tenga
+   menos de 3 minutos y que no se haya usado. Si sirve, lo borra del broker y
+   deja la sesión abierta. **En cualquier otro caso bloquea**: sin clave, sin
+   red, sin broker, firma mala, vencido, una excepción, o si pasan 8 segundos
+   sin veredicto.
+
+Encendido desde el botón, el panel, la voz o tras un corte de luz: entra, el
+guardia no encuentra permiso y bloquea a los pocos segundos. Pide el PIN como
+siempre.
+
+**Por qué firma y no la llave del broker.** El ACL le niega el topic a los
+anónimos, pero no puede decir "solo el HomeDeck escribe": `fleet` tiene `#`, y
+los agentes de los PC usan `fleet`. La firma sí: sin la clave no hay permiso
+válido, venga de donde venga. La MAC no sirve para esto: el broker no la ve, y
+se falsifica con un comando.
+
+**Lo que queda al descubierto, dicho claro:**
+
+- **Los segundos entre que entra y bloquea.** Quien prenda el PC con el botón
+  estando sentado frente a él ve el escritorio un momento.
+- **La contraseña guardada.** El secreto LSA protege contra quien mira el
+  registro, **no** contra quien se lleva el disco: sin BitLocker (hoy está
+  apagado) se descifra desde otro sistema en minutos. Es la clave de la cuenta
+  de la universidad, con su correo y su OneDrive. Activar BitLocker cierra eso;
+  su clave de recuperación queda respaldada en la cuenta USM.
+- **Si cambias la contraseña de la USM**, el inicio automático falla y aparece
+  la pantalla de login de siempre. Vuelve a correr el instalador.
+- **El HomeDeck no tiene PIN**: quien lo toque puede entrar al PC.
+
+### Instalarlo
+
+Requisito: *Configuración → Cuentas → Opciones de inicio de sesión → "Requerir
+el inicio de sesión con Windows Hello"* **desactivado**. Con eso activo Windows
+ignora el inicio automático, y el instalador se niega a seguir.
+
+En `%LOCALAPPDATA%\homelab` tienen que estar `guardia.py`, `pc_agente.py`,
+`mqtt.env` y `permiso.key` (64 caracteres hex, generada una vez; hay copia en el
+servidor en `~/homelab/permiso-pc.key`, `chmod 600`). Después, en PowerShell
+**como administrador**:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1
+```
+
+Pide la contraseña de la cuenta (no el PIN) dos veces y no la muestra ni la
+deja en el registro. `-Deshacer` borra el secreto, apaga el inicio automático y
+quita la tarea. Lo que hizo queda en `instalar-inicio.log` y lo que decide el
+guardia en `agente.log`:
+
+```
+2026-09-30 16:40:12 guardia: permiso del HomeDeck valido: la sesion queda abierta
+2026-09-30 17:02:44 guardia: BLOQUEA - no hay permiso
+```
+
+Si el PC lleva más de 5 minutos encendido, el guardia no hace nada: esa sesión
+no es la del arranque, alguien entró a mano.
+
+> Microsoft no garantiza el inicio automático con cuentas de Entra ID (las de
+> la universidad). Si no funciona, aparece la pantalla de login de siempre y no
+> se pierde nada.
 
 ## El apagado se puede programar
 

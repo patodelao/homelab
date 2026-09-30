@@ -170,8 +170,10 @@ typedef enum {
 /* Cuanto queda a la vista un fallo antes de volver a "apagado". */
 #define HA_PC_WOL_FALLO_MS 60000
 
-/* Pide a HA que despierte el PC. */
-void ha_pc_encender(void);
+/* Pide a HA que despierte el PC, y antes deja el permiso firmado para que
+ * pc/guardia.py no bloquee la sesion. Devuelve false si el permiso no salio
+ * (sin PC_PERMISO_KEY en secrets.h, o sin hora): prende igual, pero pide PIN. */
+bool ha_pc_encender(void);
 
 /* En que anda el encendido. Da lo mismo quien lo haya pedido: si fue el panel
  * o la voz, el reloj tambien lo muestra. */

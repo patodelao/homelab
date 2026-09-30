@@ -13,6 +13,15 @@
 
 #include "mqtt_hub.h"
 
+#include <time.h>
+#include "mbedtls/md.h"
+
+/* PC_PERMISO_KEY: la clave con que se firma el permiso para entrar a la sesion
+ * del PC (pc/guardia.py). Sin ella el PC igual se enciende, pero pide el PIN. */
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+
 static const char *TAG = "ha";
 
 /* Cada luz: su slug en los topics y qué controles admite. El orden debe
@@ -366,10 +375,43 @@ void ha_pc_apagar(int segundos)
 
 int ha_pc_gracia(void) { return s_pc_gracia_s; }
 
-void ha_pc_encender(void)
+/* Publica, retenido, "<epoch>:<hmac-sha256 de 'pc:entrar:<epoch>'>". Tiene que
+ * salir ANTES de despertar el PC: el guardia lo lee al entrar a la sesion, y
+ * para entonces el reloj ya no esta mandando nada. */
+static bool publicar_permiso(void)
 {
+#ifdef PC_PERMISO_KEY
+    time_t ahora = time(NULL);
+    if (ahora < 1700000000) {            /* sin hora por SNTP todavia */
+        ESP_LOGW(TAG, "permiso: sin hora, el PC va a pedir PIN");
+        return false;
+    }
+    char msg[40];
+    int n = snprintf(msg, sizeof(msg), "pc:entrar:%lld", (long long)ahora);
+
+    unsigned char mac[32];
+    const char *clave = PC_PERMISO_KEY;
+    if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
+                        (const unsigned char *)clave, strlen(clave),
+                        (const unsigned char *)msg, n, mac) != 0) {
+        return false;
+    }
+    char payload[16 + 1 + 64 + 1];
+    int p = snprintf(payload, sizeof(payload), "%lld:", (long long)ahora);
+    for (int i = 0; i < 32; i++) p += snprintf(payload + p, sizeof(payload) - p, "%02x", mac[i]);
+
+    return mqtt_hub_publish("labo/nodo/pc/permiso", payload, 1, true) >= 0;
+#else
+    return false;
+#endif
+}
+
+bool ha_pc_encender(void)
+{
+    bool permiso = publicar_permiso();
     enc_pasar(HA_PC_ENC_PEDIDO);
     ha_escena("encender_pc");
+    return permiso;
 }
 
 ha_pc_encender_t ha_pc_encender_estado(void)

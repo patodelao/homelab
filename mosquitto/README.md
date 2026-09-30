@@ -36,6 +36,7 @@ Una sola puerta con llave, sobre lo único que hace daño de verdad:
 ```
 topic readwrite #            <- anónimos: la casa entera, como siempre
 topic deny labo/nodo/+/cmd   <- ...menos las órdenes a las máquinas
+topic deny labo/nodo/+/permiso  <- ...y el permiso para entrar a su sesión
 
 user fleet
 topic readwrite #            <- con credenciales, sin límites
