@@ -165,9 +165,11 @@ del home-lab.
   (`Err 901`); no responde ni a `ping`. El puente hace lo suyo (la redescubre
   sola), así que el problema es del dispositivo o de la señal: revisar si está
   lejos del router o si conviene re-emparejarla.
-- Bajar cada tanto un respaldo al PC: `scp homelab:~/backups/*.tar.gz D:\migracion-macmini\`
-  (los respaldos viven en el mismo disco que protegen: si ese disco muere, se
-  van HA, el historial y las claves Tuya de una sola vez).
+- **Respaldos: resuelto el 30-09-2026.** Van a un disco externo de 232 GB
+  montado en `/mnt/respaldo`, ya no al mismo disco que protegen. Se guardan los
+  últimos 24 (~6 meses de respaldos semanales) y el script **se niega a correr**
+  si el disco no está montado, para no escribir en el interno sin que nadie se
+  entere. Detalle en [`servidor/`](servidor/README.md).
 - **Desactivar el vencimiento de la clave de Tailscale** del servidor, que cae
   el 19-03-2027 y se lleva el acceso remoto sin avisar (ver
   [`servidor/`](servidor/README.md)).

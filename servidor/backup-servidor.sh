@@ -8,8 +8,8 @@
 # los modelos de voz de ~/homelab/voz, que son 600 MB y se rebajan solos).
 #
 # Lo corre root (cron), porque lee /etc/mosquitto/passwd y /var/lib/mosquitto.
-# Destino: /home/macmini/backups, FUERA de ~/homelab para no respaldarse a si
-# mismo. Deja los ultimos $RETENER y borra los mas viejos.
+# Destino: /mnt/respaldo/homelab, en el DISCO EXTERNO. Deja los ultimos
+# $RETENER y borra los mas viejos.
 #
 # Restaurar todo:      sudo tar -xzf <archivo>.tar.gz -C /
 # Restaurar historial: tar -xzOf <archivo>.tar.gz home-assistant_v2.db > \
@@ -17,21 +17,36 @@
 #   (va aparte porque en el archivo esta en la raiz: es la copia consistente,
 #    no la del directorio de HA, que se excluye por estar en uso)
 #
-# OJO: queda en el MISMO disco. Si el disco muere, se pierde con el. Bajarlo al
-# PC cada tanto:  scp homelab:~/backups/*.tar.gz D:\migracion-macmini\
+# Desde el 30-09-2026 vive en un disco APARTE. Hasta entonces se guardaba en
+# /home/macmini/backups, o sea en el mismo disco que protegia: si ese disco
+# moria se llevaba los respaldos y lo respaldado de una sola vez, que es la
+# unica falla de la que un respaldo no puede salvarte.
 
 set -u
-DEST=/home/macmini/backups
-RETENER=4
+DEST=/mnt/respaldo/homelab
+RETENER=24                     # ~6 meses de respaldos semanales, ~3 GB
 HOY=$(date +%Y%m%d-%H%M)
 ARCHIVO=$DEST/homelab-$HOY.tar.gz
 TMP=$(mktemp -d)
 HA=/home/macmini/homelab/ha-config
 
-mkdir -p "$DEST"
-exec >> "$DEST/backup.log" 2>&1
+# El log va al disco INTERNO a proposito: tiene que poder escribirse aunque el
+# externo no este, que es justo cuando hay algo que contar.
+exec >> /home/macmini/backup-servidor.log 2>&1
 trap 'rm -rf "$TMP"' EXIT
 echo "=== $(date) : inicio ==="
+
+# Sin el disco montado, /mnt/respaldo es un directorio vacio en el disco
+# interno. Escribir ahi daria un respaldo con nombre y fecha correctos, viviendo
+# justo donde no debe, y nadie se enteraria hasta necesitarlo.
+if ! mountpoint -q /mnt/respaldo; then
+    echo "ERROR: /mnt/respaldo no esta montado. Disco externo desenchufado?"
+    echo "       No escribo nada: un respaldo en el disco interno seria"
+    echo "       exactamente lo que este destino vino a evitar."
+    exit 1
+fi
+
+mkdir -p "$DEST"
 
 # 1) Home Assistant usa SQLite y esta escribiendo: copiarlo tal cual da un
 #    archivo corrupto. sqlite3 .backup hace una copia consistente en caliente.

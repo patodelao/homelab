@@ -26,10 +26,54 @@ RetroPie (ver [`../retropie/`](../retropie)).
 | `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor** |
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
 | `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
-| `cron` → `backup-servidor.sh` | Respaldo semanal (domingos 04:00) de HA, broker y `.env` en `~/backups`, rotando 4 |
+| `cron` → `backup-servidor.sh` | Respaldo semanal (domingos 04:00) de HA, broker y `.env` en el **disco externo**, rotando 24 |
 
 Todos los servicios de Python usan un **único entorno virtual**: `~/venv`
 (paho-mqtt, requests, tinytuya, bleak, aiomqtt).
+
+## El disco externo de los respaldos
+
+Desde el **30-09-2026** hay un Hitachi de 232 GB enchufado al Mac mini, con
+tres particiones:
+
+| Partición | Formato | Monta en | Para qué |
+|---|---|---|---|
+| `respaldo` | ext4, 100 GB | `/mnt/respaldo` | los respaldos del home-lab |
+| `windows` | NTFS, 66 GB | `/mnt/windows` | trabajar desde Windows |
+| `linux` | ext4, 67 GB | `/mnt/linux` | trabajar desde Linux |
+
+NTFS y no exFAT para la de Windows porque **tiene journal**: en un disco que se
+enchufa y desenchufa, un corte a mitad de escritura no lo deja corrupto. Linux
+la escribe igual, con `ntfs3`.
+
+Dos decisiones del `fstab` que no son opcionales en esta máquina:
+
+- **Se montan por UUID**, no por `/dev/sdb1`. Ese nombre depende del orden en
+  que el kernel ve los discos: basta enchufar otra cosa al arrancar para que
+  cambie y el respaldo se escriba en el lugar equivocado.
+- **`nofail`**, o arrancar sin el disco deja al Mac mini colgado esperándolo —
+  y no tiene pantalla para que nadie se entere. Con
+  `x-systemd.device-timeout=10` además no regala 90 segundos de arranque.
+
+### El script se niega a correr sin el disco
+
+Si `/mnt/respaldo` no está montado, esa ruta es un **directorio vacío en el
+disco interno**. Escribir ahí daría un respaldo con nombre y fecha correctos,
+viviendo justo donde no debe, y nadie se enteraría hasta necesitarlo. Por eso
+lo primero que hace el script es `mountpoint -q` y, si falla, sale sin escribir
+nada.
+
+Por lo mismo su **log vive en el disco interno** (`~/backup-servidor.log`):
+tiene que poder escribirse justo cuando el externo no está, que es cuando hay
+algo que contar.
+
+```bash
+tail -20 ~/backup-servidor.log      # qué pasó en los últimos respaldos
+ls -lh /mnt/respaldo/homelab/       # qué hay guardado
+```
+
+Se guardan **24** y no 4: pesan ~125 MB, o sea unos 3 GB en total, y con cuatro
+sólo se podía volver un mes atrás. Ahora se llega a medio año.
 
 ## Qué está abierto
 
