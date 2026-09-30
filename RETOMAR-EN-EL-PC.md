@@ -155,6 +155,12 @@ Las tres preguntas que ese log contesta y antes no:
 - **Nunca pongas comandos para otra máquina en un bloque ejecutable.** La
   segunda vez que pasó lo de arriba fue por eso: las instrucciones venían con
   botón de ejecutar y se corrieron en el equipo desde el que se escribía.
+- **No reescribas la historia de `main`.** Un `rebase` de commits ya subidos,
+  seguido de `push --force`, deja el mismo contenido con hashes nuevos: cada
+  otro clon queda "15 adelante y 17 atrás" de algo que en realidad ya tenía, y
+  el `git pull` siguiente intenta fusionar todo contra todo. Pasó el
+  21-09-2026 y costó media hora de forense para confirmar que no se perdía
+  nada. Rebaseá sólo lo que todavía no subiste.
 - **El nodo `pc` conserva el `unique_id` histórico** (`pc_escritorio`) para no
   romper la automatización del apagado de la TV. No lo cambies.
 - **`instalar.ps1` va en UTF-8 CON BOM.** PowerShell 5.1 lee los `.ps1` sin BOM
