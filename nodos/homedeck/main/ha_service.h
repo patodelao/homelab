@@ -120,6 +120,13 @@ typedef enum {
     HA_PC_EN_CURSO,       /* el PC confirmo: corre la cuenta regresiva */
     HA_PC_SIN_RESPUESTA,  /* nadie contesto: la orden no le llego */
     HA_PC_RECHAZADO,      /* contesto que no pudo ejecutarla */
+    /* Pedimos cancelar y Windows se nego: el apagado ya habia pasado su punto
+     * de no retorno (codigo 1116). La cuenta SIGUE corriendo, asi que este no
+     * es un estado de reposo: se sigue mostrando el tiempo que queda.
+     * Sin este caso, un cancelar rechazado se quedaba en ESPERANDO y a los
+     * 3 s degradaba a SIN_RESPUESTA -"El PC no contesto"-, que es justo al
+     * reves de lo que paso: el PC contesto, y contesto que no. */
+    HA_PC_CANCELAR_FALLO,
 } ha_pc_apagado_t;
 
 /* Gracia que da pc_agente.py antes de apagar. Si cambias GRACIA_S alla,

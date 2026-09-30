@@ -81,6 +81,12 @@ static void avisar(ha_pc_apagado_t ap)
     case HA_PC_RECHAZADO:
         ui_notify_push("PC", NOTIFY_ALERT, "El PC no pudo apagarse");
         break;
+    case HA_PC_CANCELAR_FALLO:
+        /* Es lo contrario de "no contesto", que es lo que decia antes: el PC
+         * contesto que ya no puede parar. Con la cuenta casi en cero no queda
+         * nada que hacer desde aca, y decirlo claro es mejor que culpar al bus. */
+        ui_notify_push("PC", NOTIFY_ALERT, "No se pudo cancelar");
+        break;
     case HA_PC_NADA:
         /* Si el PC sigue encendido, esto es un cancelar que llego. Si se
          * apago, no hay nada que celebrar: el toast seria absurdo. */
@@ -120,6 +126,7 @@ static void pintar(void)
             }
             break;
         case HA_PC_EN_CURSO:
+        case HA_PC_CANCELAR_FALLO:   /* la cuenta sigue: taparla no ayuda */
             snprintf(txt, sizeof(txt), "se apaga en %d s", quedan);
             color = UI_ALERT;
             break;
@@ -142,7 +149,8 @@ static void pintar(void)
     /* Sin PC encendido no hay nada que apagar, y con una orden en vuelo
      * tampoco: repetirla solo encadena cuentas regresivas. */
     if (s_boton_apagar) {
-        bool mostrar = on && ap != HA_PC_ESPERANDO && ap != HA_PC_EN_CURSO;
+        bool mostrar = on && ap != HA_PC_ESPERANDO && ap != HA_PC_EN_CURSO
+                          && ap != HA_PC_CANCELAR_FALLO;
         if (mostrar) lv_obj_clear_flag(s_boton_apagar, LV_OBJ_FLAG_HIDDEN);
         else         lv_obj_add_flag(s_boton_apagar, LV_OBJ_FLAG_HIDDEN);
     }
@@ -156,7 +164,8 @@ static void pintar(void)
     if (s_anillo) {
         int total_ms = ha_pc_gracia() * 1000;
         int quedan_ms = ha_pc_apagado_restante_ms();
-        if (ap == HA_PC_EN_CURSO && quedan_ms > 0 && total_ms > 0) {
+        if ((ap == HA_PC_EN_CURSO || ap == HA_PC_CANCELAR_FALLO)
+            && quedan_ms > 0 && total_ms > 0) {
             lv_arc_set_value(s_anillo, (int)((int64_t)quedan_ms * 1000 / total_ms));
             lv_obj_clear_flag(s_anillo, LV_OBJ_FLAG_HIDDEN);
         } else {
@@ -165,7 +174,8 @@ static void pintar(void)
     }
 
     if (s_boton_cancelar) {
-        bool mostrar = on && (quedan > 0 || ap == HA_PC_EN_CURSO);
+        bool mostrar = on && (quedan > 0 || ap == HA_PC_EN_CURSO
+                              || ap == HA_PC_CANCELAR_FALLO);
         if (mostrar) lv_obj_clear_flag(s_boton_cancelar, LV_OBJ_FLAG_HIDDEN);
         else         lv_obj_add_flag(s_boton_cancelar, LV_OBJ_FLAG_HIDDEN);
     }
@@ -183,7 +193,8 @@ static void tick_cb(lv_timer_t *t)
      *     vence la espera del ack, porque vencer es que no llego nada: sin
      *     esta comparacion, el "no contestó" no se pintaba nunca;
      *   - hay algo animandose, que es la cuenta regresiva corriendo sola. */
-    bool animando = (ap == HA_PC_ESPERANDO || ap == HA_PC_EN_CURSO);
+    bool animando = (ap == HA_PC_ESPERANDO || ap == HA_PC_EN_CURSO
+                     || ap == HA_PC_CANCELAR_FALLO);
     if (g == s_gen_vista && ap == s_ap_vista && !animando) return;
     s_gen_vista = g;
     s_ap_vista = ap;

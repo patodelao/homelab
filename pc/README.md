@@ -23,7 +23,7 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 |---|---|---|
 | `labo/nodo/pc/estado` | → | `online` / `offline`, retenido, con Last Will |
 | `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` |
-| `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `desconocido:<lo que sea>` |
+| `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |
 
 `probar` no hace nada a propósito: sirve para verificar el camino completo
 —reloj → broker → PC— **sin apagar el PC de verdad**. Es la forma de probar
@@ -50,6 +50,22 @@ enganchadas a ese texto exacto y el número no les aporta nada.
   al botón rojo hay que haber elegido cuándo.
 - **La gracia** en el PC (20 s por defecto): Windows muestra su cartel y
   `cancelar` aborta el apagado.
+
+### El cancelar puede llegar tarde
+
+`cancelar` no siempre gana. Si el apagado ya pasó su punto de no retorno,
+`shutdown /a` falla con el **código 1116** —"no se puede anular el apagado del
+sistema porque no se estaba apagando"— y el agente responde `cancelar:error`.
+El mismo código sale cuando no había ningún apagado pendiente, que es el caso
+inofensivo y sirve para probar el camino sin arriesgar nada.
+
+Un `cancelar:error` con una cuenta corriendo significa **el PC se va a apagar
+igual**. El HomeDeck lo muestra desde el 30-09-2026: sigue con la cuenta y el
+anillo, y avisa "No se pudo cancelar". Antes no procesaba ese ack y lo
+terminaba mostrando como "El PC no contestó", que era justo al revés —el PC
+contestaba, y contestaba que no podía—. Ese malentendido es el que hizo creer
+durante una semana que había un cancelar roto; el detalle está en
+[`../RETOMAR-EN-EL-PC.md`](../RETOMAR-EN-EL-PC.md).
 
 No es paranoia: el HomeDeck es una pantalla táctil que vive sobre el escritorio,
 y un roce no puede costarte lo que estabas haciendo.

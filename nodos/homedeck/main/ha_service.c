@@ -222,6 +222,13 @@ static void on_pc_ack(const char *topic, int topic_len,
         s_pc_apagado = HA_PC_NADA;
         s_pc_t_apagar = 0;
         cambio();
+    } else if (strcmp(d, "cancelar:error") == 0) {
+        /* Windows se nego a anular. Si habia una cuenta corriendo, sigue
+         * corriendo: el PC se va a apagar igual y hay que seguir mostrandolo.
+         * Si no habia ninguna, el "error" solo dice que no habia nada que
+         * anular (codigo 1116), y eso no es una falla que mostrar. */
+        s_pc_apagado = s_pc_t_apagar ? HA_PC_CANCELAR_FALLO : HA_PC_NADA;
+        cambio();
     }
     /* bloquear:ok y probar:ok no abren ninguna espera: no se siguen. */
 }
@@ -334,7 +341,8 @@ ha_pc_apagado_t ha_pc_apagado(void)
         return HA_PC_SIN_RESPUESTA;
     }
     /* Confirmo, paso la gracia con margen y sigue encendido: tampoco se apago. */
-    if (s_pc_apagado == HA_PC_EN_CURSO && s_pc_on &&
+    if ((s_pc_apagado == HA_PC_EN_CURSO || s_pc_apagado == HA_PC_CANCELAR_FALLO) &&
+        s_pc_on &&
         ahora_ms() - s_pc_t_apagar > (int64_t)(s_pc_gracia_s + 5) * 1000) {
         return HA_PC_SIN_RESPUESTA;
     }
