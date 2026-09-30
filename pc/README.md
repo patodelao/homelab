@@ -22,17 +22,33 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | Topic | Dir | Qué |
 |---|---|---|
 | `labo/nodo/pc/estado` | → | `online` / `offline`, retenido, con Last Will |
-| `labo/nodo/pc/cmd` | ← | `apagar` · `cancelar` · `bloquear` · `probar` |
+| `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` |
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `desconocido:<lo que sea>` |
 
 `probar` no hace nada a propósito: sirve para verificar el camino completo
 —reloj → broker → PC— **sin apagar el PC de verdad**. Es la forma de probar
 esto sin quedarse sin máquina en el medio de la prueba.
 
+## El apagado se puede programar
+
+`apagar` usa los 20 segundos de `GRACIA_S`. `apagar:600` apaga dentro de diez
+minutos: el número viaja en la propia orden y termina en `shutdown /s /t 600`,
+así que **la cuenta la lleva Windows**. Sobrevive a que el reloj que la pidió se
+reinicie o se quede sin red, y `cancelar` la aborta en cualquier momento.
+
+Se acepta entre 5 segundos y una hora (`GRACIA_MIN` / `GRACIA_MAX`). Los límites
+existen para que un número corrupto en el bus no se traduzca en un apagado
+instantáneo ni en uno dentro de tres meses.
+
+El ack sigue siendo `apagar:ok`, **sin** el número: hay automatizaciones de HA
+enganchadas a ese texto exacto y el número no les aporta nada.
+
 ## El apagado tiene dos frenos
 
-- **Confirmación en el HomeDeck** antes de mandar la orden.
-- **20 segundos de gracia** en el PC (`GRACIA_S`): Windows muestra su cartel y
+- **Confirmación en el HomeDeck** antes de mandar la orden. Desde el
+  30-09-2026 esa confirmación es el propio dial del temporizador: para llegar
+  al botón rojo hay que haber elegido cuándo.
+- **La gracia** en el PC (20 s por defecto): Windows muestra su cartel y
   `cancelar` aborta el apagado.
 
 No es paranoia: el HomeDeck es una pantalla táctil que vive sobre el escritorio,

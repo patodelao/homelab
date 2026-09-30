@@ -116,6 +116,40 @@ secreto criptográfico: solo evita reflashear el equipo equivocado con un curl
 distraído. El servidor escucha únicamente en la LAN, la misma frontera que ya
 tiene el broker MQTT.
 
+## El temporizador de apagado
+
+Tocar *Apagar PC* ya no abre un cartel de sí/no: abre un **dial**. Se arrastra
+el arco para elegir cuánto falta —desde los 20 segundos de siempre hasta una
+hora— y recién ahí aparece *Apagar*.
+
+Son **escalones y no un continuo** a propósito: nadie quiere elegir 37
+segundos. Arrastrando entre paradas útiles (20 s, 30 s, 45 s, 1, 2, 5, 10, 15,
+30, 45 min, 1 h) el control se siente igual de suave pero siempre aterriza en
+un número que se puede decir en voz alta.
+
+De paso, la confirmación mejoró sin proponérselo: para llegar al botón rojo hay
+que haber pasado por elegir *cuándo*, que frena mejor que un sí/no.
+
+Mientras corre la cuenta, el **borde de la pantalla se vacía** como un reloj de
+arena. En una pantalla redonda es la forma natural de mostrar un tiempo que se
+acaba: se entiende de reojo, sin leer el número, que es justo lo que uno hace
+cuando se arrepintió y busca *Cancelar*.
+
+### Quién lleva la cuenta
+
+**Windows, no el reloj.** El tiempo viaja dentro de la orden (`apagar:600`) y
+lo recibe `shutdown /s /t 600`. Eso significa que la cuenta sobrevive a que el
+HomeDeck se reinicie, se quede sin WiFi o se apague — y que `cancelar` la
+aborta en cualquier momento, sea dentro de 20 segundos o dentro de una hora.
+
+### Compatibilidad
+
+Con la gracia de siempre el reloj manda **`apagar` a secas**, sin el número. No
+es cosmética: un agente viejo, que no entienda el formato con dos puntos,
+contestaría `desconocido` y el botón no haría nada. Así el caso de todos los
+días funciona contra cualquier versión del agente, y sólo los tiempos a medida
+piden uno actualizado (`pc/pc_agente.py` desde el 30-09-2026).
+
 ## Ajustes: lo que ya sabía hacer y no se podía tocar
 
 Hasta el 21-09-2026 esta tool era un slider de brillo y cuatro líneas de

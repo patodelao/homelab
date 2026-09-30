@@ -29,6 +29,26 @@
 #include <stdio.h>
 
 static lv_obj_t *s_estado, *s_boton_apagar, *s_boton_cancelar, *s_confirm;
+static lv_obj_t *s_anillo;        /* cuenta regresiva en el borde */
+static lv_obj_t *s_dial, *s_dial_lbl;
+
+/* Tiempos que ofrece el dial. Son escalones y no un continuo a proposito:
+ * nadie quiere elegir 37 segundos, y arrastrando entre paradas utiles el
+ * control se siente igual de suave pero siempre aterriza en un numero que
+ * se puede decir en voz alta. El primero es la gracia de siempre, que es la
+ * que se usa el 90% de las veces. */
+static const int TIEMPOS[] = { 20, 30, 45, 60, 120, 300, 600, 900, 1800, 2700, 3600 };
+#define TIEMPOS_N ((int)(sizeof(TIEMPOS) / sizeof(TIEMPOS[0])))
+
+static int s_elegido;             /* indice en TIEMPOS del dial */
+
+/* Segundos en palabras cortas: el ancho es escaso y "1800 s" no dice nada. */
+static void fmt_tiempo(int seg, char *out, int n)
+{
+    if (seg < 60)            snprintf(out, n, "%d s", seg);
+    else if (seg % 60 == 0)  snprintf(out, n, "%d min", seg / 60);
+    else                     snprintf(out, n, "%d min %d s", seg / 60, seg % 60);
+}
 static lv_timer_t *s_timer;
 static uint32_t s_gen_vista;
 static ha_pc_apagado_t s_ap_vista;
@@ -46,7 +66,11 @@ static void avisar(ha_pc_apagado_t ap)
     char msg[48];
     switch (ap) {
     case HA_PC_EN_CURSO:
-        snprintf(msg, sizeof(msg), "Apagando en %d s", HA_PC_GRACIA_S);
+        {
+            char t[16];
+            fmt_tiempo(ha_pc_gracia(), t, sizeof(t));
+            snprintf(msg, sizeof(msg), "Apagando en %s", t);
+        }
         ui_notify_push("PC", NOTIFY_WARNING, msg);
         break;
     case HA_PC_SIN_RESPUESTA:
@@ -125,6 +149,21 @@ static void pintar(void)
 
     /* Derivado del estado y no de "ya toque el boton": por eso sigue estando
      * al volver del menu en medio de la cuenta regresiva. */
+    /* El anillo se vacia con la cuenta. En una pantalla redonda es la forma
+     * natural de mostrar un tiempo que se acaba: se entiende de reojo, sin
+     * leer el numero, que es justo lo que uno hace cuando se arrepintio y
+     * busca el boton de cancelar. */
+    if (s_anillo) {
+        int total_ms = ha_pc_gracia() * 1000;
+        int quedan_ms = ha_pc_apagado_restante_ms();
+        if (ap == HA_PC_EN_CURSO && quedan_ms > 0 && total_ms > 0) {
+            lv_arc_set_value(s_anillo, (int)((int64_t)quedan_ms * 1000 / total_ms));
+            lv_obj_clear_flag(s_anillo, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_anillo, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
     if (s_boton_cancelar) {
         bool mostrar = on && (quedan > 0 || ap == HA_PC_EN_CURSO);
         if (mostrar) lv_obj_clear_flag(s_boton_cancelar, LV_OBJ_FLAG_HIDDEN);
@@ -156,6 +195,7 @@ static void tick_cb(lv_timer_t *t)
 static void cerrar_confirm(void)
 {
     if (s_confirm) { lv_obj_del(s_confirm); s_confirm = NULL; }
+    s_dial = s_dial_lbl = NULL;
 }
 
 static void no_cb(lv_event_t *e) { (void)e; cerrar_confirm(); }
@@ -170,8 +210,42 @@ static void si_cb(lv_event_t *e)
     }
     /* Sin toast optimista: el aviso sale cuando el PC confirma, o cuando se
      * vence la espera sin que nadie conteste. */
-    ha_pc_comando("apagar");
+    ha_pc_apagar(TIEMPOS[s_elegido]);
     pintar();
+}
+
+/* El dial se mueve por escalones: el arco devuelve el indice, no segundos. */
+static void dial_cb(lv_event_t *e)
+{
+    lv_obj_t *arc = lv_event_get_target(e);
+    int i = (int)lv_arc_get_value(arc);
+    if (i < 0) i = 0;
+    if (i >= TIEMPOS_N) i = TIEMPOS_N - 1;
+    s_elegido = i;
+
+    if (s_dial_lbl) {
+        char t[16];
+        fmt_tiempo(TIEMPOS[i], t, sizeof(t));
+        lv_label_set_text(s_dial_lbl, t);
+    }
+}
+
+static lv_obj_t *boton_chico(lv_obj_t *parent, const char *txt, uint32_t color,
+                             lv_event_cb_t cb, int dx)
+{
+    lv_obj_t *b = lv_btn_create(parent);
+    lv_obj_set_size(b, 80, 36);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, dx, -30);
+    lv_obj_set_style_radius(b, 18, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(color), 0);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *l = lv_label_create(b);
+    lv_obj_set_style_text_font(l, UI_FONT_TEXT, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(UI_TEXT), 0);
+    lv_label_set_text(l, txt);
+    lv_obj_center(l);
+    return b;
 }
 
 static void apagar_cb(lv_event_t *e)
@@ -188,25 +262,46 @@ static void apagar_cb(lv_event_t *e)
     lv_obj_clear_flag(s_confirm, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *t = lv_label_create(s_confirm);
-    lv_label_set_text(t, "¿Apagar el PC?");
+    lv_label_set_text(t, "Apagar el PC");
     lv_obj_set_style_text_font(t, UI_FONT_TEXT, 0);
-    lv_obj_set_style_text_color(t, lv_color_hex(UI_TEXT), 0);
-    lv_obj_align(t, LV_ALIGN_CENTER, 0, -34);
+    lv_obj_set_style_text_color(t, lv_color_hex(UI_TITLE), 0);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 30);
 
-    lv_obj_t *s = lv_label_create(s_confirm);
-    /* Armado con la constante y no escrito a mano: si cambia la gracia, este
-     * cartel no puede quedar prometiendo otra cosa. */
-    char sub[32];
-    snprintf(sub, sizeof(sub), "se apaga en %d segundos", HA_PC_GRACIA_S);
-    lv_label_set_text(s, sub);
-    lv_obj_set_style_text_color(s, lv_color_hex(UI_MUTED), 0);
-    lv_obj_align(s, LV_ALIGN_CENTER, 0, -10);
+    /* El dial. Un arco es el control natural de una pantalla redonda, y ademas
+     * la confirmacion deja de ser un cartel que solo se acepta o se rechaza:
+     * para llegar a "Apagar" hay que haber pasado por elegir cuando, que es un
+     * freno mejor que un si/no. */
+    s_dial = lv_arc_create(s_confirm);
+    lv_obj_set_size(s_dial, 138, 138);
+    lv_obj_align(s_dial, LV_ALIGN_CENTER, 0, -22);
+    /* ADV_HITTEST: sin esto el arco se queda con todo su rectangulo y un toque
+     * en el centro pega un salto al valor sin querer. */
+    lv_obj_add_flag(s_dial, LV_OBJ_FLAG_ADV_HITTEST);
+    lv_arc_set_rotation(s_dial, 135);
+    lv_arc_set_bg_angles(s_dial, 0, 270);
+    lv_arc_set_range(s_dial, 0, TIEMPOS_N - 1);
+    lv_arc_set_value(s_dial, s_elegido);
+    lv_obj_set_style_arc_width(s_dial, 10, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(s_dial, lv_color_hex(UI_BTN), LV_PART_MAIN);
+    lv_obj_set_style_arc_width(s_dial, 10, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(s_dial, lv_color_hex(UI_ALERT), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_dial, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_pad_all(s_dial, 5, LV_PART_KNOB);
+    lv_obj_add_event_cb(s_dial, dial_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
-    lv_obj_t *si = ui_pill(s_confirm, "Sí, apagar", UI_ALERT, si_cb, NULL);
-    lv_obj_align(si, LV_ALIGN_CENTER, 0, 30);
+    s_dial_lbl = lv_label_create(s_confirm);
+    lv_obj_set_style_text_font(s_dial_lbl, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(s_dial_lbl, lv_color_hex(UI_TEXT), 0);
+    lv_obj_align(s_dial_lbl, LV_ALIGN_CENTER, 0, -22);
 
-    lv_obj_t *no = ui_pill(s_confirm, "No", UI_BTN, no_cb, NULL);
-    lv_obj_align(no, LV_ALIGN_CENTER, 0, 76);
+    char t0[16];
+    fmt_tiempo(TIEMPOS[s_elegido], t0, sizeof(t0));
+    lv_label_set_text(s_dial_lbl, t0);
+
+    /* Dos botones chicos y no las pildoras de 120 px: a esta altura el circulo
+     * ya se cerro y dos pildoras anchas quedarian cortadas por el borde. */
+    boton_chico(s_confirm, "No", UI_BTN, no_cb, -44);
+    boton_chico(s_confirm, "Apagar", UI_ALERT, si_cb, 44);
 }
 
 static void cancelar_cb(lv_event_t *e)
@@ -222,6 +317,25 @@ static void cancelar_cb(lv_event_t *e)
 static void pc_open(lv_obj_t *parent)
 {
     ui_title(parent, "PC");
+
+    /* Primero de todos, para que quede DETRAS de la tarjeta y los botones.
+     * No es clickable: si no, un arco que ocupa la pantalla entera se comeria
+     * el toque del boton de cancelar, que es el unico que importa mientras
+     * esto se ve. */
+    s_anillo = lv_arc_create(parent);
+    lv_obj_set_size(s_anillo, 232, 232);
+    lv_obj_center(s_anillo);
+    lv_obj_remove_style(s_anillo, NULL, LV_PART_KNOB);
+    lv_obj_clear_flag(s_anillo, LV_OBJ_FLAG_CLICKABLE);
+    lv_arc_set_rotation(s_anillo, 270);       /* empieza arriba */
+    lv_arc_set_bg_angles(s_anillo, 0, 360);
+    lv_arc_set_range(s_anillo, 0, 1000);      /* milesimos, no segundos */
+    lv_obj_set_style_arc_width(s_anillo, 6, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(s_anillo, lv_color_hex(UI_CARD), LV_PART_MAIN);
+    lv_obj_set_style_arc_width(s_anillo, 6, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(s_anillo, lv_color_hex(UI_ALERT), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(s_anillo, true, LV_PART_INDICATOR);
+    lv_obj_add_flag(s_anillo, LV_OBJ_FLAG_HIDDEN);   /* pintar() decide */
 
     lv_obj_t *card = lv_obj_create(parent);
     lv_obj_remove_style_all(card);
@@ -252,7 +366,7 @@ static void pc_open(lv_obj_t *parent)
     pintar();
     s_gen_vista = ha_generacion();
     s_ap_vista = ha_pc_apagado();
-    s_timer = lv_timer_create(tick_cb, 400, NULL);
+    s_timer = lv_timer_create(tick_cb, 100, NULL);   /* 100 ms: el anillo se dibuja suave */
 }
 
 static void pc_close(void)
@@ -261,7 +375,7 @@ static void pc_close(void)
     cerrar_confirm();
     /* El apagado pendiente NO se toca: vive en ha_service justamente para
      * seguir vivo mientras esta vista no existe. */
-    s_estado = s_boton_apagar = s_boton_cancelar = NULL;
+    s_estado = s_boton_apagar = s_boton_cancelar = s_anillo = NULL;
 }
 
 const tool_t tool_pc = {

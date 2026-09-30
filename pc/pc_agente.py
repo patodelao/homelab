@@ -93,6 +93,14 @@ DEVICE = {"identifiers": [UID], "name": NOMBRE}
 
 # Que hace cada comando. Agregar uno es agregar una fila: el resto (discovery,
 # ack, validacion) sale solo.
+# El apagado acepta una gracia a medida: "apagar:600" son diez minutos.
+# La cuenta la lleva WINDOWS, no este agente: sobrevive a que el reloj se
+# reinicie o se quede sin red, y "cancelar" la aborta en cualquier momento.
+# Los limites existen para que un numero corrupto en el bus no se traduzca
+# en un apagado instantaneo ni en uno dentro de tres meses.
+GRACIA_MIN = 5
+GRACIA_MAX = 3600
+
 COMANDOS = {
     "apagar":   ["shutdown", "/s", "/t", str(GRACIA_S), "/c",
                  "Apagado pedido desde el home-lab"],
@@ -175,12 +183,29 @@ def on_connect(client, userdata, flags, reason_code=0, properties=None):
 def on_message(client, userdata, msg):
     cmd = msg.payload.decode(errors="replace").strip().lower()
     log("orden recibida:", cmd)
-    if cmd not in COMANDOS:
+
+    # "apagar:600" = apagar dentro de diez minutos; "apagar" a secas usa
+    # GRACIA_S. El ack sigue siendo "apagar:ok" y no "apagar:600:ok": hay
+    # automatizaciones de HA enganchadas a ese texto exacto, y el numero no
+    # les aporta nada.
+    nombre, _, arg = cmd.partition(":")
+    if nombre == "apagar" and arg:
+        try:
+            segundos = max(GRACIA_MIN, min(GRACIA_MAX, int(arg)))
+        except ValueError:
+            log("gracia invalida:", arg)
+            client.publish(T_ACK, "desconocido:" + cmd, qos=1)
+            return
+        accion = ["shutdown", "/s", "/t", str(segundos), "/c",
+                  "Apagado pedido desde el home-lab"]
+    elif nombre in COMANDOS and not arg:
+        accion = COMANDOS[nombre]
+    else:
         log("comando desconocido:", cmd)
         client.publish(T_ACK, "desconocido:" + cmd, qos=1)
         return
 
-    accion = COMANDOS[cmd]
+    cmd = nombre      # el ack lleva el nombre, sin el numero
     if accion is None:                       # "probar"
         client.publish(T_ACK, "probar:ok", qos=1)
         return

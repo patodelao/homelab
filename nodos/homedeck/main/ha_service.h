@@ -92,6 +92,17 @@ bool ha_pc_encendido(void);
 /* "apagar", "cancelar", "bloquear". Ver COMANDOS en pc_agente.py. */
 void ha_pc_comando(const char *cmd);
 
+/* Pide el apagado con la gracia dada, en segundos. Viaja en la propia orden
+ * ("apagar:600"), y la cuenta la lleva WINDOWS: sobrevive a que el reloj se
+ * reinicie o se quede sin red, y "cancelar" la aborta en cualquier momento.
+ * Un agente viejo, que no entienda el numero, contesta "desconocido" en vez
+ * de apagarse a destiempo. */
+void ha_pc_apagar(int segundos);
+
+/* Gracia del apagado en curso, en segundos. Es la que se pidio, no la
+ * constante: sirve para dibujar cuanto queda en proporcion. */
+int ha_pc_gracia(void);
+
 /* --- El apagado pendiente --------------------------------------------------
  * El agente confirma cada orden en labo/nodo/pc/ack, y escuchar esa
  * confirmacion no es un lujo: el ACL del broker le niega el topic de ordenes a
@@ -123,6 +134,10 @@ ha_pc_apagado_t ha_pc_apagado(void);
 
 /* Segundos que faltan para que el PC se apague; 0 si no hay cuenta corriendo. */
 int ha_pc_apagado_restante(void);
+
+/* Lo mismo en milisegundos. Existe solo para dibujar: en segundos el anillo
+ * de la cuenta avanza a los tirones, y en una cuenta de 20 s se nota. */
+int ha_pc_apagado_restante_ms(void);
 
 /* Presencia, publicada por HA en labo/estado/presencia. */
 bool ha_hay_alguien(void);

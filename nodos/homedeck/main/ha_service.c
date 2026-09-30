@@ -43,6 +43,7 @@ static uint32_t s_gen;
 static ha_pc_apagado_t s_pc_apagado;
 static int64_t s_pc_t_cmd;      /* ms: cuando se mando la ultima orden */
 static int64_t s_pc_t_apagar;   /* ms: cuando el PC confirmo el apagado (0 = ninguno) */
+static int s_pc_gracia_s = HA_PC_GRACIA_S;  /* gracia del apagado en curso */
 
 static void cambio(void) { s_gen++; }
 
@@ -206,6 +207,10 @@ static void on_pc_ack(const char *topic, int topic_len,
     ESP_LOGI(TAG, "PC ack: %s", d);
 
     if (strcmp(d, "apagar:ok") == 0) {
+        /* Si no estabamos esperando, este apagado no salio del reloj (lo
+         * pidio HA o la voz): esos van con la gracia por defecto, y usar la
+         * que quedo del ultimo dial dibujaria una cuenta que no existe. */
+        if (s_pc_apagado != HA_PC_ESPERANDO) s_pc_gracia_s = HA_PC_GRACIA_S;
         s_pc_apagado = HA_PC_EN_CURSO;
         s_pc_t_apagar = ahora_ms();
         cambio();
@@ -291,12 +296,34 @@ void ha_pc_comando(const char *cmd)
 
     /* Solo estas dos abren una espera. El cancelar tambien: si se perdio, hace
      * falta saberlo justamente ahi, con la cuenta regresiva corriendo. */
-    if (strcmp(cmd, "apagar") == 0 || strcmp(cmd, "cancelar") == 0) {
+    if (strncmp(cmd, "apagar", 6) == 0 || strcmp(cmd, "cancelar") == 0) {
         s_pc_apagado = HA_PC_ESPERANDO;
         s_pc_t_cmd = ahora_ms();
         cambio();
     }
 }
+
+void ha_pc_apagar(int segundos)
+{
+    if (segundos < 5)    segundos = 5;
+    if (segundos > 3600) segundos = 3600;
+    s_pc_gracia_s = segundos;
+
+    /* Con la gracia de siempre se manda "apagar" a secas, sin el numero. No
+     * es cosmetica: un agente viejo -uno que todavia no entienda el formato
+     * con dos puntos- contesta "desconocido" y el boton no hace nada. Asi el
+     * caso de todos los dias sigue funcionando contra cualquier version, y
+     * solo los tiempos a medida piden un agente actualizado. */
+    char cmd[24];
+    if (segundos == HA_PC_GRACIA_S) {
+        snprintf(cmd, sizeof(cmd), "apagar");
+    } else {
+        snprintf(cmd, sizeof(cmd), "apagar:%d", segundos);
+    }
+    ha_pc_comando(cmd);
+}
+
+int ha_pc_gracia(void) { return s_pc_gracia_s; }
 
 ha_pc_apagado_t ha_pc_apagado(void)
 {
@@ -308,16 +335,23 @@ ha_pc_apagado_t ha_pc_apagado(void)
     }
     /* Confirmo, paso la gracia con margen y sigue encendido: tampoco se apago. */
     if (s_pc_apagado == HA_PC_EN_CURSO && s_pc_on &&
-        ahora_ms() - s_pc_t_apagar > (HA_PC_GRACIA_S + 5) * 1000) {
+        ahora_ms() - s_pc_t_apagar > (int64_t)(s_pc_gracia_s + 5) * 1000) {
         return HA_PC_SIN_RESPUESTA;
     }
     return s_pc_apagado;
 }
 
+int ha_pc_apagado_restante_ms(void)
+{
+    if (!s_pc_t_apagar) return 0;
+    int64_t quedan = (int64_t)s_pc_gracia_s * 1000 - (ahora_ms() - s_pc_t_apagar);
+    return quedan > 0 ? (int)quedan : 0;
+}
+
 int ha_pc_apagado_restante(void)
 {
     if (!s_pc_t_apagar) return 0;
-    int quedan = HA_PC_GRACIA_S - (int)((ahora_ms() - s_pc_t_apagar) / 1000);
+    int quedan = s_pc_gracia_s - (int)((ahora_ms() - s_pc_t_apagar) / 1000);
     return quedan > 0 ? quedan : 0;
 }
 
