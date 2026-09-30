@@ -7,6 +7,84 @@
 #
 # Depende de binary_sensor.alguien_en_casa (plantilla en configuration.yaml).
 
+# --- Salud del home-lab: avisar lo que se cae en silencio --------------------
+#
+# El agujero que tapan estas dos: cuando un puente Tuya se cuelga o el monitor
+# del servidor se muere, NADIE avisa. Te enteras porque una luz no responde, y
+# en el caso de la ampolleta eso significo horas de living sin automatizacion
+# sin que nadie lo notara.
+#
+# El aviso se publica al bus labo/alerta/#, que ya existe y ya tiene dos
+# consumidores: push/homelab_push.py lo reenvia al celular, y alert_service del
+# HomeDeck lo muestra flotando en la pantalla. Una automatizacion, dos salidas,
+# cero plomeria nueva.
+#
+# La tira LED NO esta en la lista: se alimenta del USB del monitor, asi que
+# estar 'unavailable' es su estado normal la mitad del dia. Una alerta que
+# suena cuando todo esta bien deja de leerse a la semana.
+- id: salud_algo_caido
+  alias: Salud - avisar cuando algo lleva rato caido
+  description: >
+    Los 20 minutos no son redondeo: la ampolleta pierde el WiFi y vuelve sola
+    cada tanto, y avisar de cada parpadeo seria ruido. Si a los 20 minutos
+    sigue sin responder, eso ya no se arregla solo.
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.ampolleta
+    - light.luz_pieza
+    to: unavailable
+    for: '00:20:00'
+  - trigger: state
+    entity_id: binary_sensor.servidor
+    to: 'off'
+    for: '00:10:00'
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/alerta/homelab
+      payload: >
+        {"origen": "Home-lab", "nivel": "aviso",
+         "msg": "{{ trigger.to_state.attributes.friendly_name
+                    | default(trigger.entity_id) }} lleva rato sin responder"}
+  mode: queued
+  max: 5
+
+- id: salud_algo_volvio
+  alias: Salud - avisar cuando vuelve
+  description: >
+    Solo avisa si la caida fue larga de verdad. Sin esa condicion, cada
+    reinicio de HA dispararia un "volvio" de algo que nunca se fue, y el aviso
+    de recuperacion sin aviso previo confunde mas de lo que informa.
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.ampolleta
+    - light.luz_pieza
+    from: unavailable
+    not_to:
+    - unavailable
+    - unknown
+  - trigger: state
+    entity_id: binary_sensor.servidor
+    to: 'on'
+  conditions:
+  - condition: template
+    value_template: >
+      {{ trigger.from_state is not none
+         and (as_timestamp(now())
+              - as_timestamp(trigger.from_state.last_changed)) > 1200 }}
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/alerta/homelab
+      payload: >
+        {"origen": "Home-lab", "nivel": "ok",
+         "msg": "{{ trigger.to_state.attributes.friendly_name
+                    | default(trigger.entity_id) }} volvio"}
+  mode: queued
+  max: 5
+
 # --- Living: la ampolleta de 20:30 a 23:00, tenue y calida -------------------
 # La ampolleta a veces se queda sin WiFi y aparece 'unavailable'. Por eso no
 # alcanza con disparar a las 20:30: tambien se dispara cuando vuelve a la red

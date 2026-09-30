@@ -1,0 +1,68 @@
+# Valida la configuración de Home Assistant en cada push.
+#
+# El agujero que tapa: hoy un `automations.yaml` roto se descubre cuando HA no
+# levanta, con las luces ya sin automatizar y uno buscando qué se rompió. Esto
+# lo dice en un minuto, antes de que salga del repo.
+#
+# Usa el MISMO contenedor que corre en el Mac mini, así que lo que aprueba acá
+# es lo que va a aceptar el servidor — no una aproximación con un linter.
+name: Home Assistant
+
+on:
+  push:
+    paths:
+      - 'homeassistant/**'
+      - '.github/workflows/homeassistant.yml'
+  pull_request:
+    paths:
+      - 'homeassistant/**'
+  workflow_dispatch:
+
+jobs:
+  check-config:
+    name: check_config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # El repo versiona los archivos sueltos, no un /config armado. Acá se
+      # reconstruye uno mínimo con lo que sí versionamos.
+      #
+      # scenes.yaml se crea vacío a propósito: el !include de configuration.yaml
+      # lo necesita o HA no arranca, y en el servidor también está vacío (las
+      # escenas de esta casa son scripts).
+      #
+      # Lo que NO se copia, porque no está en el repo y no debe estarlo:
+      # .storage (registro de entidades, usuarios y sus hashes) y secrets.yaml.
+      # check_config valida esquemas y plantillas, que es lo que se rompe al
+      # editar a mano.
+      - name: Armar un /config con lo versionado
+        run: |
+          mkdir -p config
+          cp homeassistant/configuration.yaml config/
+          cp homeassistant/automations.yaml   config/
+          cp homeassistant/scripts.yaml       config/
+          cp -r homeassistant/custom_sentences config/ 2>/dev/null || true
+          : > config/scenes.yaml
+
+      - name: Validar con el contenedor de HA
+        run: |
+          docker run --rm -v "$PWD/config:/config" \
+            ghcr.io/home-assistant/home-assistant:stable \
+            python -m homeassistant --script check_config -c /config
+
+  scripts:
+    name: sintaxis de los scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # No corre los puentes -necesitan el hardware y las claves-, solo se
+      # asegura de que compilen. Alcanza para atajar la clase de error que ya
+      # mordió: un f-string mal cerrado que solo se descubre al reiniciar el
+      # servicio en el servidor.
+      - name: Compilar los .py del home-lab
+        run: python -m compileall -q tuya led push monitor logger pc camara
