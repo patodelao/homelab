@@ -1,5 +1,5 @@
 /*
- * tool_pc.c — Apagar el PC de escritorio desde el reloj.
+ * tool_pc.c — Encender y apagar el PC de escritorio desde el reloj.
  *
  * El estado no es un ping: el PC corre pc_agente.py, que publica su presencia
  * con Last Will. Tras "Apagar", Windows deja la placa de red respondiendo pings
@@ -19,6 +19,10 @@
  *
  * El apagado pendiente vive en ha_service, no aca: salir al menu y volver
  * durante la cuenta regresiva no puede hacerte perder el boton de cancelar.
+ *
+ * Con el PC apagado, el mismo lugar lo ocupa "Encender PC". Ese no pide
+ * confirmacion: prender por error no le cuesta nada a nadie. El paquete magico
+ * lo manda HA, y lo que se ve es lo que HA cuenta que paso.
  */
 #include "tool.h"
 #include "ui_theme.h"
@@ -29,6 +33,7 @@
 #include <stdio.h>
 
 static lv_obj_t *s_estado, *s_boton_apagar, *s_boton_cancelar, *s_confirm;
+static lv_obj_t *s_boton_encender;
 static lv_obj_t *s_anillo;        /* cuenta regresiva en el borde */
 static lv_obj_t *s_dial, *s_dial_lbl;
 
@@ -52,6 +57,7 @@ static void fmt_tiempo(int seg, char *out, int n)
 static lv_timer_t *s_timer;
 static uint32_t s_gen_vista;
 static ha_pc_apagado_t s_ap_vista;
+static ha_pc_encender_t s_en_vista;
 
 /* Ultimo estado avisado por toast, para emitir uno por transicion y no uno por
  * repintado. Es static de archivo a proposito: sobrevive a cerrar la vista. */
@@ -99,13 +105,44 @@ static void avisar(ha_pc_apagado_t ap)
     }
 }
 
+/* Lo mismo para el encendido, con su propio "ultimo avisado". */
+static ha_pc_encender_t s_aviso_enc;
+
+static void avisar_encender(ha_pc_encender_t en)
+{
+    if (en == s_aviso_enc) return;
+    ha_pc_encender_t antes = s_aviso_enc;
+    s_aviso_enc = en;
+
+    switch (en) {
+    case HA_PC_ENC_HA_NO_CONTESTO:
+        /* HA caido, o sin la automatizacion que traduce labo/escena/set. */
+        ui_notify_push("PC", NOTIFY_ALERT, "HA no contestó");
+        break;
+    case HA_PC_ENC_SIN_AVISO:
+        /* Advertencia y no alerta: lo mas comun es que este en el login. */
+        ui_notify_push("PC", NOTIFY_WARNING, "El PC no avisó");
+        break;
+    case HA_PC_ENC_NADA:
+        if ((antes == HA_PC_ENC_PEDIDO || antes == HA_PC_ENC_DESPERTANDO)
+            && ha_pc_encendido()) {
+            ui_notify_push("PC", NOTIFY_SUCCESS, "PC encendido");
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 static void pintar(void)
 {
     bool on = ha_pc_encendido();
     ha_pc_apagado_t ap = ha_pc_apagado();
     int quedan = ha_pc_apagado_restante();
+    ha_pc_encender_t en = ha_pc_encender_estado();
 
     avisar(ap);
+    avisar_encender(en);
 
     if (s_estado) {
         char txt[32];
@@ -142,6 +179,34 @@ static void pintar(void)
             t = on ? "encendido" : "apagado";
             break;
         }
+
+        /* Con el PC apagado no hay apagado que mostrar: manda el encendido. */
+        if (!on) {
+            switch (en) {
+            case HA_PC_ENC_PEDIDO:
+                t = "pidiendo a HA...";
+                color = UI_MUTED;
+                break;
+            case HA_PC_ENC_DESPERTANDO:
+                snprintf(txt, sizeof(txt), "encendiendo... %d s",
+                         ha_pc_encender_segundos());
+                t = txt;
+                color = UI_WARN;
+                break;
+            case HA_PC_ENC_HA_NO_CONTESTO:
+                t = "HA no contestó";
+                color = UI_ALERT;
+                break;
+            case HA_PC_ENC_SIN_AVISO:
+                /* Puede estar prendido en el login: el agente arranca al
+                 * iniciar sesion. Por eso no dice "no prendio". */
+                t = "sin aviso del PC";
+                color = UI_WARN;
+                break;
+            default:
+                break;
+            }
+        }
         lv_label_set_text(s_estado, t);
         lv_obj_set_style_text_color(s_estado, lv_color_hex(color), 0);
     }
@@ -153,6 +218,13 @@ static void pintar(void)
                           && ap != HA_PC_CANCELAR_FALLO;
         if (mostrar) lv_obj_clear_flag(s_boton_apagar, LV_OBJ_FLAG_HIDDEN);
         else         lv_obj_add_flag(s_boton_apagar, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    /* Mientras HA esta despertandolo, otro toque solo repetiria el paquete. */
+    if (s_boton_encender) {
+        bool mostrar = !on && en != HA_PC_ENC_PEDIDO && en != HA_PC_ENC_DESPERTANDO;
+        if (mostrar) lv_obj_clear_flag(s_boton_encender, LV_OBJ_FLAG_HIDDEN);
+        else         lv_obj_add_flag(s_boton_encender, LV_OBJ_FLAG_HIDDEN);
     }
 
     /* Derivado del estado y no de "ya toque el boton": por eso sigue estando
@@ -186,6 +258,7 @@ static void tick_cb(lv_timer_t *t)
     (void)t;
     uint32_t g = ha_generacion();
     ha_pc_apagado_t ap = ha_pc_apagado();
+    ha_pc_encender_t en = ha_pc_encender_estado();
 
     /* Tres motivos para repintar, y hacen falta los tres:
      *   - cambio algun dato de la casa (generacion);
@@ -194,10 +267,12 @@ static void tick_cb(lv_timer_t *t)
      *     esta comparacion, el "no contestó" no se pintaba nunca;
      *   - hay algo animandose, que es la cuenta regresiva corriendo sola. */
     bool animando = (ap == HA_PC_ESPERANDO || ap == HA_PC_EN_CURSO
-                     || ap == HA_PC_CANCELAR_FALLO);
-    if (g == s_gen_vista && ap == s_ap_vista && !animando) return;
+                     || ap == HA_PC_CANCELAR_FALLO
+                     || en == HA_PC_ENC_PEDIDO || en == HA_PC_ENC_DESPERTANDO);
+    if (g == s_gen_vista && ap == s_ap_vista && en == s_en_vista && !animando) return;
     s_gen_vista = g;
     s_ap_vista = ap;
+    s_en_vista = en;
     pintar();
 }
 
@@ -315,6 +390,17 @@ static void apagar_cb(lv_event_t *e)
     boton_chico(s_confirm, "Apagar", UI_ALERT, si_cb, 44);
 }
 
+static void encender_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!mqtt_hub_connected()) {
+        ui_notify_push("PC", NOTIFY_WARNING, "Sin conexión MQTT");
+        return;
+    }
+    ha_pc_encender();
+    pintar();
+}
+
 static void cancelar_cb(lv_event_t *e)
 {
     (void)e;
@@ -370,6 +456,11 @@ static void pc_open(lv_obj_t *parent)
     s_boton_apagar = ui_pill(parent, "Apagar PC", UI_ALERT, apagar_cb, NULL);
     lv_obj_align(s_boton_apagar, LV_ALIGN_CENTER, 0, 26);
 
+    /* En el mismo lugar que "Apagar PC": nunca se ven los dos a la vez. */
+    s_boton_encender = ui_pill(parent, "Encender PC", UI_OK, encender_cb, NULL);
+    lv_obj_align(s_boton_encender, LV_ALIGN_CENTER, 0, 26);
+    lv_obj_add_flag(s_boton_encender, LV_OBJ_FLAG_HIDDEN);   /* pintar() decide */
+
     s_boton_cancelar = ui_pill(parent, "Cancelar apagado", UI_BTN, cancelar_cb, NULL);
     lv_obj_align(s_boton_cancelar, LV_ALIGN_CENTER, 0, 72);
     lv_obj_add_flag(s_boton_cancelar, LV_OBJ_FLAG_HIDDEN);   /* pintar() decide */
@@ -377,6 +468,7 @@ static void pc_open(lv_obj_t *parent)
     pintar();
     s_gen_vista = ha_generacion();
     s_ap_vista = ha_pc_apagado();
+    s_en_vista = ha_pc_encender_estado();
     s_timer = lv_timer_create(tick_cb, 100, NULL);   /* 100 ms: el anillo se dibuja suave */
 }
 
@@ -387,6 +479,7 @@ static void pc_close(void)
     /* El apagado pendiente NO se toca: vive en ha_service justamente para
      * seguir vivo mientras esta vista no existe. */
     s_estado = s_boton_apagar = s_boton_cancelar = s_anillo = NULL;
+    s_boton_encender = NULL;
 }
 
 const tool_t tool_pc = {

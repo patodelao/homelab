@@ -38,3 +38,10 @@ intents:
       - sentences:
           - "modo (escritorio|trabajo|computador)"
           - "me pongo a (trabajar|programar)"
+
+  # Frases fijas a proposito: "prende el PC" tambien calza con HassTurnOn
+  # {name}, pero HA prefiere la coincidencia sin huecos, y esta lo es.
+  EncenderPc:
+    data:
+      - sentences:
+          - "(prende|prendé|prendi|enciende|encendé|despierta|despertá) (el|mi) (pc|computador|compu) [(del|de) escritorio]"

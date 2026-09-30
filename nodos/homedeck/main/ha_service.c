@@ -45,6 +45,10 @@ static int64_t s_pc_t_cmd;      /* ms: cuando se mando la ultima orden */
 static int64_t s_pc_t_apagar;   /* ms: cuando el PC confirmo el apagado (0 = ninguno) */
 static int s_pc_gracia_s = HA_PC_GRACIA_S;  /* gracia del apagado en curso */
 
+/* Encendido por Wake-on-LAN. Ver el bloque "Encender el PC" en el .h. */
+static ha_pc_encender_t s_pc_enc;
+static int64_t s_pc_t_enc;      /* ms: ultimo cambio de s_pc_enc */
+
 static void cambio(void) { s_gen++; }
 
 static int64_t ahora_ms(void) { return esp_timer_get_time() / 1000; }
@@ -191,6 +195,8 @@ static void on_pc(const char *topic, int topic_len,
         s_pc_on = on;
         /* Se fue de la red: lo que estuviera pendiente ya ocurrio. */
         if (!on) { s_pc_apagado = HA_PC_NADA; s_pc_t_apagar = 0; }
+        /* Aparecio: el encendido, venga de donde venga, termino bien. */
+        if (on) s_pc_enc = HA_PC_ENC_NADA;
         cambio();
     }
 }
@@ -233,6 +239,33 @@ static void on_pc_ack(const char *topic, int topic_len,
     /* bloquear:ok y probar:ok no abren ninguna espera: no se siguen. */
 }
 
+static void enc_pasar(ha_pc_encender_t e)
+{
+    s_pc_enc = e;
+    s_pc_t_enc = ahora_ms();
+    cambio();
+}
+
+/* labo/nodo/pc/wol -> "enviado", "encendido", "sin_aviso", "ya_encendido".
+ * Lo publica script.encender_pc de HA. "encendido" no hace falta seguirlo: la
+ * presencia del agente llega por labo/nodo/pc/estado y ya cierra la espera. */
+static void on_pc_wol(const char *topic, int topic_len,
+                      const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[16];
+    copiar(d, sizeof(d), data, data_len);
+    ESP_LOGI(TAG, "PC wol: %s", d);
+
+    if (strcmp(d, "enviado") == 0) {
+        if (!s_pc_on) enc_pasar(HA_PC_ENC_DESPERTANDO);
+    } else if (strcmp(d, "sin_aviso") == 0) {
+        if (!s_pc_on) enc_pasar(HA_PC_ENC_SIN_AVISO);
+    } else if (strcmp(d, "ya_encendido") == 0 || strcmp(d, "encendido") == 0) {
+        if (s_pc_enc != HA_PC_ENC_NADA) enc_pasar(HA_PC_ENC_NADA);
+    }
+}
+
 void ha_service_init(void)
 {
     /* Un solo filtro con comodín por familia: el broker manda los retenidos
@@ -244,6 +277,7 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/estado/presencia", on_presencia, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/estado", on_pc, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/ack", on_pc_ack, NULL);
+    mqtt_hub_subscribe("labo/nodo/pc/wol", on_pc_wol, NULL);
     ESP_LOGI(TAG, "escuchando la casa");
 }
 
@@ -331,6 +365,45 @@ void ha_pc_apagar(int segundos)
 }
 
 int ha_pc_gracia(void) { return s_pc_gracia_s; }
+
+void ha_pc_encender(void)
+{
+    enc_pasar(HA_PC_ENC_PEDIDO);
+    ha_escena("encender_pc");
+}
+
+ha_pc_encender_t ha_pc_encender_estado(void)
+{
+    /* Igual que el apagado: los vencimientos se evaluan al consultar, porque
+     * lo que vence es justamente que no llego nada. */
+    int64_t pasado = ahora_ms() - s_pc_t_enc;
+    switch (s_pc_enc) {
+    case HA_PC_ENC_PEDIDO:
+        if (pasado > HA_PC_WOL_ACK_TIMEOUT_MS) {
+            return pasado > HA_PC_WOL_ACK_TIMEOUT_MS + HA_PC_WOL_FALLO_MS
+                   ? HA_PC_ENC_NADA : HA_PC_ENC_HA_NO_CONTESTO;
+        }
+        break;
+    case HA_PC_ENC_DESPERTANDO:
+        if (pasado > HA_PC_WOL_ESPERA_MS) {
+            return pasado > HA_PC_WOL_ESPERA_MS + HA_PC_WOL_FALLO_MS
+                   ? HA_PC_ENC_NADA : HA_PC_ENC_SIN_AVISO;
+        }
+        break;
+    case HA_PC_ENC_SIN_AVISO:
+        if (pasado > HA_PC_WOL_FALLO_MS) return HA_PC_ENC_NADA;
+        break;
+    default:
+        break;
+    }
+    return s_pc_enc;
+}
+
+int ha_pc_encender_segundos(void)
+{
+    if (ha_pc_encender_estado() != HA_PC_ENC_DESPERTANDO) return 0;
+    return (int)((ahora_ms() - s_pc_t_enc) / 1000);
+}
 
 ha_pc_apagado_t ha_pc_apagado(void)
 {

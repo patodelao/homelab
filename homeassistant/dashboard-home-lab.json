@@ -181,6 +181,40 @@
               "content": "Por voz, abriendo el asistente en la app: **\"buenas noches\"**, **\"modo peli\"**, **\"modo escritorio\"**.\n\nLa palabra de activación quedó sin micrófono, así que por ahora hay que abrirlo a mano."
             }
           ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "PC escritorio",
+              "heading_style": "title",
+              "icon": "mdi:desktop-tower-monitor"
+            },
+            {
+              "type": "tile",
+              "entity": "binary_sensor.pc_escritorio",
+              "name": "PC escritorio",
+              "color": "green"
+            },
+            {
+              "type": "tile",
+              "entity": "script.encender_pc",
+              "name": "Encender PC",
+              "icon": "mdi:power",
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.encender_pc"
+                }
+              }
+            },
+            {
+              "type": "markdown",
+              "content": "**Encender** manda un paquete Wake-on-LAN y espera hasta 3 min a que el PC avise.\n\nEl PC recién aparece como encendido **al iniciar sesión**: si queda en la pantalla de login, prendió igual.\n\nPor voz: **\"prende el PC\"**."
+            }
+          ]
         }
       ]
     },

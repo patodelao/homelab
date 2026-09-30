@@ -18,9 +18,9 @@ Todos son **copias de lo que corre en el servidor**, en
 
 | Archivo | Qué es |
 |---|---|
-| `configuration.yaml` | La base: `binary_sensor.alguien_en_casa`, `sensor.rampa_tira_led`, las frases del asistente y el baneo por intentos fallidos. |
+| `configuration.yaml` | La base: `binary_sensor.alguien_en_casa`, `sensor.rampa_tira_led`, las frases del asistente, Wake-on-LAN y el baneo por intentos fallidos. |
 | `automations.yaml` | Copia de las automatizaciones (abajo se explican una por una). |
-| `scripts.yaml` | Las tres escenas: buenas noches, modo peli, modo escritorio. |
+| `scripts.yaml` | Las tres escenas (buenas noches, modo peli, modo escritorio), la sirena y el saludo de la tira, y `encender_pc` (Wake-on-LAN, ver [`pc/README.md`](../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)). |
 | `custom_sentences/es/` | Las frases propias que entiende el asistente de voz. |
 | `dashboard-home-lab.json` | El panel **Home-lab**: dos vistas, *Casa* y *Sistema*. |
 | `ha_discovery.py` | Publica el discovery de los sensores de los nodos ESP (de la etapa anterior). |
@@ -37,9 +37,10 @@ igual o HA no arranca. Las escenas de esta casa son scripts.
 
 Dos vistas, con el formato de **secciones** de HA:
 
-- **Casa** — *Living* (ampolleta), *Pieza* (luz de techo y tira LED) y *Estado de
-  la casa* (presencia, clima). Cada tarjeta trae el control directo: brillo,
-  temperatura de color, encendido.
+- **Casa** — *Living* (ampolleta), *Pieza* (luz de techo y tira LED), *Estado de
+  la casa* (presencia, clima), *Escenas* y *PC escritorio* (su estado y el botón
+  para encenderlo). Cada tarjeta trae el control directo: brillo, temperatura de
+  color, encendido.
 - **Sistema** — salud del servidor (temperatura, CPU, disco, encendido + gráfico
   de 24 h), batería del celular y el listado de automatizaciones para poder
   apagar cualquiera con un clic.

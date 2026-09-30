@@ -373,6 +373,11 @@
 # El HomeDeck habla MQTT, no la API de HA: para las luces le alcanza con los
 # topics de los puentes, pero las escenas son scripts de HA. Esta automatizacion
 # es el traductor: nombre de escena -> script.turn_on.
+#
+# encender_pc no es una escena pero entra por la misma puerta: tambien es un
+# script de HA, y el paquete magico lo tiene que mandar alguien con la MAC.
+# Queda abierto a los anonimos igual que las luces: despertar un PC no le
+# cuesta nada a nadie, al reves que apagarlo.
 - id: homedeck_escenas
   alias: HomeDeck - ejecutar escena pedida por MQTT
   triggers:
@@ -381,7 +386,8 @@
   conditions:
   - condition: template
     value_template: >
-      {{ trigger.payload in ['buenas_noches', 'modo_peli', 'modo_escritorio'] }}
+      {{ trigger.payload in ['buenas_noches', 'modo_peli', 'modo_escritorio',
+                             'encender_pc'] }}
   actions:
   - action: script.turn_on
     target:

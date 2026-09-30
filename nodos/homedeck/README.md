@@ -116,6 +116,20 @@ secreto criptográfico: solo evita reflashear el equipo equivocado con un curl
 distraído. El servidor escucha únicamente en la LAN, la misma frontera que ya
 tiene el broker MQTT.
 
+## Encender el PC
+
+Con el PC apagado, la herramienta **PC** muestra *Encender PC* (verde) donde
+normalmente va *Apagar PC*. No pide confirmación: prender por error no le cuesta
+nada a nadie.
+
+El reloj no manda el paquete mágico: le pide a HA `encender_pc` por
+`labo/escena/set`, y HA cuenta lo que pasa en `labo/nodo/pc/wol`. La tarjeta
+muestra *pidiendo a HA...*, *encendiendo... 42 s* y, al final, el aviso **PC
+encendido**, **HA no contestó** (no llegó el `enviado` en 3 s) o **El PC no
+avisó** (pasaron 3 min sin que apareciera el agente; lo más común es que esté en
+la pantalla de login, ver [`pc/README.md`](../../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)).
+Si el encendido lo pidió el panel o la voz, el reloj lo muestra igual.
+
 ## El temporizador de apagado
 
 Tocar *Apagar PC* ya no abre un cartel de sí/no: abre un **dial**. Se arrastra

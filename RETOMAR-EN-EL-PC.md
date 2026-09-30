@@ -189,6 +189,7 @@ Los topics que usa todo esto:
 labo/nodo/pc/estado    -> online / offline (retenido, con Last Will)
 labo/nodo/pc/cmd       <- apagar · apagar:<segundos> · cancelar · bloquear · probar
 labo/nodo/pc/ack       -> apagar:ok · cancelar:ok · <cmd>:error · desconocido:<x>
+labo/nodo/pc/wol       -> (lo publica HA) enviado · encendido · sin_aviso · ya_encendido
 ```
 
 ## Pendientes que NO son de esta máquina

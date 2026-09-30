@@ -90,6 +90,12 @@ template:
           {{ donde in ['home', 'depa']
              or (donde != 'not_home' and wifi.startswith('MOVISTAR-31A')) }}
 
+# Encender el PC de escritorio con un paquete magico (script.encender_pc).
+# Sin este bloque no existe la accion wake_on_lan.send_magic_packet.
+#
+# Funciona porque HA corre con --network host: el paquete es un broadcast y
+# desde la red puente de Docker no saldria a la LAN.
+wake_on_lan:
 
 # Une las frases propias (custom_sentences/es/casa.yaml) con las escenas de
 # scripts.yaml. El "speech" es lo que contesta hablando el asistente.
@@ -115,6 +121,18 @@ intent_script:
           entity_id: script.modo_escritorio
     speech:
       text: "Dale, modo escritorio"
+  # La respuesta se arma ANTES de que el PC arranque, asi que solo puede decir
+  # si ya estaba prendido o si se mando el paquete; no promete que despierte.
+  EncenderPc:
+    action:
+      - action: script.turn_on
+        target:
+          entity_id: script.encender_pc
+    speech:
+      text: >
+        {{ 'El PC ya está prendido'
+           if is_state('binary_sensor.pc_escritorio', 'on')
+           else 'Prendiendo el PC' }}
 
 # Servidor web de HA. Sin este bloque no hay baneo por intentos fallidos: el
 # panel queda aceptando contraseñas a discreción de quien esté en la LAN.

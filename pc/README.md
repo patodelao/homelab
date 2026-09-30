@@ -24,10 +24,63 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | `labo/nodo/pc/estado` | → | `online` / `offline`, retenido, con Last Will |
 | `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` |
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |
+| `labo/nodo/pc/wol` | → | lo publica **HA**, no el agente: `enviado` · `encendido` · `sin_aviso` · `ya_encendido` (ver *Encenderlo*) |
 
 `probar` no hace nada a propósito: sirve para verificar el camino completo
 —reloj → broker → PC— **sin apagar el PC de verdad**. Es la forma de probar
 esto sin quedarse sin máquina en el medio de la prueba.
+
+## Encenderlo: Wake-on-LAN desde Home Assistant
+
+El agente no puede prender el PC —si está apagado, no corre—, así que el
+encendido lo hace **HA con un paquete mágico** (`script.encender_pc`). Se pide
+de tres formas, y las tres terminan en ese script:
+
+| Desde | Cómo |
+|---|---|
+| Panel | *Home-lab → Casa → PC escritorio → Encender PC* |
+| Voz | *"prende el PC"*, *"enciende mi computador"*, *"despierta el pc"* |
+| HomeDeck | herramienta **PC** → *Encender PC* (aparece donde va *Apagar PC* cuando el PC está apagado) |
+
+El script cuenta lo que pasa en `labo/nodo/pc/wol`: `enviado`, y después
+`encendido` o `sin_aviso` si a los 3 minutos el agente no apareció. Si el PC ya
+estaba prendido contesta `ya_encendido` y no manda nada. Es lo que muestra el
+HomeDeck, que así no da por hecho nada que no pasó.
+
+> **`sin_aviso` no quiere decir que no prendió.** El agente arranca **al
+> iniciar sesión** (acceso directo en *Inicio*) y este PC no tiene inicio de
+> sesión automático: un PC que quedó en la pantalla de login está prendido y se
+> sigue viendo apagado. Si no se ve ni la pantalla, el paquete no sirvió.
+
+### Lo que tiene que estar configurado
+
+- **Windows**, tarjeta *Realtek PCIe GbE* (`2C:F0:5D:DC:3E:83`): *Reactivar en
+  Magic Packet* y *Activación con LAN de apagado* activados, e **Inicio rápido
+  apagado**. Ya estaba así el 30-09-2026. Para revisarlo:
+
+  ```powershell
+  Get-NetAdapterAdvancedProperty -Name Ethernet | Where-Object DisplayName -match 'Magic|apagado'
+  ```
+
+- **BIOS**: *Wake on LAN* / *Power On By PCI-E* activado y *ErP* **desactivado**
+  (con ErP la placa corta la corriente de la tarjeta de red al apagar).
+- **HA con `--network host`**: el paquete es un broadcast a `192.168.1.255` y
+  desde la red puente de Docker no saldría a la LAN.
+
+### Cuándo no funciona
+
+- **Después de un corte de luz**, muchas placas no despiertan hasta que el PC
+  se prende a mano una vez. Pasa si el BIOS no guarda el estado de la tarjeta
+  sin corriente.
+- **Por WiFi**: solo sirve por cable. Este PC está por cable.
+- **Si cambia la tarjeta de red** cambia la MAC, y hay que actualizarla en
+  `script.encender_pc` ([`homeassistant/scripts.yaml`](../homeassistant/scripts.yaml)).
+
+Desde fuera de la casa funciona igual (por Tailscale al panel o a la voz): el
+paquete sale desde el servidor, que está dentro de la LAN.
+
+Encender **no pide llave**: `labo/escena/set` sigue abierto a los clientes
+anónimos. Despertar un PC no le cuesta nada a nadie, al revés que apagarlo.
 
 ## El apagado se puede programar
 
@@ -191,6 +244,9 @@ Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074,6006,6008} -MaxEvents 
 Aparece solo (MQTT Discovery), sin tocar YAML: el dispositivo **PC escritorio**
 con la conectividad y tres botones — *Apagar*, *Cancelar apagado* y *Bloquear*.
 Los botones se marcan no disponibles cuando el PC está apagado.
+
+Para encenderlo está `script.encender_pc`, que no es parte del discovery: vive
+en [`homeassistant/scripts.yaml`](../homeassistant/scripts.yaml).
 
 ## Seguridad
 

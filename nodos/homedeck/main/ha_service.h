@@ -146,6 +146,40 @@ int ha_pc_apagado_restante(void);
  * de la cuenta avanza a los tirones, y en una cuenta de 20 s se nota. */
 int ha_pc_apagado_restante_ms(void);
 
+/* --- Encender el PC ----------------------------------------------------------
+ * El reloj no manda el paquete magico: se lo pide a HA (script.encender_pc,
+ * por labo/escena/set), que es el que tiene la MAC y esta en la red cableada.
+ * HA cuenta lo que va pasando en labo/nodo/pc/wol, y eso es lo que se muestra.
+ *
+ * Ojo con SIN_AVISO: pc_agente.py arranca al INICIAR SESION, asi que un PC que
+ * quedo en la pantalla de login prendio igual y sigue viendose apagado. */
+
+typedef enum {
+    HA_PC_ENC_NADA = 0,       /* nada en curso */
+    HA_PC_ENC_PEDIDO,         /* pedido a HA, todavia sin respuesta */
+    HA_PC_ENC_DESPERTANDO,    /* HA mando el paquete: esperando al agente */
+    HA_PC_ENC_HA_NO_CONTESTO, /* HA no acuso recibo: el paquete no salio */
+    HA_PC_ENC_SIN_AVISO,      /* salio el paquete y el agente no aparecio */
+} ha_pc_encender_t;
+
+/* Cuanto se espera el "enviado" de HA. */
+#define HA_PC_WOL_ACK_TIMEOUT_MS 3000
+/* Los 3 min de HA mas margen: si HA se cae a mitad de la espera, el reloj no
+ * se queda "encendiendo" para siempre. */
+#define HA_PC_WOL_ESPERA_MS 200000
+/* Cuanto queda a la vista un fallo antes de volver a "apagado". */
+#define HA_PC_WOL_FALLO_MS 60000
+
+/* Pide a HA que despierte el PC. */
+void ha_pc_encender(void);
+
+/* En que anda el encendido. Da lo mismo quien lo haya pedido: si fue el panel
+ * o la voz, el reloj tambien lo muestra. */
+ha_pc_encender_t ha_pc_encender_estado(void);
+
+/* Segundos desde que salio el paquete; 0 si no se esta despertando. */
+int ha_pc_encender_segundos(void);
+
 /* Presencia, publicada por HA en labo/estado/presencia. */
 bool ha_hay_alguien(void);
 
