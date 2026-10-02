@@ -19,6 +19,7 @@ RetroPie (ver [`../retropie/`](../retropie)).
 |---|---|
 | `mosquitto` | El broker MQTT. Anónimos en la LAN, con un ACL que reserva las órdenes a los PC para el usuario `fleet` (ver [`../mosquitto/`](../mosquitto/README.md)) |
 | `docker` → `homeassistant` | HA en contenedor, `--network host`, config en `~/homelab/ha-config` |
+| `docker compose` → `couchdb-livesync` | CouchDB de la sincronización de Obsidian, en `~/homelab/obsidian` (ver [`../obsidian/`](../obsidian/README.md)) |
 | `homelab-tuya` | Ampolleta del living (Tuya v3.5) → `light.ampolleta` |
 | `homelab-tuya-switch@luz_pieza` | Interruptor de la pieza (Tuya v3.3) → `light.luz_pieza` |
 | `homelab-led` | Tira LED por Bluetooth (ELK-BLEDOM) → `light.tira_led` |
@@ -93,6 +94,9 @@ viva en el mismo Mac:
   Docker, y `docker run -p 10300:10300` publica en *todas* las interfaces sin
   avisar. Van con `-p 127.0.0.1:10300:10300`. HA los consume por localhost, así
   que atarlos no le cambia nada.
+- **5984** — CouchDB (Obsidian). Desde afuera se entra solo por
+  `tailscale serve`, en `https://homelab.tail32055c.ts.net:6984`, que existe
+  únicamente dentro de la tailnet.
 - **631** (CUPS) y el resto, igual.
 
 > **Ojo con Docker y los cortafuegos.** Los puertos que publica Docker se
@@ -127,6 +131,7 @@ cualquier lado sin abrir un solo puerto en el router:
 | Nombre en la tailnet | `homelab.tail32055c.ts.net` (MagicDNS activo) |
 | IP de Tailscale | `100.88.254.118` |
 | Home Assistant afuera | **http://homelab.tail32055c.ts.net:8123** |
+| Obsidian (CouchDB) | **https://homelab.tail32055c.ts.net:6984**, por `tailscale serve` (HTTPS activado en la tailnet el 01-10-2026) |
 
 En el celular y en el PC alcanza con tener el cliente de Tailscale conectado;
 en casa también funciona esa dirección, porque Tailscale arma la conexión
@@ -196,7 +201,7 @@ sudo tailscale up --hostname=homelab --accept-dns=false
 
 1. Debian 13 netinst (UEFI, modo DD con Rufus), usuario `macmini`, solo SSH +
    utilidades estándar. Autorizar la clave y activar `sudo` sin contraseña.
-2. Paquetes: `mosquitto mosquitto-clients docker.io python3-venv bluez rsync pciutils`.
+2. Paquetes: `mosquitto mosquitto-clients docker.io docker-compose python3-venv bluez rsync pciutils`.
 3. `python3 -m venv ~/venv && ~/venv/bin/pip install paho-mqtt requests tinytuya bleak aiomqtt`
 4. Copiar el paquete de migración y correr [`restaurar.sh`](restaurar.sh) con
    sudo. El paquete con los secretos **no está en el repo**: vive en

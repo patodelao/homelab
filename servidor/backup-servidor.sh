@@ -6,6 +6,10 @@
 # los .env con las claves locales de Tuya y ntfy, y las unidades de systemd.
 # No guarda lo que se baja de nuevo (imagen de Docker, paquetes, el venv, ni
 # los modelos de voz de ~/homelab/voz, que son 600 MB y se rebajan solos).
+# Tampoco la base de CouchDB de Obsidian (~/homelab/obsidian/couchdb/data): es
+# una replica cifrada de la boveda, que vive completa en cada dispositivo, y con
+# PDFs adentro multiplicada por $RETENER llenaria el disco de respaldos. Su
+# configuracion y su .env si entran.
 #
 # Lo corre root (cron), porque lee /etc/mosquitto/passwd y /var/lib/mosquitto.
 # Destino: /mnt/respaldo/homelab, en el DISCO EXTERNO. Deja los ultimos
@@ -77,6 +81,7 @@ tar -czf "$ARCHIVO" --warning=no-file-changed --ignore-failed-read \
     --exclude='__pycache__' --exclude='*.db-wal' --exclude='*.db-shm' \
     --exclude='home/macmini/homelab/ha-config/home-assistant_v2.db' \
     --exclude='*.log.1' --exclude='deps' --exclude='tts' --exclude='home/macmini/homelab/voz' \
+    --exclude='home/macmini/homelab/obsidian/couchdb/data' \
     -C "$TMP" home-assistant_v2.db ficha-servidor.txt \
     -C / home/macmini/homelab home/macmini/devices.json home/macmini/tinytuya.json \
     etc/mosquitto var/lib/mosquitto etc/ssh/sshd_config.d etc/cron.d/homelab-backup \

@@ -99,6 +99,7 @@ Sin reserva, y no la necesitan:
 | [`logger/`](logger) | Registro de sensores a CSV |
 | [`camara/`](camara) | Captura de fotos del esp32cam y galería web *(de baja: el nodo se retiró)* |
 | [`homeassistant/`](homeassistant) | El panel, las automatizaciones y la presencia de Home Assistant |
+| [`obsidian/`](obsidian) | CouchDB para sincronizar la bóveda de Obsidian (LiveSync) entre el PC y el celular, por la tailnet |
 | [`pc/`](pc) | El agente de los PC: presencia por MQTT y apagado remoto |
 | [`nodos/`](nodos) | Firmware de los nodos ESP del home-lab, incluido el **HomeDeck** (el reloj redondo convertido en control de casa) |
 | [`retropie/`](retropie) | La Raspberry Pi, ahora solo consola de emulación |
