@@ -1,16 +1,24 @@
 # obsidian/ — la bóveda sincronizada (Self-hosted LiveSync)
 
-La bóveda de Obsidian se sincroniza en tiempo real entre el PC y el celular
-con el plugin **Self-hosted LiveSync**, contra un **CouchDB propio** en el
-servidor. El plugin cifra todo antes de subirlo, así que el servidor guarda
-bloques que no puede leer.
+Las bóvedas de Obsidian se sincronizan en tiempo real entre el PC, el celular
+y la tablet con el plugin **Self-hosted LiveSync**, contra un **CouchDB
+propio** en el servidor. El plugin cifra todo antes de subirlo, así que el
+servidor guarda bloques que no puede leer.
 
 | | |
 |---|---|
 | Servidor | CouchDB 3.5 en Docker Compose, en `~/homelab/obsidian` |
 | URL para Obsidian | **`https://homelab.tail32055c.ts.net:6984`**, solo dentro de la tailnet |
 | Usuario | `obsidian`. La clave vive solo en el servidor: `ssh homelab cat homelab/obsidian/couchdb.env` |
+| Bóvedas → bases | `Memoria de Título` → **`memoria`** · `homelab` → **`homelab`**. Una base por bóveda |
+| En el PC | `C:\Users\patricio.delao\Documents\Obsidian\<bóveda>`. Fuera de Google Drive y OneDrive |
+| Plugin | 1.0.33 (02-10-2026) |
 | Cifrado | E2EE + nombres de archivo ofuscados, en el plugin |
+
+**Una base por bóveda.** Si dos bóvedas apuntan a la misma base, se mezclan:
+el *Overwrite remote* de la segunda borra lo que subió la primera. Pasó el
+02-10-2026. Las dos usaban `obsidian` y el rebuild de homelab dejó a la Memoria
+fuera del servidor (seguía entera en el PC).
 
 ## Cómo se llega
 
@@ -134,6 +142,10 @@ mantenimiento del plugin.
 
 ## Configurar el plugin
 
+Los nombres de los botones son los de la **1.0.33**. Cambian entre versiones,
+pero los pasos son los mismos. Todo se hace **por bóveda**: cada una tiene su
+plugin, sus ajustes, su base y su setup URI.
+
 ### PC (el primer dispositivo, el que sube la bóveda)
 
 1. *Community plugins* → **Self-hosted LiveSync** → instalar y activar.
@@ -142,22 +154,46 @@ mantenimiento del plugin.
 3. Remoto **CouchDB**:
    - URI: `https://homelab.tail32055c.ts.net:6984`, sin `/` al final
    - usuario `obsidian` y su clave
-   - base: `obsidian`, en minúsculas. La crea el plugin.
+   - base: **la de esa bóveda** (`memoria`, `homelab`), en minúsculas.
+     **Nunca la misma de otra bóveda.** La crea el plugin.
 4. **Test**, y después **Check database configuration**. Tiene que salir
    todo bien, porque el script ya lo dejó así. Si ofrece *Fix*, no hace falta.
-5. **Cifrado, antes de la primera sincronización:**
-   - activar **End-to-End Encryption** y poner una passphrase larga. Va al
-     gestor de contraseñas: si se pierde, no hay cómo recuperarla.
-   - activar **Path Obfuscation**, para que el servidor tampoco vea los
-     nombres de los archivos.
+5. **Cifrado, antes de la primera sincronización.** Está en *Remote
+   Configuration* → *E2EE Configuration* → botón **Configure E2EE**:
+   - **End-to-End Encryption** con una passphrase larga. Va al gestor de
+     contraseñas: si se pierde, no hay cómo recuperarla.
+   - **Obfuscate Properties**, para que el servidor tampoco vea rutas,
+     tamaños ni fechas. Es lo que antes se llamaba *Path Obfuscation*, y en
+     la descripción de los ajustes aparece como *Property Encryption*. El
+     asistente no lo trae marcado: hay que entrar a activarlo.
 
    Si algo sube sin cifrar, activar el cifrado después obliga a reconstruir
    el remoto.
-6. Modo de sincronización: **LiveSync**.
-7. Al terminar, decir que es el **primer dispositivo** (*rebuild / overwrite
-   remote*). Sube la bóveda local.
+6. Modo de sincronización: **LiveSync**, más *sync on startup*. El asistente
+   lo deja apagado, y entonces nada se sube solo.
+7. Subir la bóveda: pestaña **Maintenance** (🎛️) → *Rebuilding Operations
+   (Remote Only)* → **Overwrite remote**. Eso la marca como el primer
+   dispositivo. Los 165 MB de la Memoria tardan un par de minutos: no se
+   revisa el servidor hasta que termine.
 
-### Al celular, con el setup URI
+Las carpetas que empiezan con punto **no viajan** (en la Memoria,
+`.generador` y `.claude`). Solo existen en el PC.
+
+Para revisar desde el servidor que una base quedó completa y cifrada:
+
+```bash
+ssh homelab 'cd ~/homelab/obsidian && . ./couchdb.env && curl -s -u "$COUCHDB_USER:$COUCHDB_PASSWORD" http://127.0.0.1:5984/memoria/_all_docs?include_docs=true' \
+  | python -c "import json,sys,collections; r=[x['doc'] for x in json.load(sys.stdin)['rows']]; print(collections.Counter(d.get('type') for d in r)); print('ids legibles:', [d['_id'] for d in r if d['_id'][1:2]!=':' and d.get('type')!='versioninfo'][:3])"
+```
+
+`plain` + `newnote` es la cantidad de archivos, y tiene que coincidir con los
+archivos visibles de la bóveda. `ids legibles` tiene que salir vacío. Si
+salen rutas, quedó sin *Obfuscate Properties*.
+
+### Al celular o la tablet, con el setup URI
+
+Un URI por bóveda. Se genera **desde esa bóveda** en el PC, y en el aparato
+cada bóveda va en una bóveda vacía propia.
 
 1. **En el PC**, correr el comando *Copy settings as a new setup URI*.
    - Pide una **passphrase para el URI**. Tiene que ser **otra**, no la del
@@ -168,8 +204,12 @@ mantenimiento del plugin.
    *Send with Tailscale* → `celu-alonso`. También sirve
    `tailscale file cp uri.txt celu-alonso:`. Viaja por la tailnet, sin pasar
    por ninguna nube.
-3. **En el celular:**
-   - Tailscale conectado
+3. **En el celular o la tablet:**
+   - Tailscale instalado, con la misma cuenta y conectado. Puede quedar
+     prendido siempre: casi no gasta batería. Para que vuelva solo después de
+     reiniciar: Ajustes de Android → VPN → Tailscale → *VPN siempre
+     activada*, **sin** *bloquear conexiones sin VPN*. Android admite una
+     sola VPN a la vez.
    - Obsidian → crear una bóveda **vacía** → instalar el plugin
    - comando *Use the copied setup URI* → pegar el URI y su passphrase
    - elegir que es un **dispositivo secundario**: baja todo
@@ -190,24 +230,27 @@ verdad. Los demás la bajan del servidor.
   la bóveda (de un pendrive o de OneDrive). Si se apunta el plugin a esa
   copia, mezcla las dos y aparecen conflictos y duplicados. La copia vieja se
   borra una vez que la nueva esté completa.
-- **La carpeta no puede estar en OneDrive**, ni en nada que la sincronice por
-  su cuenta. Ojo que en Windows *Documentos* suele estarlo. Dos
-  sincronizadores sobre los mismos archivos se pisan.
+- **La carpeta no puede estar en OneDrive ni en Google Drive** (`G:\Mi
+  unidad`), ni en nada que la sincronice por su cuenta. Dos sincronizadores
+  sobre los mismos archivos se pisan. Las bóvedas vivían en Google Drive y
+  se movieron el 02-10-2026. En este PC, *Documentos* no está en OneDrive.
+  En otro PC, revisarlo.
 - **`.obsidian` no viaja** (plugins, temas, atajos). Cada PC instala lo suyo,
   salvo que se active *Customization sync*.
 - El setup URI es el mismo del celular y no vence. En escritorio, el modo
   LiveSync funciona todo el rato mientras Obsidian esté abierto.
 
-Los nombres de los botones cambian entre versiones del plugin. Los pasos son
-estos.
-
 ## Pendiente
 
 - **Sincronizar no es respaldar.** Si una nota se borra o se corrompe en un
   dispositivo, el cambio llega a todos en segundos. Hace falta un respaldo
-  aparte, con historia, de la carpeta de la bóveda en el PC (restic, git o lo
-  que sea). El de CouchDB no sirve para esto: está cifrado y excluido a
+  aparte, con historia, de `Documents\Obsidian` en el PC (restic, git o lo
+  que sea). Tiene que incluir las carpetas con punto, que no viajan. Mientras
+  vivían en Google Drive, su historial hacía de respaldo, y eso se perdió con
+  la mudanza. El de CouchDB no sirve para esto: está cifrado y excluido a
   propósito.
+- Borrar la base `obsidian`, la de antes de separar las bóvedas, que quedó
+  sobrando. Y las copias viejas en `G:\Mi unidad\Obsidian`.
 - Hoy cualquier equipo de la tailnet llega al 6984. Como todos son tuyos, es
   lo mismo. Si un día entra alguien más, conviene una ACL de Tailscale que
   limite `tcp:6984` a tus dispositivos.
