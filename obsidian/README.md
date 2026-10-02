@@ -15,6 +15,9 @@ servidor guarda bloques que no puede leer.
 | Plugin | 1.0.33 (02-10-2026) |
 | Cifrado | E2EE + nombres de archivo ofuscados, en el plugin |
 
+**Para dejarlo andando en un PC nuevo o rearmar el servidor:**
+[`DESDE-CERO.md`](DESDE-CERO.md), paso a paso y con las rutas reales.
+
 **Una base por bóveda.** Si dos bóvedas apuntan a la misma base, se mezclan:
 el *Overwrite remote* de la segunda borra lo que subió la primera. Pasó el
 02-10-2026. Las dos usaban `obsidian` y el rebuild de homelab dejó a la Memoria
@@ -249,8 +252,8 @@ verdad. Los demás la bajan del servidor.
   vivían en Google Drive, su historial hacía de respaldo, y eso se perdió con
   la mudanza. El de CouchDB no sirve para esto: está cifrado y excluido a
   propósito.
-- Borrar la base `obsidian`, la de antes de separar las bóvedas, que quedó
-  sobrando. Y las copias viejas en `G:\Mi unidad\Obsidian`.
+- Borrar las copias viejas en `G:\Mi unidad\Obsidian`. La base `obsidian`,
+  la de antes de separar las bóvedas, ya se borró el 02-10-2026.
 - Hoy cualquier equipo de la tailnet llega al 6984. Como todos son tuyos, es
   lo mismo. Si un día entra alguien más, conviene una ACL de Tailscale que
   limite `tcp:6984` a tus dispositivos.
