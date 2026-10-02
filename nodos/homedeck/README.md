@@ -70,11 +70,15 @@ Ojo con el entorno en Windows: `export.ps1` toma un Python equivocado si no se
 fija antes `IDF_TOOLS_PATH`.
 
 ```powershell
-$env:IDF_TOOLS_PATH="C:/Users/alons/Espressif"
-$env:PATH="C:/Users/alons/Espressif/python_env/idf5.3_py3.11_env/Scripts;" + $env:PATH
+$env:IDF_TOOLS_PATH="C:/Users/alons/.espressif"
+$env:PATH="C:/Users/alons/.espressif/python_env/idf5.3_py3.12_env/Scripts;" + $env:PATH
 . "C:/Users/alons/esp/v5.3.2/esp-idf/export.ps1"
 idf.py build
 ```
+
+Tiene que ser el entorno de `.espressif` (Python 3.12): con ese se configuró
+`build/`. Con el de `C:/Users/alons/Espressif` (3.11), `idf.py` se niega y pide
+`fullclean`.
 
 - **El target va fijo en `sdkconfig.defaults`** (`CONFIG_IDF_TARGET="esp32s3"`).
   Sin eso, un checkout nuevo genera un `sdkconfig` para `esp32` normal y el link
@@ -83,12 +87,24 @@ idf.py build
   `secrets.h.example` y lleva la red WiFi de respaldo. El WiFi que manda es el
   guardado en NVS; el de `secrets.h` es solo para el primer arranque.
 
+## IP fija: `192.168.1.60`
+
+En la red de la casa (SSID que empieza con `MOVISTAR-31A`) el reloj **no usa
+DHCP**: toma la `.60`, que queda fuera del rango que reparte el router
+(.81–.100), así que nadie más la recibe. En cualquier otra red elegida desde la
+tool Red sigue por DHCP. Está en `wifi_manager.c` (`STATIC_IP` y compañía, que se
+pueden redefinir en `secrets.h`).
+
+El motivo: el 01-10-2026, después de un corte de luz, el DHCP del router dejó de
+contestar. El reloj se conectaba al WiFi pero nunca recibía IP, y quedó sin MQTT
+ni OTA hasta que se reinició el router.
+
 ## Actualizar por WiFi (OTA)
 
 Sin cable: el equipo levanta un servidor HTTP mínimo en el puerto 80.
 
 ```bash
-curl -X POST --data-binary @build/homedeck.bin "http://<ip>/update?key=homedeck-ota"
+curl -X POST --data-binary @build/homedeck.bin "http://192.168.1.60/update?key=homedeck-ota"
 ```
 
 Probado de punta a punta el 20-09-2026: **1,4 MB en 24 segundos** y el equipo

@@ -15,7 +15,7 @@
 | Esta máquina | **PC de escritorio**, `DESKTOP-131C7DL`, `192.168.1.91`, Windows |
 | El servidor | Mac mini con Debian, `192.168.1.104` (HA, broker MQTT, puentes de luces) |
 | El notebook | `DESKTOP-IKFJNFA`, `192.168.1.88` — de ahí vino este trabajo; **ahí vive el entorno de ESP-IDF** |
-| El reloj | HomeDeck, `192.168.1.87` |
+| El reloj | HomeDeck, `192.168.1.60` (IP fija en el firmware) |
 | Panel de HA | http://192.168.1.104:8123 |
 
 El repo ya está clonado acá. **No compiles firmware desde esta máquina**: el

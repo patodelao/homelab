@@ -62,6 +62,7 @@ llamarse *"DHCP estático"*, *"Reserva de IP"* o *"IP fija por MAC"*:
 | Mac mini (servidor) | `78:7b:8a:cf:17:47` | `192.168.1.104` — **fija en el propio Debian**, no depende del router |
 | Interruptor pieza | `d0:82:eb:6a:8e:99` | `192.168.1.102` |
 | Ampolleta living | `8e:2d:21:e1:44:71` | `192.168.1.106` |
+| HomeDeck (reloj) | `e4:b0:63:a7:e7:40` | `192.168.1.60` — **fija en el firmware** (`wifi_manager.c`), no depende del router |
 
 Al sumar un dispositivo nuevo, agregar su fila acá (el ayudante `nuevo_tuya.py`
 informa la IP y la MAC).

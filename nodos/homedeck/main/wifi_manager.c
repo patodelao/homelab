@@ -43,6 +43,35 @@ static const char *TAG = "wifi";
 
 #define NVS_NAMESPACE "cfg"
 
+/* --- IP fija en la red de la casa -------------------------------------------
+ *
+ * El 01-10-2026 un corte de luz dejó el DHCP del router mudo: el reloj se
+ * asociaba al WiFi pero nunca recibía IP, y quedó sin MQTT ni OTA hasta que se
+ * reinició el router. Con IP fija no depende del DHCP.
+ *
+ * La .60 está FUERA del rango del DHCP del router (.81-.100), así que nadie más
+ * la va a recibir. Solo se aplica si la red se llama como la de la casa (se
+ * compara por prefijo, igual que en HA): en otra red, elegida desde la tool
+ * Red, sigue por DHCP. Se puede pisar desde secrets.h. */
+#ifndef HOME_SSID_PREFIX
+#define HOME_SSID_PREFIX "MOVISTAR-31A"
+#endif
+#ifndef STATIC_IP
+#define STATIC_IP      "192.168.1.60"
+#endif
+#ifndef STATIC_GW
+#define STATIC_GW      "192.168.1.1"
+#endif
+#ifndef STATIC_MASK
+#define STATIC_MASK    "255.255.255.0"
+#endif
+#ifndef STATIC_DNS2
+#define STATIC_DNS2    "8.8.8.8"   /* respaldo si el DNS del router falla */
+#endif
+
+static esp_netif_t *s_netif = NULL;
+static void apply_ip_mode(const char *ssid);
+
 static char s_ssid[WIFI_SSID_MAX + 1] = WIFI_SSID_DEFAULT;
 static char s_pass[WIFI_PASS_MAX + 1] = WIFI_PASS_DEFAULT;
 
@@ -118,6 +147,7 @@ static void apply_credentials(void)
     strlcpy((char *)wifi_config.sta.ssid, s_ssid, sizeof(wifi_config.sta.ssid));
     strlcpy((char *)wifi_config.sta.password, s_pass, sizeof(wifi_config.sta.password));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
+    apply_ip_mode(s_ssid);
 }
 
 void wifi_manager_set_credentials(const char *ssid, const char *pass)
@@ -191,6 +221,47 @@ static void retry_reset(void)
     if (s_retry_timer) esp_timer_stop(s_retry_timer);
 }
 
+static void set_dns(esp_netif_dns_type_t type, const char *addr)
+{
+    esp_netif_dns_info_t dns = {0};
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+    dns.ip.u_addr.ip4.addr = esp_ip4addr_aton(addr);
+    esp_netif_set_dns_info(s_netif, type, &dns);
+}
+
+/* Decide IP fija o DHCP según la red configurada, ANTES de conectar. Con el
+ * DHCP detenido y la IP cargada, el manejador de ESP-IDF anuncia
+ * IP_EVENT_STA_GOT_IP apenas se asocia, igual que con DHCP, así que el resto
+ * del firmware no nota la diferencia. */
+static void apply_ip_mode(const char *ssid)
+{
+    if (!s_netif) return;
+    if (strncmp(ssid, HOME_SSID_PREFIX, strlen(HOME_SSID_PREFIX)) != 0) {
+        /* Solo si lo detuvimos antes (se cambió de red): en INIT lo arranca
+         * ESP-IDF solo al asociarse. */
+        esp_netif_dhcp_status_t st;
+        if (esp_netif_dhcpc_get_status(s_netif, &st) == ESP_OK && st == ESP_NETIF_DHCP_STOPPED) {
+            esp_netif_dhcpc_start(s_netif);
+        }
+        return;
+    }
+    esp_netif_dhcpc_stop(s_netif);       /* ya detenido -> error inofensivo */
+    esp_netif_ip_info_t ip = {0};
+    ip.ip.addr      = esp_ip4addr_aton(STATIC_IP);
+    ip.gw.addr      = esp_ip4addr_aton(STATIC_GW);
+    ip.netmask.addr = esp_ip4addr_aton(STATIC_MASK);
+    esp_err_t err = esp_netif_set_ip_info(s_netif, &ip);
+    if (err != ESP_OK) {
+        /* Mejor una IP del DHCP que ninguna */
+        ESP_LOGE(TAG, "No se pudo fijar la IP (%s); vuelvo a DHCP", esp_err_to_name(err));
+        esp_netif_dhcpc_start(s_netif);
+        return;
+    }
+    set_dns(ESP_NETIF_DNS_MAIN, STATIC_GW);
+    set_dns(ESP_NETIF_DNS_BACKUP, STATIC_DNS2);
+    ESP_LOGI(TAG, "Red de la casa: IP fija %s", STATIC_IP);
+}
+
 static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
@@ -222,7 +293,7 @@ void wifi_manager_init(void)
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
+    s_netif = esp_netif_create_default_wifi_sta();
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
