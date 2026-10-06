@@ -27,6 +27,9 @@ COMANDOS (lo nuevo)
     volumen+  volumen-  silencio  play  siguiente  anterior
                -> teclas multimedia, como si vinieran de un teclado que las
                   tiene. Las usa el MK-16 en su modo Media.
+    arriba  abajo  izquierda  derecha
+               -> flechas, a la ventana que tenga el foco (en YouTube o VLC,
+                  adelantar, retroceder y volumen del reproductor).
 
   El aviso de GRACIA_S no es decoracion: es la diferencia entre un toque
   accidental en una pantalla tactil y perder lo que estabas haciendo.
@@ -78,7 +81,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-10-06"       # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-10-06b"      # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -120,18 +123,22 @@ COMANDOS = {
     "probar":   None,          # sin efecto, a proposito
 }
 
-# Teclas multimedia: el agente las aprieta como si vinieran de un teclado que
-# las tiene. Andan porque el agente corre en la sesion del usuario (arranca al
+# Teclas que el agente aprieta como si vinieran de un teclado que las tiene:
+# las multimedia y las flechas. Andan porque el agente corre en la sesion del usuario (arranca al
 # iniciar sesion), que es donde las escucha el reproductor que este sonando.
 # Van por el mismo topic con llave que apagar: subirle el volumen a alguien a
 # las 3 de la mañana tampoco es una travesura.
-MULTIMEDIA = {
+TECLAS = {
     "volumen+":  0xAF,   # VK_VOLUME_UP
     "volumen-":  0xAE,   # VK_VOLUME_DOWN
     "silencio":  0xAD,   # VK_VOLUME_MUTE
     "play":      0xB3,   # VK_MEDIA_PLAY_PAUSE
     "siguiente": 0xB0,   # VK_MEDIA_NEXT_TRACK
     "anterior":  0xB1,   # VK_MEDIA_PREV_TRACK
+    "izquierda": 0x25,   # VK_LEFT
+    "arriba":    0x26,   # VK_UP
+    "derecha":   0x27,   # VK_RIGHT
+    "abajo":     0x28,   # VK_DOWN
 }
 
 
@@ -224,9 +231,9 @@ def on_message(client, userdata, msg):
     # automatizaciones de HA enganchadas a ese texto exacto, y el numero no
     # les aporta nada.
     nombre, _, arg = cmd.partition(":")
-    if nombre in MULTIMEDIA and not arg:
+    if nombre in TECLAS and not arg:
         try:
-            apretar(MULTIMEDIA[nombre])
+            apretar(TECLAS[nombre])
             client.publish(T_ACK, nombre + ":ok", qos=1)
         except (OSError, AttributeError) as e:
             log("fallo %s: %s" % (nombre, e))

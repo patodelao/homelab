@@ -11,7 +11,7 @@ la confirmación en la pantalla.
 | | |
 |---|---|
 | Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06** |
-| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16` (v2.1.0, en git) |
+| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16` (v2.2.0, en git) |
 | Se conecta a | el Mac mini, por **RFCOMM** (el "puerto serie" del HC-06), MAC `98:D3:32:70:C8:BE` |
 | Puente | [`teclado_mk16.py`](teclado_mk16.py) → servicio `homelab-teclado` |
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |
@@ -19,16 +19,36 @@ la confirmación en la pantalla.
 
 ## Cómo se usa
 
-Dos **modos**, que se recorren con la tecla MOD. El nombre del modo va en la
-barra de arriba de la pantalla.
+Dos **modos**. Se cambia de uno a otro con **ESC + Bloq Num**: mantener las
+dos a la vez un segundo, ESC primero (una barra muestra cuánto falta). Es la
+misma combinación en los dos modos, y el nombre del modo va en la barra de
+arriba de la pantalla.
 
 ```
       Casa                        Media
-[ESC] [LIV] [PZA] [LED]     [ESC] [LIV] [PZA] [LED]     luces, en los dos
-[NOC] [PEL] [TRB] [OFF]     [VL-] [VL+] [MUT] [PLY]     escenas / volumen del PC
-[ L-] [ L+] [ T-] [ T+]     [ANT] [SIG] [ T-] [ T+]     brillo / pista anterior y siguiente
-[ PC] [BLQ] [APG] [MOD]     [ PC] [BLQ] [APG] [MOD]     PC: encender, bloquear, apagar; modo
+[ESC] [LIV] [PZA] [LED]     [ESC] [LIV] [VL+] [VL-]
+[NOC] [PEL] [TRB] [OFF]     [MUT] [ANT] [PLY] [SIG]
+[ L-] [ L+] [ T-] [ T+]     [ - ] [ T-] [ T+] [PEL]
+[ PC] [BLQ] [APG] [ - ]     [ ^ ] [ < ] [ v ] [ > ]
+                                                       - = libre
 ```
+
+Con ESC apretada, Bloq Num **no** hace lo suyo (en Casa no baja la ampolleta):
+es parte de la combinación. Pasa lo mismo con cualquier otra tecla, y cada
+combinación ESC + tecla se puede asignar en `[combos]` del `teclado.toml`; hoy
+solo está la del modo, y las demás dicen *Sin combo*.
+
+**Media sigue los dibujos de las teclas físicas**: volumen arriba a la
+derecha; silencio, anterior, pausa y siguiente en la segunda fila; la última
+fila tiene flechas (↑ ← ↓ →) y manda **flechas de verdad** al PC, que se
+repiten al mantenerlas (en YouTube o VLC: adelantar, retroceder, volumen del
+reproductor; van a la ventana que tenga el foco). Bloq Num, Z, C y V son
+decoración: Bloq Num queda libre (en Media no hereda el L- de Casa), Z y C
+son el brillo de la tira y V la escena peli. En la pantalla las flechas se ven
+como `^ < v >`, que es lo que traen sus fuentes.
+
+Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
+15 de `[modos.Media]`).
 
 - **Cada tecla confirma lo que pasó de verdad.** La caja grande muestra la
   etiqueta al instante; un momento después la línea de abajo dice *Pieza ON*,
@@ -40,14 +60,15 @@ barra de arriba de la pantalla.
 - **APG pide mantener.** Mientras se aprieta, una barra se llena bajo la caja;
   a los 0,6 s se dispara. Un toque suelto solo muestra *Mantenla*. Apagar un PC
   no puede ser un roce.
-- **Mientras el PC se apaga, APG se vuelve CAN** y la línea de abajo muestra la
-  cuenta (*PC 0:19*). Da igual quién pidió el apagado —el teclado, el HomeDeck,
+- **Mientras el PC se apaga, APG se vuelve CAN** (en Media, la flecha ↓, que
+  está en el mismo lugar) y la línea de abajo muestra la cuenta (*PC 0:19*). Da igual quién pidió el apagado —el teclado, el HomeDeck,
   HA o la voz—: el puente escucha la confirmación del PC, no la orden. Un toque
   a CAN lo cancela; es la tecla que uno tiene bajo el dedo cuando se arrepiente.
 - **ESC es del teclado.** Tocarla muestra el **mapa** del modo actual: la
   pantalla entera como grilla de 4×4 con cada etiqueta en el lugar físico de su
-  tecla, y las que tienen su luz encendida en video inverso. Mantenerla muestra
-  los **datos del equipo** (pulsaciones, encendido, enlace, crc, errores).
+  tecla, y las que tienen su luz encendida en video inverso. Mantenerla sola
+  muestra los **datos del equipo** (pulsaciones, encendido, enlace, crc,
+  errores). Mantenerla con otra tecla arma una **combinación**.
 - La barra de arriba muestra el **modo**, la **hora** del servidor y el estado
   del enlace; sin servidor, vuelve a decir *MK-16*, la hora pasa a `--:--` y el
   icono a una cruz.
@@ -94,10 +115,13 @@ reglas:
 - Si una tecla tiene `mantener`, su toque se dispara al **soltar** (hay que
   esperar a ver si era un toque); si no, al **presionar**, que se siente más
   rápido. Por eso las luces no tienen `mantener`.
-- **Un modo cambia solo las teclas que nombra.** Las luces y la fila del PC no
-  aparecen en `[modos.Media]`, así que son las mismas en los dos. Un modo nuevo
-  es una tabla `[modos.<Nombre>.teclas.N]` más; MOD lo suma al recorrido y HA a
-  su selector.
+- **Un modo cambia solo las teclas que nombra.** En Media queda solo LIV sin
+  nombrar, así que es la misma de Casa. Un modo nuevo es una tabla
+  `[modos.<Nombre>.teclas.N]` más; ESC + Bloq Num lo suma al recorrido y HA
+  a su selector.
+- **Una pulsación es de la tecla que era al presionarla.** Si el mapa cambia
+  con la tecla apretada (APG que pasa a CAN, o un cambio de modo desde HA), su
+  "mantener" y su "soltar" no caen en la tecla nueva.
 
 ### Cómo cambia el mapa por dentro
 
@@ -176,9 +200,10 @@ desde cualquier PC con un monitor serie.
 
 | Teclado → servidor | |
 |---|---|
-| `I,MK-16,2.1.0,<crc>` | al arrancar |
+| `I,MK-16,2.2.0,<crc>` | al arrancar |
 | `K,<id>,<1\|0>,<etiqueta>` | tecla presionada / soltada (`id` = fila × 4 + columna) |
 | `M,<id>` | tecla mantenida 0,6 s (solo las que tienen `mantener` o `repetir`) |
+| `F,<id>` | ESC + tecla mantenidas 1 s: una combinación. La tecla no se mandó como `K` |
 | `S,<pulsaciones>,<errores>` | estadísticas, al arrancar y cada minuto |
 | `?` | el mapa no coincide: pide que se lo reenvíen |
 
@@ -196,8 +221,10 @@ Cuatro decisiones que conviene no deshacer:
 - **El checksum no es adorno.** El HC-06 está en `SoftwareSerial`, que apaga
   las interrupciones mientras transmite cada byte: si llega algo justo cuando el
   teclado manda una tecla, ese byte se corrompe. El teclado descarta la línea
-  dañada. No es teórico: con uso normal se descartaron 7 en los primeros
-  minutos (`sensor.mk_16_lineas_descartadas`).
+  dañada. No es teórico: medido con uso normal, se pierde una línea cada ~9
+  pulsaciones (22 en 197, `sensor.mk_16_lineas_descartadas`). El momento
+  típico es **soltar la tecla justo cuando llega la confirmación** de la
+  acción: las dos cosas pasan unos 100–300 ms después de presionar.
 - **El servidor manda estado, no órdenes.** Como todo se repite en el próximo
   latido, una línea perdida se arregla sola en 5 segundos. Nada de lo que viaja
   hacia el teclado es grave si se pierde.
@@ -277,7 +304,11 @@ Ordenadas por lo que rinden contra lo que cuestan.
   le faltaría saber abrir un puerto serie).
 - **Mover el HC-06 a los pines 8 y 9** (dos cables) y usar `AltSoftSerial`, que
   recibe por timer y no pierde bytes mientras transmite: se acaban las líneas
-  descartadas en vez de taparlas.
+  descartadas en vez de taparlas. Hoy se pierde ~1 aviso cada 9 pulsaciones.
+- Mientras tanto, por software: que el teclado **escuche antes de hablar**
+  (no empezar a mandar una tecla si está entrando una línea; espera a lo sumo
+  ~20 ms). Tapa el caso típico —soltar la tecla justo cuando llega la
+  confirmación— sin tocar el cableado.
 - **Cambiar el PIN 1234 del HC-06** (`AT+PIN`, con el módulo sin conexión). El
   riesgo es chico —las acciones se deciden en el servidor y un intruso solo
   podría escribir en la pantalla—, pero cuesta un minuto.

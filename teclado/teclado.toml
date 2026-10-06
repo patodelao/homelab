@@ -10,6 +10,10 @@
 #   [ 8 ] [ 9 ] [10 ] [11 ]     La ESC (0) es del teclado: tocarla muestra este
 #   [12 ] [13 ] [14 ] [15 ]     mapa en la pantalla; mantenerla, los datos del equipo.
 #
+# ESC también arma COMBINACIONES: mantener ESC y otra tecla a la vez durante
+# 1 segundo (ESC primero). Mientras ESC está abajo, la otra tecla no hace lo
+# suyo. Qué hace cada combinación lo dice [combos], igual en todos los modos.
+#
 # Cada tecla:
 #   etiqueta  hasta 3 letras: lo que muestra la pantalla al apretarla y en el mapa
 #   toque     lo que hace al tocarla
@@ -28,7 +32,9 @@
 #   pc apagar | cancelar | bloquear  órdenes al PC; piden credenciales (teclado.env)
 #   pc volumen+ | volumen- | silencio | play | siguiente | anterior
 #                                    teclas multimedia del PC (pc_agente.py nuevo)
-#   modo siguiente | modo <nombre>   cambia el mapa entero (ver [modos])
+#   pc arriba | abajo | izquierda | derecha
+#                                    flechas del PC, a la ventana con el foco
+#   modo siguiente | modo <nombre>   cambia el mapa entero (ver [modos] y [combos])
 #   mqtt <topic> <payload>           cualquier otra cosa
 #   nada                             no hace nada acá, pero igual llega a HA
 #
@@ -59,13 +65,18 @@ contraste_tarde = 60             # con el sol abajo
 contraste_noche = 8              # a la hora de dormir, a 207 encandila
 noche           = "23:00-07:30"
 
+# Combinaciones con ESC (ESC + tecla N, mantenidas 1 s). Las que no están acá
+# muestran "Sin combo" y llegan igual a HA (labo/nodo/mk16/tecla = "NN_combo").
+[combos]
+8 = "modo siguiente"     # ESC + Bloq Num: cambiar de modo, la misma en todos
+
 # ============================================================================
 # Modo base: las teclas de siempre (su nombre, modo_base, está arriba de todo).
 
 #   [ESC] [LIV] [PZA] [LED]
 #   [NOC] [PEL] [TRB] [OFF]
 #   [ L-] [ L+] [ T-] [ T+]
-#   [ PC] [BLQ] [APG] [MOD]     APG pasa a CAN mientras el PC se está apagando
+#   [ PC] [BLQ] [APG] [ - ]     APG pasa a CAN mientras el PC se está apagando
 
 # ---- Fila 1: las luces, iguales en todos los modos ------------------------
 # Sin "mantener", así prenden al presionar y no al soltar.
@@ -123,7 +134,7 @@ etiqueta = "T+"
 toque    = "luz led brillo +10"
 repetir  = true
 
-# ---- Fila 4: el PC y el cambio de modo -------------------------------------
+# ---- Fila 4: el PC. La esquina queda libre: el modo va con ESC + Bloq Num --
 
 [teclas.12]
 etiqueta = "PC"
@@ -141,43 +152,84 @@ etiqueta = "APG"
 mantener = "pc apagar"
 apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 
-[teclas.15]
-etiqueta = "MOD"
-toque    = "modo siguiente"
-
 # ============================================================================
 # Modos extra. Cada uno cambia SOLO las teclas que nombra; las demás quedan
-# como en el modo base. La tecla MOD los recorre en este orden, y Home
+# como en el modo base. ESC + Bloq Num los recorre en este orden, y Home
 # Assistant los muestra como un selector (select.mk_16_modo).
 
-#   Media:
-#   [ESC] [LIV] [PZA] [LED]
-#   [VL-] [VL+] [MUT] [PLY]
-#   [ANT] [SIG] [ T-] [ T+]
-#   [ PC] [BLQ] [APG] [MOD]
+#   Media: sigue los dibujos de las teclas.
+#   [ESC] [LIV] [VL+] [VL-]     volumen del PC (las dos de la derecha)
+#   [MUT] [ANT] [PLY] [SIG]     silencio, anterior, pausa, siguiente
+#   [ - ] [ T-] [ T+] [PEL]     Bloq Num libre; Z/C/V son decoración
+#   [ ^ ] [ < ] [ v ] [ > ]     flechas de verdad al PC, en el orden de las teclas
+#
+#   Las flechas se repiten al mantenerlas: ← → adelantan o retroceden en YouTube o VLC.
+#   Van a la ventana que tenga el foco, como las de cualquier teclado.
 
-[modos.Media.teclas.4]
-etiqueta = "VL-"
-toque    = "pc volumen-"
-repetir  = true
-
-[modos.Media.teclas.5]
+[modos.Media.teclas.2]
 etiqueta = "VL+"
 toque    = "pc volumen+"
 repetir  = true
 
-[modos.Media.teclas.6]
+[modos.Media.teclas.3]
+etiqueta = "VL-"
+toque    = "pc volumen-"
+repetir  = true
+
+[modos.Media.teclas.4]
 etiqueta = "MUT"
 toque    = "pc silencio"
 
-[modos.Media.teclas.7]
-etiqueta = "PLY"
-toque    = "pc play"
-
-[modos.Media.teclas.8]
+[modos.Media.teclas.5]
 etiqueta = "ANT"
 toque    = "pc anterior"
 
-[modos.Media.teclas.9]
+[modos.Media.teclas.6]
+etiqueta = "PLY"
+toque    = "pc play"
+
+[modos.Media.teclas.7]
 etiqueta = "SIG"
 toque    = "pc siguiente"
+
+# Libre: sin esto heredaría el L- de Casa.
+[modos.Media.teclas.8]
+etiqueta = ""
+toque    = "nada"
+
+[modos.Media.teclas.9]
+etiqueta = "T-"
+toque    = "luz led brillo -10"
+repetir  = true
+
+[modos.Media.teclas.10]
+etiqueta = "T+"
+toque    = "luz led brillo +10"
+repetir  = true
+
+[modos.Media.teclas.11]
+etiqueta = "PEL"
+toque    = "escena modo_peli"
+
+[modos.Media.teclas.12]
+etiqueta = "^"
+toque    = "pc arriba"
+repetir  = true
+
+[modos.Media.teclas.13]
+etiqueta = "<"
+toque    = "pc izquierda"
+repetir  = true
+
+# Mientras el PC se apaga, esta flecha cancela: es el mismo lugar físico que
+# APG en Casa, así el dedo va al mismo sitio en los dos modos.
+[modos.Media.teclas.14]
+etiqueta = "v"
+toque    = "pc abajo"
+repetir  = true
+apagando = { etiqueta = "CAN", toque = "pc cancelar" }
+
+[modos.Media.teclas.15]
+etiqueta = ">"
+toque    = "pc derecha"
+repetir  = true

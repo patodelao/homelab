@@ -22,7 +22,7 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | Topic | Dir | Qué |
 |---|---|---|
 | `labo/nodo/pc/estado` | → | `online` / `offline`, retenido, con Last Will |
-| `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` · multimedia: `volumen+` · `volumen-` · `silencio` · `play` · `siguiente` · `anterior` |
+| `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` · multimedia: `volumen+` · `volumen-` · `silencio` · `play` · `siguiente` · `anterior` · flechas: `arriba` · `abajo` · `izquierda` · `derecha` |
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |
 | `labo/nodo/pc/permiso` | ← | permiso firmado para entrar a la sesión: lo publica el **HomeDeck**, retenido; lo consume `guardia.py` |
 | `labo/nodo/pc/wol` | → | lo publica **HA**, no el agente: `enviado` · `encendido` · `sin_aviso` · `ya_encendido` (ver *Encenderlo*) |
@@ -31,18 +31,20 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 —reloj → broker → PC— **sin apagar el PC de verdad**. Es la forma de probar
 esto sin quedarse sin máquina en el medio de la prueba.
 
-### Las teclas multimedia
+### Las teclas multimedia y las flechas
 
-Desde el 06-10-2026 (`VERSION = "2026-10-06"`) el agente **aprieta** teclas
-multimedia como si vinieran de un teclado que las tiene (`keybd_event`, sin
-dependencias). Funcionan porque el agente corre en la sesión del usuario, que
+Desde el 06-10-2026 (`VERSION = "2026-10-06b"`) el agente **aprieta** teclas
+multimedia y flechas como si vinieran de un teclado que las tiene
+(`keybd_event`, sin dependencias). Las flechas van a la ventana que tenga el
+foco, igual que las de un teclado de verdad. Funcionan porque el agente corre en la sesión del usuario, que
 es donde las escucha el reproductor que esté sonando. Las usa el **MK-16** en
 su modo *Media* ([`teclado/`](../teclado/README.md)).
 
 Van por el mismo topic con llave que el apagado: el ACL ya lo protegía, y
 subirle el volumen a alguien a las 3 de la mañana tampoco es una travesura. Un
 agente anterior contesta `desconocido:volumen+`, y el teclado lo muestra como
-*Ag. viejo* en vez de culpar a la red. Probado: `volumen+:ok`, `volumen-:ok`.
+*Ag. viejo* en vez de culpar a la red. Probado: `volumen+:ok`, `volumen-:ok`,
+`izquierda:ok`, `derecha:ok`.
 
 ## Encenderlo: Wake-on-LAN desde Home Assistant
 

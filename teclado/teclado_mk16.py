@@ -9,6 +9,7 @@ sin WiFi.
 
   Teclado -> servidor  K,<id>,<1|0>,<etiqueta>   tecla presionada / soltada
                        M,<id>                    tecla mantenida
+                       F,<id>                    ESC + tecla mantenidas 1 s
                        I,<nombre>,<versión>,<crc>  al arrancar
                        S,<pulsaciones>,<errores> estadísticas, cada minuto
                        ?                         pide el mapa de nuevo
@@ -24,8 +25,10 @@ Qué hace con eso:
   - Traduce cada tecla a una acción según teclado.toml: luces directo a sus
     puentes (como el HomeDeck: andan aunque HA esté caído), escenas por
     labo/escena/set y órdenes al PC por labo/nodo/pc/cmd, multimedia incluida.
-  - Modos: el mapa cambia entero con una tecla (Casa, Media...). El modo vive
-    acá, no en el teclado, y HA lo ve y lo cambia como un selector.
+  - Modos: el mapa cambia entero (Casa, Media...) con ESC + Bloq Num. El modo
+    vive acá, no en el teclado, y HA lo ve y lo cambia como un selector.
+  - Combinaciones: ESC + otra tecla, mantenidas 1 s. Qué hace cada una lo
+    dice [combos] en teclado.toml; son iguales en todos los modos.
   - Le devuelve al teclado el resultado REAL de cada acción ("Pieza ON" recién
     cuando el puente de la luz confirma), qué teclas tienen su luz encendida,
     la hora, las alertas del bus y la cuenta del apagado del PC, la pida quien
@@ -58,7 +61,7 @@ MAC     = os.environ.get("MK16_MAC", "98:D3:32:70:C8:BE")   # el HC-06
 CANAL   = int(os.environ.get("MK16_CANAL", "1"))           # canal RFCOMM del SPP
 BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
-VERSION = "2026-10-06b"
+VERSION = "2026-10-06d"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -200,19 +203,31 @@ def cargar_mapa(ruta):
             raise ValueError(f"modo '{nombre}': nombre vacío o repetido (hasta 8 letras)")
         modos[corto] = leer_teclas(d.get("teclas", {}), f"modo {corto}, ")
 
+    combos = {}
+    for clave, texto in datos.get("combos", {}).items():
+        try:
+            n = int(clave)
+        except ValueError:
+            n = 0
+        if not 1 <= n < N_TECLAS:
+            raise ValueError(f"combo {clave}: el número de tecla va de 1 a 15")
+        combos[n] = leer_accion(texto, f"combo ESC + {n}")
+
     cfg = {
         "teclas": leer_teclas(datos.get("teclas", {}), ""),
+        "combos": combos,                 # ESC + tecla, iguales en todos los modos
         "modos": modos,                   # el primero es el base, sin cambios
         "luces": datos.get("luces", {}),
         "escenas": datos.get("escenas", {}),
         "pantalla": datos.get("pantalla", {}),
     }
-    for teclas in [cfg["teclas"], *modos.values()]:
-        for t in teclas.values():
-            for accion in (t.toque, t.mantener):
-                if accion and accion[0] == "modo" and accion[1] != "siguiente" \
-                        and accion[1] not in modos:
-                    raise ValueError(f"tecla {t.id}: no hay un modo '{accion[1]}'")
+    acciones = [(f"tecla {t.id}", a) for teclas in [cfg["teclas"], *modos.values()]
+                for t in teclas.values() for a in (t.toque, t.mantener)]
+    acciones += [(f"combo ESC + {n}", a) for n, a in combos.items()]
+    for donde, accion in acciones:
+        if accion and accion[0] == "modo" and accion[1] != "siguiente" \
+                and accion[1] not in modos:
+            raise ValueError(f"{donde}: no hay un modo '{accion[1]}'")
     return cfg
 
 
@@ -265,7 +280,9 @@ def leer_luz(luz, payload):
 
 ACK_PC = {"apagar:ok": "PC apaga", "cancelar:ok": "Cancelado", "bloquear:ok": "PC bloq.",
           "volumen+:ok": "Vol +", "volumen-:ok": "Vol -", "silencio:ok": "Silencio",
-          "play:ok": "Play/Pausa", "siguiente:ok": "Siguiente", "anterior:ok": "Anterior"}
+          "play:ok": "Play/Pausa", "siguiente:ok": "Siguiente", "anterior:ok": "Anterior",
+          "arriba:ok": "Arriba", "abajo:ok": "Abajo", "izquierda:ok": "Izquierda",
+          "derecha:ok": "Derecha"}
 WOL_PC = {"enviado": "PC: WoL", "ya_encendido": "PC ya on",
           "encendido": "PC listo", "sin_aviso": "PC sin av."}
 
@@ -291,6 +308,7 @@ class Puente:
         self.activas_enviadas = None
         self.contraste_enviado = None
         self.armadas = set()      # teclas con "mantener" esperando a ver qué pasa
+        self.en_curso = {}        # id -> la Tecla que era al presionarla
         self.repeticiones = {}    # id -> tarea que repite el toque
         self.esperas = []         # (topic, condición, futuro)
         self.tareas = set()       # acciones en curso (asyncio solo guarda referencias débiles)
@@ -605,32 +623,50 @@ class Puente:
 
     # ---------- teclas ----------
 
+    # Una pulsación es de la tecla que era AL PRESIONARLA. Si el mapa cambia
+    # mientras sigue apretada (la propia MOD, o un apagado que convierte APG en
+    # CAN), el "mantener" y el "soltar" no pueden caer en la tecla nueva: si
+    # no, mantener MOD un segundo empezaría a repetir lo que haya en ese lugar
+    # en el otro modo.
+
     async def al_tecla(self, n, presionada):
         if not 0 < n < N_TECLAS:
             raise ValueError(f"tecla {n}")
-        t = self.teclas.get(n)
         if presionada:
+            t = self.en_curso[n] = self.teclas.get(n)
             if t and t.mantener:
                 self.armadas.add(n)       # el toque se decide al soltar
             else:
-                await self.disparar(n, "toque")
+                await self.disparar(n, "toque", t)
         else:
+            t = self.en_curso.pop(n, None)
             tarea = self.repeticiones.pop(n, None)
             if tarea:
                 tarea.cancel()
             if n in self.armadas:         # soltada antes de llegar a "mantener"
                 self.armadas.discard(n)
-                await self.disparar(n, "toque")
+                await self.disparar(n, "toque", t)
 
     async def al_mantener(self, n):
-        t = self.teclas.get(n)
+        t = self.en_curso.get(n)
         if not t:
             return
         if t.mantener and n in self.armadas:
             self.armadas.discard(n)
-            await self.disparar(n, "mantener")
+            await self.disparar(n, "mantener", t)
         elif t.repetir and n not in self.repeticiones:
             self.repeticiones[n] = asyncio.create_task(self.repetir(t))
+
+    async def al_combinacion(self, n):
+        """ESC + tecla n, mantenidas 1 s. El teclado no mandó la tecla n como
+        tecla normal: solo esto."""
+        if self.mqtt:
+            await self.mqtt.publish(T_TECLA, f"{n:02d}_combo")
+        accion = self.cfg["combos"].get(n)
+        if accion:
+            await self.ejecutar(accion)
+        else:
+            await self.aviso("Sin combo")
 
     async def repetir(self, t):
         try:
@@ -640,10 +676,9 @@ class Puente:
         finally:
             self.repeticiones.pop(t.id, None)
 
-    async def disparar(self, n, gesto):
+    async def disparar(self, n, gesto, t):
         if self.mqtt:
             await self.mqtt.publish(T_TECLA, f"{n:02d}_{gesto}")
-        t = self.teclas.get(n)
         accion = (t.toque if gesto == "toque" else t.mantener) if t else None
         if accion:
             # en una tarea aparte: esperar la confirmación no frena las teclas
@@ -787,6 +822,8 @@ class Puente:
             await self.al_tecla(int(campos[1]), campos[2] == "1")
         elif campos[0] == "M" and len(campos) >= 2:
             await self.al_mantener(int(campos[1]))
+        elif campos[0] == "F" and len(campos) >= 2:
+            await self.al_combinacion(int(campos[1]))
         elif campos[0] == "S" and len(campos) >= 3:
             if self.mqtt:
                 await self.mqtt.publish(f"{T_SENSOR}/pulsaciones", str(int(campos[1])), retain=True)
@@ -840,6 +877,7 @@ class Puente:
                 for tarea in self.repeticiones.values():
                     tarea.cancel()
                 self.armadas.clear()
+                self.en_curso.clear()
                 writer.close()
                 if self.mqtt:
                     await self.mqtt.publish(T_STATUS, "offline", retain=True)
