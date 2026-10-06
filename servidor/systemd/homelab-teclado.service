@@ -1,0 +1,18 @@
+[Unit]
+Description=Home-lab puente Bluetooth<->MQTT del teclado MK-16
+After=bluetooth.service mosquitto.service network-online.target
+Wants=bluetooth.service
+
+[Service]
+# RFCOMM no pide root (a diferencia del BLE de la tira, que va por DBus): el
+# emparejamiento lo guarda BlueZ para todo el sistema y el kernel lo usa solo.
+User=macmini
+# MQTT_USER / MQTT_PASS para las teclas del PC (el ACL no deja a los anónimos).
+# Sin el archivo el puente arranca igual, y esas teclas dicen "Sin clave".
+EnvironmentFile=-/home/macmini/homelab/teclado.env
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/teclado_mk16.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

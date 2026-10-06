@@ -1,0 +1,123 @@
+# teclado.toml — qué hace cada tecla del MK-16.
+#
+# Lo lee teclado_mk16.py en el servidor y se RECARGA SOLO al guardarlo: el
+# teclado recibe las etiquetas nuevas en menos de 5 segundos, sin reiniciar el
+# servicio ni reflashear nada. Si el archivo queda con un error, el puente lo
+# dice en el log (journalctl -u homelab-teclado) y sigue con el mapa anterior.
+#
+#   [ESC] [ 1 ] [ 2 ] [ 3 ]     número = fila × 4 + columna
+#   [ 4 ] [ 5 ] [ 6 ] [ 7 ]
+#   [ 8 ] [ 9 ] [10 ] [11 ]     La ESC (0) es del teclado: tocarla muestra este
+#   [12 ] [13 ] [14 ] [15 ]     mapa en la pantalla; mantenerla, los datos del equipo.
+#
+# Cada tecla:
+#   etiqueta  hasta 3 letras: lo que muestra la pantalla al apretarla y en el mapa
+#   toque     lo que hace al tocarla
+#   mantener  lo que hace al mantenerla 0,6 s (la pantalla muestra una barra).
+#             Si una tecla tiene "mantener", su toque se dispara al SOLTAR;
+#             si no, al presionar, que se siente más rápido.
+#   repetir   true: el toque se repite mientras siga apretada (para el brillo)
+#
+# Acciones:
+#   luz <slug> alternar | encender | apagar
+#   luz <slug> brillo +10 | -10      en %; solo las luces con brillo
+#   luces apagar                     las de [luces], directo a sus puentes
+#   escena <nombre>                  un script de HA, por labo/escena/set
+#   pc apagar | cancelar | bloquear  pide credenciales del broker (teclado.env)
+#   mqtt <topic> <payload>           cualquier otra cosa
+#   nada                             no hace nada acá, pero igual llega a HA
+#
+# Todas las teclas, tengan acción o no, aparecen en Home Assistant como
+# disparadores del dispositivo "MK-16" (tecla_NN pulsada / mantenida).
+
+# Nombre corto de cada luz en los avisos de la pantalla (10 letras en total).
+[luces]
+ampolleta = "Living"
+luz_pieza = "Pieza"
+led       = "Tira"
+
+# Nombre de cada escena en el aviso que confirma que se pidió.
+[escenas]
+buenas_noches   = "Noches"
+modo_peli       = "Peli"
+modo_escritorio = "Trabajo"
+
+[pantalla]
+contraste       = 207            # 0-255
+contraste_noche = 8              # a oscuras, la OLED a 207 encandila
+noche           = "23:00-07:30"
+
+# ---- Fila 1: las luces ----------------------------------------------------
+# Sin "mantener", así prenden al presionar y no al soltar.
+
+[teclas.1]
+etiqueta = "LIV"
+toque    = "luz ampolleta alternar"
+
+[teclas.2]
+etiqueta = "PZA"
+toque    = "luz luz_pieza alternar"
+
+[teclas.3]
+etiqueta = "LED"
+toque    = "luz led alternar"
+
+# ---- Fila 2: escenas --------------------------------------------------------
+
+[teclas.4]
+etiqueta = "NOC"
+toque    = "escena buenas_noches"
+
+[teclas.5]
+etiqueta = "PEL"
+toque    = "escena modo_peli"
+
+[teclas.6]
+etiqueta = "TRB"
+toque    = "escena modo_escritorio"
+
+# Apagar una luz de más se deshace con un toque: no pide mantener.
+[teclas.7]
+etiqueta = "OFF"
+toque    = "luces apagar"
+
+# ---- Fila 3: brillo, se repite mientras se mantiene ------------------------
+
+[teclas.8]
+etiqueta = "L-"
+toque    = "luz ampolleta brillo -10"
+repetir  = true
+
+[teclas.9]
+etiqueta = "L+"
+toque    = "luz ampolleta brillo +10"
+repetir  = true
+
+[teclas.10]
+etiqueta = "T-"
+toque    = "luz led brillo -10"
+repetir  = true
+
+[teclas.11]
+etiqueta = "T+"
+toque    = "luz led brillo +10"
+repetir  = true
+
+# ---- Fila 4: el PC de escritorio -------------------------------------------
+
+[teclas.12]
+etiqueta = "PC"
+toque    = "escena encender_pc"     # Wake-on-LAN, lo manda HA
+
+[teclas.13]
+etiqueta = "BLQ"
+toque    = "pc bloquear"
+
+# Apagar un PC no puede ser un roce: solo al mantener, y Windows igual da 20 s.
+[teclas.14]
+etiqueta = "APG"
+mantener = "pc apagar"
+
+[teclas.15]
+etiqueta = "CAN"
+toque    = "pc cancelar"

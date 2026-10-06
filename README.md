@@ -20,6 +20,7 @@ Assistant** y un **broker MQTT**, y los dispositivos de la casa controlados
 | Tira LED ELK-BLEDOM | escritorio | Bluetooth desde el servidor | `light.tira_led` | [`led/`](led) |
 | Nodo relé ESP-01S | *(sin instalar)* | WiFi, MQTT | `light.rele` | [`nodos/esp01_relay/`](nodos/esp01_relay) |
 | **HomeDeck** (control de escritorio) | escritorio | WiFi, MQTT | nodo `homedeck` | [`nodos/homedeck/`](nodos/homedeck) |
+| **MK-16** (teclado de 16 teclas) | escritorio | Bluetooth clásico desde el servidor | dispositivo `MK-16` | [`teclado/`](teclado) |
 
 Para **sumar una luz o un interruptor Smart Life**:
 [`tuya/AGREGAR-AMPOLLETA.txt`](tuya/AGREGAR-AMPOLLETA.txt) (~5 minutos).
@@ -34,9 +35,10 @@ Para **sumar una luz o un interruptor Smart Life**:
 | Pieza | Al atardecer la tira sube sola **de casi apagada al máximo en dos horas**; si el monitor se enciende tarde, se suma a la altura que corresponde |
 | Escritorio | Cuando arranca la cuenta regresiva de apagado del PC, la tira se pone **roja parpadeando** como una baliza; si se cancela, vuelve a como estaba |
 
-Y se puede mandar de tres formas: por **voz** ([`voz/`](voz/README.md)), desde el
-**panel de HA** en el celular, o desde el **HomeDeck** sobre el escritorio
-([`nodos/homedeck/`](nodos/homedeck/README.md)).
+Y se puede mandar de cuatro formas: por **voz** ([`voz/`](voz/README.md)), desde
+el **panel de HA** en el celular, desde el **HomeDeck** sobre el escritorio
+([`nodos/homedeck/`](nodos/homedeck/README.md)), o con las teclas del **MK-16**,
+que le habla al servidor por Bluetooth ([`teclado/`](teclado/README.md)).
 
 El detalle de cada una, y cómo se calcula "hay alguien en casa", está en
 [`homeassistant/README.md`](homeassistant/README.md).
@@ -94,6 +96,7 @@ Sin reserva, y no la necesitan:
 | [`mosquitto/`](mosquitto) | Configuración del broker: anónimos en la LAN, con llave sobre las órdenes a los PC |
 | [`tuya/`](tuya) | Puentes de luces e interruptores Smart Life + ayudante de alta |
 | [`led/`](led) | Puente Bluetooth de la tira LED |
+| [`teclado/`](teclado) | Puente Bluetooth del teclado MK-16 y su mapa de teclas |
 | [`push/`](push) | Reenvío de alertas al celular (ntfy) |
 | [`monitor/`](monitor) | Salud del servidor (temperatura, CPU, disco) por MQTT |
 | [`logger/`](logger) | Registro de sensores a CSV |

@@ -23,6 +23,7 @@ RetroPie (ver [`../retropie/`](../retropie)).
 | `homelab-tuya` | Ampolleta del living (Tuya v3.5) → `light.ampolleta` |
 | `homelab-tuya-switch@luz_pieza` | Interruptor de la pieza (Tuya v3.3) → `light.luz_pieza` |
 | `homelab-led` | Tira LED por Bluetooth (ELK-BLEDOM) → `light.tira_led` |
+| `homelab-teclado` | Teclado MK-16 por Bluetooth clásico (RFCOMM) → dispositivo **MK-16** en HA (ver [`../teclado/`](../teclado/README.md)) |
 | `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
 | `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor** |
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
@@ -190,6 +191,11 @@ sudo tailscale up --hostname=homelab --accept-dns=false
   sistema) y no hay integración `bluetooth` configurada.
 - Temperatura: el Mac tiene un único sensor, `thermal_zone0` = `x86_pkg_temp`
   (CPU), que es justo el que lee el monitor.
+- **Un adaptador, dos Bluetooth.** El BT 4.0 del Mac es dual: maneja la tira
+  por BLE y el teclado MK-16 por Bluetooth clásico **a la vez**, sin pisarse.
+  El teclado está **emparejado** (PIN 1234) y eso vive en `/var/lib/bluetooth`:
+  reinstalar Debian lo borra y hay que emparejarlo de nuevo (pasos en
+  [`../teclado/`](../teclado/README.md#reconstruir-desde-cero)).
 - **Tira LED y conexiones BLE "fantasma":** si el puente muere sin desconectar
   (reinicio del servicio, corte, deploy), BlueZ deja la tira conectada; con una
   conexión abierta la tira **deja de anunciarse** y el puente nuevo no la

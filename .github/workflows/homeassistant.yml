@@ -65,4 +65,4 @@ jobs:
       # mordió: un f-string mal cerrado que solo se descubre al reiniciar el
       # servicio en el servidor.
       - name: Compilar los .py del home-lab
-        run: python -m compileall -q tuya led push monitor logger pc camara
+        run: python -m compileall -q tuya led push monitor logger pc camara teclado
