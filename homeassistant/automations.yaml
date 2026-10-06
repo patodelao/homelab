@@ -489,3 +489,63 @@
       payload: "{{ states('binary_sensor.alguien_en_casa') }}"
       retain: true
   mode: single
+
+# --- El sol al bus -----------------------------------------------------------
+# Para los que no le pueden preguntar a HA: el puente del MK-16 baja el
+# contraste de la pantalla cuando se pone el sol, y el HomeDeck lo puede usar
+# para su modo noche. Retenido: el que se conecta despues lo recibe igual.
+#
+# "to: ~" dispara solo cuando cambia el ESTADO (arriba/abajo). Sin eso, sun.sun
+# dispararia cada pocos minutos, cada vez que se le mueven la elevacion y el
+# azimut, que son atributos.
+- id: publicar_sol
+  alias: Bus - publicar si el sol esta arriba o abajo
+  triggers:
+  - trigger: state
+    entity_id: sun.sun
+    to: ~
+  - trigger: homeassistant
+    event: start
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/estado/sol
+      payload: "{{ 'arriba' if is_state('sun.sun', 'above_horizon') else 'abajo' }}"
+      retain: true
+  mode: single
+
+# --- MK-16: sin enlace con el PC encendido -----------------------------------
+# El teclado sin enlace no siempre es una falla: si se alimenta del USB del PC,
+# con el PC apagado esta apagado y punto. Con el PC encendido hace rato, en
+# cambio, ya deberia haber enlazado (tarda ~10 s): si no, se perdio el
+# emparejamiento, se colgo el HC-06 o el puente. Dos disparadores para cubrir
+# los dos ordenes posibles: el teclado se cae con el PC prendido, o el PC
+# prende y el teclado nunca aparece.
+- id: teclado_sin_enlace
+  alias: Salud - el MK-16 no enlaza con el PC encendido
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.mk_16_enlace
+    to: 'off'
+    for: '00:15:00'
+  - trigger: state
+    entity_id: binary_sensor.pc_escritorio
+    to: 'on'
+    for: '00:15:00'
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.mk_16_enlace
+    state: 'off'
+    for: '00:15:00'
+  - condition: state
+    entity_id: binary_sensor.pc_escritorio
+    state: 'on'
+    for: '00:15:00'
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/alerta/teclado
+      payload: >
+        {"origen": "MK-16", "nivel": "aviso",
+         "msg": "El teclado no enlaza con el servidor (PC encendido hace 15 min)"}
+  mode: single

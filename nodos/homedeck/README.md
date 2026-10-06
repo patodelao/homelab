@@ -335,6 +335,8 @@ bus de alertas como todos: de eso se trata que el bus sea agnóstico.
 ## Pendientes
 
 - Que el reloj sepa del sol: hoy su modo noche usa horas fijas, justo lo que le
-  sacamos a las luces. Necesita que HA publique el atardecer al bus.
+  sacamos a las luces. El dato ya está en el bus desde el 06-10-2026: HA publica
+  `arriba` / `abajo`, retenido, en `labo/estado/sol` (automatización
+  `publicar_sol`). Falta que el firmware lo lea.
 - Mostrar la cuenta regresiva del PC cuando el apagado se dispara desde HA o
   por voz: hoy el reloj sólo lo sabe si la orden salió de él.

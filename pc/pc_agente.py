@@ -24,6 +24,9 @@ COMANDOS (lo nuevo)
     bloquear   -> bloquea la sesion (pantalla de login)
     probar     -> NO hace nada: solo contesta por el ack. Sirve para verificar
                   el camino completo sin apagar el PC de verdad.
+    volumen+  volumen-  silencio  play  siguiente  anterior
+               -> teclas multimedia, como si vinieran de un teclado que las
+                  tiene. Las usa el MK-16 en su modo Media.
 
   El aviso de GRACIA_S no es decoracion: es la diferencia entre un toque
   accidental en una pantalla tactil y perder lo que estabas haciendo.
@@ -75,7 +78,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-09-30"       # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-10-06"       # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -116,6 +119,29 @@ COMANDOS = {
     "bloquear": ["rundll32.exe", "user32.dll,LockWorkStation"],
     "probar":   None,          # sin efecto, a proposito
 }
+
+# Teclas multimedia: el agente las aprieta como si vinieran de un teclado que
+# las tiene. Andan porque el agente corre en la sesion del usuario (arranca al
+# iniciar sesion), que es donde las escucha el reproductor que este sonando.
+# Van por el mismo topic con llave que apagar: subirle el volumen a alguien a
+# las 3 de la mañana tampoco es una travesura.
+MULTIMEDIA = {
+    "volumen+":  0xAF,   # VK_VOLUME_UP
+    "volumen-":  0xAE,   # VK_VOLUME_DOWN
+    "silencio":  0xAD,   # VK_VOLUME_MUTE
+    "play":      0xB3,   # VK_MEDIA_PLAY_PAUSE
+    "siguiente": 0xB0,   # VK_MEDIA_NEXT_TRACK
+    "anterior":  0xB1,   # VK_MEDIA_PREV_TRACK
+}
+
+
+def apretar(vk):
+    """Una pulsacion de una tecla virtual: bajarla y soltarla."""
+    import ctypes                           # solo Windows; en otro lado, AttributeError
+    user32 = ctypes.windll.user32
+    user32.keybd_event(vk, 0, 0x1, 0)       # KEYEVENTF_EXTENDEDKEY
+    user32.keybd_event(vk, 0, 0x1 | 0x2, 0) # ... | KEYEVENTF_KEYUP
+
 
 # Botones que HA crea solo. El de apagar va con device_class "restart"... no:
 # HA no tiene uno para apagar, asi que van sin clase y con icono propio.
@@ -198,6 +224,15 @@ def on_message(client, userdata, msg):
     # automatizaciones de HA enganchadas a ese texto exacto, y el numero no
     # les aporta nada.
     nombre, _, arg = cmd.partition(":")
+    if nombre in MULTIMEDIA and not arg:
+        try:
+            apretar(MULTIMEDIA[nombre])
+            client.publish(T_ACK, nombre + ":ok", qos=1)
+        except (OSError, AttributeError) as e:
+            log("fallo %s: %s" % (nombre, e))
+            client.publish(T_ACK, nombre + ":error", qos=1)
+        return
+
     if nombre == "apagar" and arg:
         try:
             segundos = max(GRACIA_MIN, min(GRACIA_MAX, int(arg)))

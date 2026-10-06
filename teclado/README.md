@@ -11,38 +11,50 @@ la confirmación en la pantalla.
 | | |
 |---|---|
 | Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06** |
-| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16` (v2.0.0) |
+| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16` (v2.1.0, en git) |
 | Se conecta a | el Mac mini, por **RFCOMM** (el "puerto serie" del HC-06), MAC `98:D3:32:70:C8:BE` |
 | Puente | [`teclado_mk16.py`](teclado_mk16.py) → servicio `homelab-teclado` |
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |
-| Aparece en HA | como el dispositivo **MK-16**: un sensor de enlace y un disparador por tecla |
+| Aparece en HA | como el dispositivo **MK-16**: enlace, modo, pulsaciones y un disparador por tecla |
 
 ## Cómo se usa
 
+Dos **modos**, que se recorren con la tecla MOD. El nombre del modo va en la
+barra de arriba de la pantalla.
+
 ```
-[ESC] [LIV] [PZA] [LED]     luces: alternan al presionar
-[NOC] [PEL] [TRB] [OFF]     escenas de HA y "apagar todo"
-[ L-] [ L+] [ T-] [ T+]     brillo de ampolleta y tira; mantenidas, se repiten
-[ PC] [BLQ] [APG] [CAN]     PC: encender, bloquear, apagar (mantener), cancelar
+      Casa                        Media
+[ESC] [LIV] [PZA] [LED]     [ESC] [LIV] [PZA] [LED]     luces, en los dos
+[NOC] [PEL] [TRB] [OFF]     [VL-] [VL+] [MUT] [PLY]     escenas / volumen del PC
+[ L-] [ L+] [ T-] [ T+]     [ANT] [SIG] [ T-] [ T+]     brillo / pista anterior y siguiente
+[ PC] [BLQ] [APG] [MOD]     [ PC] [BLQ] [APG] [MOD]     PC: encender, bloquear, apagar; modo
 ```
 
 - **Cada tecla confirma lo que pasó de verdad.** La caja grande muestra la
   etiqueta al instante; un momento después la línea de abajo dice *Pieza ON*,
-  *Living 40%* o *PC apaga* — recién cuando el puente de la luz o el agente del
-  PC contestaron. Si nadie contesta dice *Pieza ?* o *PC no resp*, y si la
-  luz está desconectada, *Tira n/d*, sin mandar nada.
+  *Living 40%*, *Vol +* o *PC apaga* — recién cuando el puente de la luz o el
+  agente del PC contestaron. Si nadie contesta dice *Pieza ?* o *PC no resp*;
+  si la luz está desconectada, *Tira n/d*, sin mandar nada; si el agente del PC
+  no conoce la orden, *Ag. viejo*.
+- **Brillo y volumen se repiten** mientras la tecla siga apretada.
 - **APG pide mantener.** Mientras se aprieta, una barra se llena bajo la caja;
   a los 0,6 s se dispara. Un toque suelto solo muestra *Mantenla*. Apagar un PC
   no puede ser un roce.
-- **ESC es del teclado.** Tocarla muestra el **mapa**: la pantalla entera se
-  vuelve una grilla de 4×4 con cada etiqueta en el lugar físico de su tecla, y
-  las que tienen su luz encendida en video inverso. Mantenerla muestra los
-  **datos del equipo** (pulsaciones, encendido, enlace, crc del mapa, errores).
-- La barra de arriba muestra la **hora** del servidor y el estado del enlace;
-  sin servidor, la hora pasa a `--:--` y el icono a una cruz.
+- **Mientras el PC se apaga, APG se vuelve CAN** y la línea de abajo muestra la
+  cuenta (*PC 0:19*). Da igual quién pidió el apagado —el teclado, el HomeDeck,
+  HA o la voz—: el puente escucha la confirmación del PC, no la orden. Un toque
+  a CAN lo cancela; es la tecla que uno tiene bajo el dedo cuando se arrepiente.
+- **ESC es del teclado.** Tocarla muestra el **mapa** del modo actual: la
+  pantalla entera como grilla de 4×4 con cada etiqueta en el lugar físico de su
+  tecla, y las que tienen su luz encendida en video inverso. Mantenerla muestra
+  los **datos del equipo** (pulsaciones, encendido, enlace, crc, errores).
+- La barra de arriba muestra el **modo**, la **hora** del servidor y el estado
+  del enlace; sin servidor, vuelve a decir *MK-16*, la hora pasa a `--:--` y el
+  icono a una cruz.
 - **Las alertas del bus** (`labo/alerta/#`) despiertan la pantalla y quedan en
   video inverso hasta la próxima tecla.
-- De noche (23:00–07:30) la pantalla baja el contraste sola.
+- **El contraste baja en dos pasos:** cuando se pone el sol (60) y a la hora de
+  dormir, 23:00–07:30 (8).
 
 ## Por qué Bluetooth directo al Mac mini
 
@@ -76,23 +88,56 @@ en el log y sigue con el mapa anterior:
 ssh homelab "journalctl -u homelab-teclado -n 20 -o cat"
 ```
 
-Las acciones posibles están explicadas al principio del propio archivo. La
-regla de oro: si una tecla tiene `mantener`, su toque se dispara al **soltar**
-(hay que esperar a ver si era un toque); si no, al **presionar**, que se siente
-más rápido. Por eso las luces no tienen `mantener`.
+Las acciones posibles están explicadas al principio del propio archivo. Dos
+reglas:
+
+- Si una tecla tiene `mantener`, su toque se dispara al **soltar** (hay que
+  esperar a ver si era un toque); si no, al **presionar**, que se siente más
+  rápido. Por eso las luces no tienen `mantener`.
+- **Un modo cambia solo las teclas que nombra.** Las luces y la fila del PC no
+  aparecen en `[modos.Media]`, así que son las mismas en los dos. Un modo nuevo
+  es una tabla `[modos.<Nombre>.teclas.N]` más; MOD lo suma al recorrido y HA a
+  su selector.
+
+### Cómo cambia el mapa por dentro
+
+El mapa que ve el teclado es **base + modo + apagado**: las teclas de
+`[teclas]`, encima las del modo actual, y encima el `apagando` de las teclas que
+lo tienen, mientras corre la cuenta del PC. Cada vez que algo de eso cambia, el
+puente le manda al teclado **solo las teclas que cambiaron** (un cambio de modo
+son 6 líneas, unos 200 ms) y un latido con el crc nuevo.
+
+El modo vive en el puente y se guarda **retenido en MQTT** (`labo/nodo/mk16/modo`),
+así que sobrevive a reiniciar el servicio o el servidor, sin archivos de estado.
 
 ## En Home Assistant
 
 El puente publica por MQTT Discovery, sin configurar nada en HA:
 
-- `binary_sensor` **MK-16 Enlace**: *conectado* mientras el teclado está
-  enlazado al servidor.
-- Un **disparador de dispositivo por tecla** (`tecla_NN`, pulsación corta, y
-  larga en las que tienen `mantener`). En el editor de automatizaciones:
-  *Dispositivo → MK-16*. Llegan siempre, tenga la tecla acción propia o no, así
-  que una tecla se puede dejar con `toque = "nada"` y manejarla entera desde HA.
+| Entidad | Qué es |
+|---|---|
+| `binary_sensor.mk_16_enlace` | *conectado* mientras el teclado está enlazado al servidor |
+| `select.mk_16_modo` | el modo actual; cambiarlo desde HA cambia el teclado |
+| `sensor.mk_16_pulsaciones` | el contador histórico del teclado (el de su EEPROM), cada minuto |
+| `sensor.mk_16_lineas_descartadas` | líneas que llegaron dañadas desde que arrancó (diagnóstico) |
+| disparadores `tecla_NN` | pulsación corta por tecla, y larga en las que mantienen en algún modo |
 
-Y al revés, **HA puede escribir en la pantalla** del teclado:
+Los disparadores llegan siempre, tenga la tecla acción propia o no, y en todos
+los modos: una tecla se puede dejar con `toque = "nada"` y manejarla entera
+desde HA, y si importa el modo, la automatización mira `select.mk_16_modo`.
+
+Con el modo como selector, HA también lo puede cambiar solo, p. ej. pasar a
+*Media* cuando se enciende el PC:
+
+```yaml
+- action: select.select_option
+  target:
+    entity_id: select.mk_16_modo
+  data:
+    option: Media
+```
+
+Y **HA puede escribir en la pantalla** del teclado:
 
 ```yaml
 - action: mqtt.publish
@@ -101,16 +146,27 @@ Y al revés, **HA puede escribir en la pantalla** del teclado:
     payload: "Cena lista"     # 10 letras; las tildes se caen solas
 ```
 
+Dos automatizaciones de [`homeassistant/`](../homeassistant/README.md) son para
+el teclado: `publicar_sol` (el sol al bus, para el contraste) y
+`teclado_sin_enlace`, que avisa por `labo/alerta/teclado` si el PC lleva 15
+minutos encendido y el teclado sigue sin enlazar. Con el PC apagado no avisa:
+hoy el teclado se alimenta de su USB.
+
 | Topic | Qué es |
 |---|---|
 | `labo/nodo/mk16/status` | `online` con el teclado enlazado, `offline` si no (y como Last Will del puente) |
 | `labo/nodo/mk16/tecla` | `05_toque`, `14_mantener`: cada tecla, para los disparadores de HA |
+| `labo/nodo/mk16/modo` · `/modo/set` | modo actual (retenido) y el pedido de cambio |
 | `labo/nodo/mk16/mostrar` | texto a mostrar en la pantalla |
 | `labo/nodo/mk16/version` | versión del puente, retenida |
+| `labo/sensor/mk16/pulsaciones` · `/errores` | estadísticas del teclado, retenidas |
+| `labo/estado/sol` | `arriba` / `abajo`, lo publica HA (retenido) |
 
 Las acciones usan los topics de siempre: `labo/actuador/<luz>/set` directo a
 los puentes (igual que el HomeDeck, así las luces andan con HA caído),
-`labo/escena/set` para las escenas y `labo/nodo/pc/cmd` para el PC.
+`labo/escena/set` para las escenas y `labo/nodo/pc/cmd` para el PC. Ese último
+el puente también lo **escucha** (puede, porque tiene credenciales): de ahí saca
+de cuánto es la cuenta del apagado, porque el ack del PC no trae el número.
 
 ## El protocolo
 
@@ -120,24 +176,28 @@ desde cualquier PC con un monitor serie.
 
 | Teclado → servidor | |
 |---|---|
-| `I,MK-16,2.0.0,<crc>` | al arrancar |
+| `I,MK-16,2.1.0,<crc>` | al arrancar |
 | `K,<id>,<1\|0>,<etiqueta>` | tecla presionada / soltada (`id` = fila × 4 + columna) |
 | `M,<id>` | tecla mantenida 0,6 s (solo las que tienen `mantener` o `repetir`) |
+| `S,<pulsaciones>,<errores>` | estadísticas, al arrancar y cada minuto |
 | `?` | el mapa no coincide: pide que se lo reenvíen |
 
 | Servidor → teclado (cada línea termina en `*<XOR en hex>`) | |
 |---|---|
 | `H,<HH:MM>,<crc>,<activas>` | latido cada 5 s: hora, crc del mapa y qué teclas tienen su luz encendida |
 | `L,<id>,<banderas>,<etiqueta>` | una tecla del mapa (bandera 1 = mantener, 2 = repetir) |
+| `N,<nombre>` | el modo, para la barra (8 letras) |
+| `C,<segundos>,<texto>` | cuenta regresiva; `C,0,` la corta |
 | `T,<texto>` / `A,<texto>` | aviso breve / alerta |
 | `B,<contraste>` | contraste de la pantalla (0–255) |
 
-Tres decisiones que conviene no deshacer:
+Cuatro decisiones que conviene no deshacer:
 
 - **El checksum no es adorno.** El HC-06 está en `SoftwareSerial`, que apaga
   las interrupciones mientras transmite cada byte: si llega algo justo cuando el
   teclado manda una tecla, ese byte se corrompe. El teclado descarta la línea
-  dañada (se cuentan en *Errores*, en la pantalla de datos).
+  dañada. No es teórico: con uso normal se descartaron 7 en los primeros
+  minutos (`sensor.mk_16_lineas_descartadas`).
 - **El servidor manda estado, no órdenes.** Como todo se repite en el próximo
   latido, una línea perdida se arregla sola en 5 segundos. Nada de lo que viaja
   hacia el teclado es grave si se pierde.
@@ -146,10 +206,16 @@ Tres decisiones que conviene no deshacer:
   no coinciden —un `L` corrompido, un `teclado.toml` nuevo— el teclado pide el
   mapa con `?`. La EEPROM se escribe recién cuando el crc cierra, así un mapa a
   medio llegar no gasta ciclos de escritura.
+- **La cuenta regresiva la lleva el teclado.** El servidor manda una sola línea
+  con los segundos y el teclado cuenta con su reloj; cada 30 s se la recuerda,
+  por si esa línea se perdió. Una línea por segundo serían 1200 líneas para un
+  apagado de 20 minutos, cada una con su chance de chocar con una tecla.
 
 Probado el 06-10-2026 contra el teclado real: el crc de Python y el del
 firmware coinciden, una línea con checksum roto se descarta y el teclado vuelve
-a pedir el mapa, y tras reiniciarlo el mapa sigue en la EEPROM.
+a pedir el mapa, y tras reiniciarlo el mapa sigue en la EEPROM. El cambio de
+modo por MQTT y las órdenes multimedia (`volumen+:ok`) se probaron punta a
+punta.
 
 ## Reconstruir desde cero
 
@@ -182,6 +248,9 @@ a pedir el mapa, y tras reiniciarlo el mapa sigue en la EEPROM.
    ssh homelab "sudo mv /tmp/homelab-teclado.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now homelab-teclado"
    ```
 
+4. Para las teclas multimedia, el **agente del PC** tiene que ser el del
+   06-10-2026 o posterior (`pc/pc_agente.py`; ver [`pc/`](../pc/README.md)).
+
 ## Si algo no anda
 
 | Síntoma | Qué mirar |
@@ -190,14 +259,40 @@ a pedir el mapa, y tras reiniciarlo el mapa sigue en la EEPROM.
 | El log dice `Permission denied` o `Connection refused` al enlazar | Se perdió el emparejamiento: repetir el paso 1 |
 | Las teclas del PC dicen *Sin clave* | Falta `teclado.env` (paso 2) |
 | Las teclas del PC dicen *PC no resp* | El agente del PC no contestó en 3 s (ver [`pc/`](../pc/README.md)) |
+| Las teclas multimedia dicen *Ag. viejo* | El agente del PC es anterior al 06-10-2026: actualizarlo |
 | Una luz dice *?* | Su puente no confirmó el cambio en 3 s: mirar su servicio (`homelab-tuya`, `homelab-led`) |
-| *Errores* sube en la pantalla de datos | Líneas que llegaron dañadas. Unas pocas son normales (ver el protocolo); muchas, mala señal o el HC-06 a otros baudios |
+| APG no pasa a CAN cuando el apagado sale de otro lado | El puente no ve `labo/nodo/pc/ack` o corre sin credenciales (`teclado.env`) |
+| *Errores* sube rápido en la pantalla de datos | Unas pocas por hora son normales (ver el protocolo); muchas, mala señal o el HC-06 a otros baudios |
 
 ## Pendientes e ideas
 
-- **Mover el HC-06 a los pines 8 y 9** (dos cables) permitiría usar
-  `AltSoftSerial`, que recibe por timer y no pierde bytes mientras transmite.
-  El checksum ya tapa el problema, pero sería mejor no tenerlo.
-- Que el modo noche sepa del sol, como las luces, en vez de una franja fija.
-- Mostrar la cuenta regresiva del PC cuando el apagado sale de otro lado (HA,
-  la voz, el HomeDeck): hoy el teclado solo avisa lo que pidió él.
+Ordenadas por lo que rinden contra lo que cuestan.
+
+- **Alimentarlo de un cargador o del USB del Mac mini.** Hoy cuelga del USB del
+  PC: si ese puerto se queda sin corriente con el PC apagado, se apaga el
+  teclado entero, incluida la tecla que prende el PC. Con un cargador todo
+  sigue igual por Bluetooth. Con el **USB del Mac mini**, además, el servidor
+  podría flashearlo a distancia con `arduino-cli`, y como el firmware ya habla
+  el protocolo por USB, el cable serviría de respaldo del Bluetooth (al puente
+  le faltaría saber abrir un puerto serie).
+- **Mover el HC-06 a los pines 8 y 9** (dos cables) y usar `AltSoftSerial`, que
+  recibe por timer y no pierde bytes mientras transmite: se acaban las líneas
+  descartadas en vez de taparlas.
+- **Cambiar el PIN 1234 del HC-06** (`AT+PIN`, con el módulo sin conexión). El
+  riesgo es chico —las acciones se deciden en el servidor y un intruso solo
+  podría escribir en la pantalla—, pero cuesta un minuto.
+- **Una perilla (encoder EC11)** para brillo y volumen: mucho mejor que dos
+  teclas, y libera cuatro. Usa 2 o 3 pines, que el Uno tiene libres.
+- **Un LED RGB por tecla (WS2812):** la tecla se ilumina cuando su luz está
+  prendida, lo mismo que hoy hace el mapa pero sin mirar la pantalla. Es la
+  mejora de uso más grande, a cambio de cablear 16 LEDs.
+- **Un ESP32 clásico en lugar del Uno** (no el S3 ni el C3, que no traen
+  Bluetooth clásico). Al Uno le quedan ~4 KB de flash y 2 KB de RAM: no aguanta
+  la perilla y los LEDs juntos. El ESP32 trae el Bluetooth integrado —adiós
+  HC-06— y el puente **no cambiaría una línea**, porque el protocolo es el
+  mismo. Suma RAM para gráficos de verdad en la OLED y actualización sin cable,
+  como el HomeDeck.
+- Que el **HomeDeck** también use `labo/estado/sol` para su modo noche: el dato
+  ya está en el bus desde el 06-10-2026, falta que el firmware lo lea.
+- Cambiar de modo **solo**: p. ej. *Media* al encender el PC y *Casa* al
+  apagarlo, con una automatización sobre `select.mk_16_modo` (ver arriba).

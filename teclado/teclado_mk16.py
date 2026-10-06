@@ -10,22 +10,28 @@ sin WiFi.
   Teclado -> servidor  K,<id>,<1|0>,<etiqueta>   tecla presionada / soltada
                        M,<id>                    tecla mantenida
                        I,<nombre>,<versión>,<crc>  al arrancar
+                       S,<pulsaciones>,<errores> estadísticas, cada minuto
                        ?                         pide el mapa de nuevo
   Servidor -> teclado  (cada línea termina en *<XOR en hex>)
                        H,<HH:MM>,<crc>,<activas> latido cada 5 s
                        L,<id>,<banderas>,<etiq>  una tecla del mapa
                        T,<texto> / A,<texto>     aviso breve / alerta
                        B,<contraste>             brillo de la pantalla
+                       N,<nombre>                modo de teclas, en la barra
+                       C,<segundos>,<texto>      cuenta regresiva
 
 Qué hace con eso:
   - Traduce cada tecla a una acción según teclado.toml: luces directo a sus
     puentes (como el HomeDeck: andan aunque HA esté caído), escenas por
-    labo/escena/set y órdenes al PC por labo/nodo/pc/cmd.
+    labo/escena/set y órdenes al PC por labo/nodo/pc/cmd, multimedia incluida.
+  - Modos: el mapa cambia entero con una tecla (Casa, Media...). El modo vive
+    acá, no en el teclado, y HA lo ve y lo cambia como un selector.
   - Le devuelve al teclado el resultado REAL de cada acción ("Pieza ON" recién
-    cuando el puente de la luz confirma), qué teclas tienen su luz encendida
-    (para el mapa en pantalla), la hora y las alertas del bus.
-  - Publica cada tecla como disparador de Home Assistant (MQTT Discovery), así
-    cualquier tecla se puede usar en una automatización sin tocar este archivo.
+    cuando el puente de la luz confirma), qué teclas tienen su luz encendida,
+    la hora, las alertas del bus y la cuenta del apagado del PC, la pida quien
+    la pida. Mientras esa cuenta corre, la tecla de apagar pasa a cancelar.
+  - Publica cada tecla como disparador de Home Assistant (MQTT Discovery), y
+    las pulsaciones y errores del teclado como sensores.
   - Recarga teclado.toml solo al guardarlo: cambiar una tecla no pide
     reiniciar nada ni reflashear el teclado.
 
@@ -40,7 +46,7 @@ import socket
 import time
 import tomllib
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import aiomqtt
@@ -52,24 +58,31 @@ MAC     = os.environ.get("MK16_MAC", "98:D3:32:70:C8:BE")   # el HC-06
 CANAL   = int(os.environ.get("MK16_CANAL", "1"))           # canal RFCOMM del SPP
 BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
-VERSION = "2026-10-06"
+VERSION = "2026-10-06b"
 
-NODO      = "mk16"
-T_STATUS  = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
-T_TECLA   = f"labo/nodo/{NODO}/tecla"      # "05_toque", "14_mantener"
-T_MOSTRAR = f"labo/nodo/{NODO}/mostrar"    # texto que HA quiere en la pantalla
-T_VERSION = f"labo/nodo/{NODO}/version"
+NODO        = "mk16"
+T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
+T_TECLA     = f"labo/nodo/{NODO}/tecla"      # "05_toque", "14_mantener"
+T_MOSTRAR   = f"labo/nodo/{NODO}/mostrar"    # texto que HA quiere en la pantalla
+T_VERSION   = f"labo/nodo/{NODO}/version"
+T_MODO      = f"labo/nodo/{NODO}/modo"       # modo actual, retenido: sobrevive reinicios
+T_MODO_SET  = f"labo/nodo/{NODO}/modo/set"   # lo cambia HA
+T_SENSOR    = f"labo/sensor/{NODO}"          # /pulsaciones, /errores
+T_SOL       = "labo/estado/sol"              # "arriba" / "abajo", lo publica HA
 
 LATIDO_S    = 5      # el teclado se da por solo a los 15 s sin nada
+CUENTA_S    = 30     # cada cuánto se le recuerda la cuenta regresiva
 ESPERA_S    = 3.0    # cuánto se espera la confirmación de una acción
 REPETIR_S   = 0.3    # ritmo de "repetir" mientras se mantiene una tecla
 REPETIR_MAX = 40     # tope por si se pierde la línea de "soltada"
 PAUSA_S     = 0.03   # entre líneas al teclado: no desbordar su buffer de 64 B
+GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
 
-N_TECLAS   = 16
-TECLA_ESC  = 0       # es del teclado: muestra el mapa y los datos del equipo
-LARGO_ETIQ = 3       # lo que cabe en la caja grande y en el mapa
+N_TECLAS    = 16
+TECLA_ESC   = 0      # es del teclado: muestra el mapa y los datos del equipo
+LARGO_ETIQ  = 3      # lo que cabe en la caja grande y en el mapa
 LARGO_TEXTO = 10     # lo que cabe en la línea inferior
+LARGO_MODO  = 8      # lo que cabe en la barra
 
 MANTENER = 0x01      # banderas de la línea L, iguales a teclas.h
 REPETIR  = 0x02
@@ -107,16 +120,17 @@ def a_pantalla(texto, largo):
 
 # -------------------------------------------------------------------- mapa
 
-VERBOS = {"luz", "luces", "escena", "pc", "mqtt", "nada"}
+VERBOS = {"luz", "luces", "escena", "pc", "modo", "mqtt", "nada"}
 
 
-@dataclass
+@dataclass(frozen=True)
 class Tecla:
     id: int
     etiqueta: str
-    toque: list | None = None      # la acción partida en palabras
-    mantener: list | None = None
+    toque: tuple | None = None      # la acción partida en palabras
+    mantener: tuple | None = None
     repetir: bool = False
+    apagando: "Tecla | None" = None  # en qué se convierte durante el apagado del PC
 
     @property
     def banderas(self):
@@ -126,7 +140,7 @@ class Tecla:
 def leer_accion(texto, donde):
     if not texto:
         return None
-    partes = str(texto).split()
+    partes = tuple(str(texto).split())
     if partes[0] not in VERBOS:
         raise ValueError(f"{donde}: acción desconocida '{texto}'")
     if partes[0] == "luz" and (len(partes) < 3 or partes[2] not in
@@ -136,11 +150,41 @@ def leer_accion(texto, donde):
         if len(partes) != 4:
             raise ValueError(f"{donde}: falta el paso del brillo, p. ej. 'brillo +10'")
         int(partes[3])
-    if partes[0] in ("escena", "pc") and len(partes) != 2:
+    if partes[0] in ("escena", "pc", "modo") and len(partes) != 2:
         raise ValueError(f"{donde}: se espera '{partes[0]} <nombre>'")
     if partes[0] == "mqtt" and len(partes) < 3:
         raise ValueError(f"{donde}: se espera 'mqtt <topic> <payload>'")
     return partes
+
+
+def leer_tecla(n, d, donde, anidada=False):
+    t = Tecla(n, a_pantalla(d.get("etiqueta", ""), LARGO_ETIQ),
+              leer_accion(d.get("toque"), donde),
+              leer_accion(d.get("mantener"), donde),
+              bool(d.get("repetir", False)))
+    if t.repetir and t.mantener:
+        raise ValueError(f"{donde}: 'repetir' y 'mantener' no van juntos")
+    if t.repetir and not t.toque:
+        raise ValueError(f"{donde}: 'repetir' repite el toque, y no hay toque")
+    if "apagando" in d:
+        if anidada:
+            raise ValueError(f"{donde}: 'apagando' no va dentro de 'apagando'")
+        t = replace(t, apagando=leer_tecla(n, d["apagando"], f"{donde}.apagando", True))
+    return t
+
+
+def leer_teclas(tabla, donde):
+    teclas = {}
+    for clave, d in tabla.items():
+        lugar = f"{donde}tecla {clave}"
+        try:
+            n = int(clave)
+        except ValueError:
+            raise ValueError(f"{lugar}: el número de tecla va de 1 a 15") from None
+        if not 1 <= n < N_TECLAS:
+            raise ValueError(f"{lugar}: el número de tecla va de 1 a 15 (la 0 es la ESC)")
+        teclas[n] = leer_tecla(n, d, lugar)
+    return teclas
 
 
 def cargar_mapa(ruta):
@@ -148,31 +192,28 @@ def cargar_mapa(ruta):
     with open(ruta, "rb") as f:
         datos = tomllib.load(f)
 
-    teclas = {}
-    for clave, d in datos.get("teclas", {}).items():
-        donde = f"tecla {clave}"
-        try:
-            n = int(clave)
-        except ValueError:
-            raise ValueError(f"{donde}: el número de tecla va de 1 a 15") from None
-        if not 1 <= n < N_TECLAS:
-            raise ValueError(f"{donde}: el número de tecla va de 1 a 15 (la 0 es la ESC)")
-        t = Tecla(n, a_pantalla(d.get("etiqueta", ""), LARGO_ETIQ),
-                  leer_accion(d.get("toque"), donde),
-                  leer_accion(d.get("mantener"), donde),
-                  bool(d.get("repetir", False)))
-        if t.repetir and t.mantener:
-            raise ValueError(f"{donde}: 'repetir' y 'mantener' no van juntos")
-        if t.repetir and not t.toque:
-            raise ValueError(f"{donde}: 'repetir' repite el toque, y no hay toque")
-        teclas[n] = t
+    base = a_pantalla(datos.get("modo_base", "Casa"), LARGO_MODO) or "Casa"
+    modos = {base: {}}
+    for nombre, d in datos.get("modos", {}).items():
+        corto = a_pantalla(nombre, LARGO_MODO)
+        if not corto or corto in modos:
+            raise ValueError(f"modo '{nombre}': nombre vacío o repetido (hasta 8 letras)")
+        modos[corto] = leer_teclas(d.get("teclas", {}), f"modo {corto}, ")
 
-    return {
-        "teclas": teclas,
+    cfg = {
+        "teclas": leer_teclas(datos.get("teclas", {}), ""),
+        "modos": modos,                   # el primero es el base, sin cambios
         "luces": datos.get("luces", {}),
         "escenas": datos.get("escenas", {}),
         "pantalla": datos.get("pantalla", {}),
     }
+    for teclas in [cfg["teclas"], *modos.values()]:
+        for t in teclas.values():
+            for accion in (t.toque, t.mantener):
+                if accion and accion[0] == "modo" and accion[1] != "siguiente" \
+                        and accion[1] not in modos:
+                    raise ValueError(f"tecla {t.id}: no hay un modo '{accion[1]}'")
+    return cfg
 
 
 def crc_mapa(teclas):
@@ -222,7 +263,9 @@ def leer_luz(luz, payload):
         luz.encendida = payload.strip().upper() == "ON"
 
 
-ACK_PC = {"apagar:ok": "PC apaga", "cancelar:ok": "Cancelado", "bloquear:ok": "PC bloq."}
+ACK_PC = {"apagar:ok": "PC apaga", "cancelar:ok": "Cancelado", "bloquear:ok": "PC bloq.",
+          "volumen+:ok": "Vol +", "volumen-:ok": "Vol -", "silencio:ok": "Silencio",
+          "play:ok": "Play/Pausa", "siguiente:ok": "Siguiente", "anterior:ok": "Anterior"}
 WOL_PC = {"enviado": "PC: WoL", "ya_encendido": "PC ya on",
           "encendido": "PC listo", "sin_aviso": "PC sin av."}
 
@@ -233,8 +276,14 @@ class Puente:
     def __init__(self):
         self.cfg = cargar_mapa(MAPA)
         self.mapa_mtime = MAPA.stat().st_mtime
+        self.modo = self.nombres_modos()[0]
+        self.modo_restaurado = False   # el modo retenido se lee una sola vez
+        self.fin_apagado = None        # monotonic en que termina la cuenta del PC
+        self.gracia_pedida = None      # (segundos, instante) del último "apagar"
+        self.teclas = self.mapa_efectivo()
         self.luces = {}           # slug -> Luz
         self.pc_online = None
+        self.sol = None           # "arriba" / "abajo"; None si HA no lo publicó
         self.objetivo = {}        # slug -> (encendida, brillo, instante): lo último pedido
         self.mqtt = None
         self.writer = None        # el teclado, si está enlazado
@@ -247,6 +296,35 @@ class Puente:
         self.tareas = set()       # acciones en curso (asyncio solo guarda referencias débiles)
         self.usuario = os.environ.get("MQTT_USER")
         self.clave = os.environ.get("MQTT_PASS")
+
+    # ---------- mapa efectivo: base + modo + apagado ----------
+
+    def nombres_modos(self):
+        return list(self.cfg["modos"])
+
+    def apagando(self):
+        return self.fin_apagado is not None
+
+    def mapa_efectivo(self):
+        teclas = dict(self.cfg["teclas"])
+        teclas.update(self.cfg["modos"].get(self.modo, {}))
+        if self.apagando():
+            teclas = {n: t.apagando or t for n, t in teclas.items()}
+        return teclas
+
+    async def actualizar_mapa(self):
+        """Recalcula el mapa y le manda al teclado solo las teclas que cambiaron."""
+        viejas, self.teclas = self.teclas, self.mapa_efectivo()
+        cambiadas = [n for n in range(1, N_TECLAS)
+                     if self.linea_tecla(n, self.teclas) != self.linea_tecla(n, viejas)]
+        if cambiadas:
+            await self.enviar(*(self.linea_tecla(n, self.teclas) for n in cambiadas))
+            await self.enviar_latido()
+
+    @staticmethod
+    def linea_tecla(n, teclas):
+        t = teclas.get(n)
+        return "L,%d,%d,%s" % (n, t.banderas if t else 0, t.etiqueta if t else "")
 
     # ---------- hacia el teclado ----------
 
@@ -268,7 +346,7 @@ class Puente:
         await self.enviar("T," + a_pantalla(texto, LARGO_TEXTO))
 
     def cuerpo_latido(self):
-        return "H,%s,%02X,%04X" % (time.strftime("%H:%M"), crc_mapa(self.cfg["teclas"]),
+        return "H,%s,%02X,%04X" % (time.strftime("%H:%M"), crc_mapa(self.teclas),
                                    self.activas())
 
     async def enviar_latido(self):
@@ -276,21 +354,30 @@ class Puente:
         await self.enviar(self.cuerpo_latido())
 
     async def enviar_mapa(self):
-        teclas = self.cfg["teclas"]
-        await self.enviar(*("L,%d,%d,%s" % (n, teclas[n].banderas if n in teclas else 0,
-                                            teclas[n].etiqueta if n in teclas else "")
-                            for n in range(1, N_TECLAS)))
+        await self.enviar(*(self.linea_tecla(n, self.teclas) for n in range(1, N_TECLAS)))
+
+    def cuerpo_cuenta(self):
+        if not self.apagando():
+            return "C,0,"
+        return "C,%d,PC" % max(0, round(self.fin_apagado - time.monotonic()))
 
     def contraste(self):
+        """De día, normal; con el sol abajo, menos; a la hora de dormir, casi nada."""
         p = self.cfg["pantalla"]
-        noche = en_franja(p.get("noche", ""))
-        return int(p.get("contraste_noche" if noche else "contraste", 8 if noche else 207))
+        if en_franja(p.get("noche", "")):
+            return int(p.get("contraste_noche", 8))
+        if self.sol == "abajo":
+            return int(p.get("contraste_tarde", 60))
+        return int(p.get("contraste", 207))
 
     async def enviar_todo(self):
         self.contraste_enviado = self.contraste()
-        await self.enviar("B,%d" % self.contraste_enviado)
+        await self.enviar("B,%d" % self.contraste_enviado,
+                          "N," + a_pantalla(self.modo, LARGO_MODO))
         await self.enviar_mapa()
         await self.enviar_latido()
+        if self.apagando():
+            await self.enviar(self.cuerpo_cuenta())
 
     # ---------- estado ----------
 
@@ -303,13 +390,13 @@ class Puente:
             return bool(luz and luz.online and luz.encendida)
         # Solo la tecla que lo enciende: si se marcaran también bloquear,
         # cancelar y apagar, el PC encendido pintaría media fila del mapa.
-        if accion[:2] == ["escena", "encender_pc"]:
+        if accion[:2] == ("escena", "encender_pc"):
             return bool(self.pc_online)
         return False
 
     def activas(self):
         m = 0
-        for t in self.cfg["teclas"].values():
+        for t in self.teclas.values():
             if self.activa(t.toque or t.mantener):
                 m |= 1 << t.id
         return m
@@ -318,6 +405,46 @@ class Puente:
         """Si cambió qué está encendido, el teclado se entera ya y no al próximo latido."""
         if self.writer and self.activas() != self.activas_enviadas:
             await self.enviar_latido()
+
+    # ---------- modos ----------
+
+    async def cambiar_modo(self, nombre, avisar=True):
+        if nombre not in self.cfg["modos"]:
+            return
+        self.modo = nombre
+        log.info("modo %s", nombre)
+        if self.mqtt:
+            await self.mqtt.publish(T_MODO, nombre, retain=True)
+        await self.enviar("N," + a_pantalla(nombre, LARGO_MODO))
+        await self.actualizar_mapa()
+        if avisar:
+            await self.aviso(f"Modo {nombre}")
+
+    async def accion_modo(self, cual):
+        modos = self.nombres_modos()
+        if cual == "siguiente":
+            cual = modos[(modos.index(self.modo) + 1) % len(modos)]
+        await self.cambiar_modo(cual)
+
+    # ---------- la cuenta del apagado del PC ----------
+
+    async def empezar_apagado(self):
+        """El PC confirmó un apagado, lo haya pedido quien lo haya pedido."""
+        segundos = GRACIA_PC_S
+        if self.gracia_pedida and time.monotonic() - self.gracia_pedida[1] < 10:
+            segundos = self.gracia_pedida[0]
+        self.fin_apagado = time.monotonic() + segundos
+        log.info("el PC se apaga en %d s", segundos)
+        await self.enviar(self.cuerpo_cuenta())
+        await self.actualizar_mapa()
+
+    async def terminar_apagado(self, motivo):
+        if not self.apagando():
+            return
+        self.fin_apagado = None
+        log.info("cuenta del PC terminada: %s", motivo)
+        await self.enviar("C,0,")
+        await self.actualizar_mapa()
 
     # ---------- MQTT ----------
 
@@ -342,21 +469,43 @@ class Puente:
 
     async def publicar_discovery(self):
         m = self.mqtt
-        await m.publish(f"homeassistant/binary_sensor/{NODO}/enlace/config", json.dumps({
-            "name": "Enlace", "unique_id": f"{NODO}_enlace", "state_topic": T_STATUS,
-            "payload_on": "online", "payload_off": "offline",
-            "device_class": "connectivity", "device": DEVICE}), retain=True)
+        base = {"device": DEVICE}
 
-        teclas = self.cfg["teclas"]
+        async def config(tipo, objeto, datos):
+            await m.publish(f"homeassistant/{tipo}/{NODO}/{objeto}/config",
+                            json.dumps({**datos, **base}), retain=True)
+
+        await config("binary_sensor", "enlace", {
+            "name": "Enlace", "unique_id": f"{NODO}_enlace", "state_topic": T_STATUS,
+            "payload_on": "online", "payload_off": "offline", "device_class": "connectivity"})
+        await config("select", "modo", {
+            "name": "Modo", "unique_id": f"{NODO}_modo", "icon": "mdi:keyboard-variant",
+            "state_topic": T_MODO, "command_topic": T_MODO_SET,
+            "options": self.nombres_modos()})
+        await config("sensor", "pulsaciones", {
+            "name": "Pulsaciones", "unique_id": f"{NODO}_pulsaciones", "icon": "mdi:gesture-tap",
+            "state_topic": f"{T_SENSOR}/pulsaciones", "state_class": "total_increasing"})
+        await config("sensor", "errores", {
+            "name": "Líneas descartadas", "unique_id": f"{NODO}_errores", "icon": "mdi:alert-outline",
+            "state_topic": f"{T_SENSOR}/errores", "entity_category": "diagnostic",
+            "state_class": "total_increasing"})
+
+        # Disparadores por tecla física: "mantenida" si la tecla mantiene en
+        # algún modo. Llegan igual en todos los modos; si una automatización
+        # quiere uno en particular, mira select.mk_16_modo.
+        todos = [self.cfg["teclas"], *self.cfg["modos"].values()]
         for n in range(1, N_TECLAS):
-            for gesto, tipo in (("toque", "button_short_press"), ("mantener", "button_long_press")):
+            definida = any(n in t for t in todos)
+            mantiene = any(n in t and (t[n].mantener or (t[n].apagando and t[n].apagando.mantener))
+                           for t in todos)
+            for gesto, tipo, vale in (("toque", "button_short_press", definida),
+                                      ("mantener", "button_long_press", mantiene)):
                 topic = f"homeassistant/device_automation/{NODO}/t{n:02d}_{gesto}/config"
-                vale = n in teclas and (gesto == "toque" or teclas[n].mantener)
-                cfg = {"automation_type": "trigger", "topic": T_TECLA,
-                       "payload": f"{n:02d}_{gesto}", "type": tipo,
-                       "subtype": f"tecla_{n:02d}", "device": DEVICE} if vale else None
+                datos = {"automation_type": "trigger", "topic": T_TECLA,
+                         "payload": f"{n:02d}_{gesto}", "type": tipo,
+                         "subtype": f"tecla_{n:02d}", **base} if vale else None
                 # payload vacío y retenido = HA borra el disparador
-                await m.publish(topic, json.dumps(cfg) if cfg else "", retain=True)
+                await m.publish(topic, json.dumps(datos) if datos else "", retain=True)
 
     async def al_mensaje(self, msg):
         topic = msg.topic.value
@@ -375,8 +524,29 @@ class Puente:
                 luz.online = payload == "online"
         elif topic == "labo/nodo/pc/estado":
             self.pc_online = payload == "online"
+            if not self.pc_online:
+                await self.terminar_apagado("el PC se apagó")
+        elif topic == "labo/nodo/pc/cmd":
+            # Solo se ve con credenciales (el ACL lo niega a los anónimos). Sirve
+            # para saber de cuánto es la cuenta: el ack no trae el número.
+            orden, _, arg = payload.partition(":")
+            if orden == "apagar":
+                self.gracia_pedida = (int(arg) if arg.isdigit() else GRACIA_PC_S, time.monotonic())
+        elif topic == "labo/nodo/pc/ack":
+            if payload == "apagar:ok":
+                await self.empezar_apagado()
+            elif payload == "cancelar:ok":
+                await self.terminar_apagado("cancelado")
         elif topic == "labo/nodo/pc/wol" and payload in ("encendido", "sin_aviso"):
             await self.aviso(WOL_PC[payload])      # llega minutos después del pedido
+        elif topic == T_MODO and not self.modo_restaurado:
+            self.modo_restaurado = True            # el retenido: el modo de antes de reiniciar
+            if payload in self.cfg["modos"] and payload != self.modo:
+                await self.cambiar_modo(payload, avisar=False)
+        elif topic == T_MODO_SET:
+            await self.cambiar_modo(payload)
+        elif topic == T_SOL:
+            self.sol = payload
         elif topic == T_MOSTRAR and payload:
             await self.aviso(payload)
         elif topic.startswith("labo/alerta/") and not msg.retain:
@@ -406,9 +576,12 @@ class Puente:
                     await m.publish(T_VERSION, VERSION, retain=True)
                     await self.publicar_discovery()
                     for t in ("labo/actuador/+/state", "labo/actuador/+/avail",
-                              "labo/nodo/pc/estado", "labo/nodo/pc/ack", "labo/nodo/pc/wol",
-                              "labo/alerta/#", T_MOSTRAR):
+                              "labo/nodo/pc/estado", "labo/nodo/pc/cmd", "labo/nodo/pc/ack",
+                              "labo/nodo/pc/wol", "labo/alerta/#", T_MOSTRAR, T_SOL,
+                              T_MODO, T_MODO_SET):
                         await m.subscribe(t)
+                    # Sin modo retenido (primera vez) no llega nada: se publica el actual.
+                    asyncio.get_running_loop().call_later(2, self.modo_por_defecto)
                     log.info("MQTT listo en %s (%s)", BROKER,
                              f"usuario {self.usuario}" if self.usuario else
                              "anónimo: las teclas del PC no van a andar")
@@ -425,12 +598,17 @@ class Puente:
                 self.mqtt = None
             await asyncio.sleep(5)
 
+    def modo_por_defecto(self):
+        if not self.modo_restaurado and self.mqtt:
+            self.modo_restaurado = True
+            asyncio.ensure_future(self.mqtt.publish(T_MODO, self.modo, retain=True))
+
     # ---------- teclas ----------
 
     async def al_tecla(self, n, presionada):
         if not 0 < n < N_TECLAS:
             raise ValueError(f"tecla {n}")
-        t = self.cfg["teclas"].get(n)
+        t = self.teclas.get(n)
         if presionada:
             if t and t.mantener:
                 self.armadas.add(n)       # el toque se decide al soltar
@@ -445,7 +623,7 @@ class Puente:
                 await self.disparar(n, "toque")
 
     async def al_mantener(self, n):
-        t = self.cfg["teclas"].get(n)
+        t = self.teclas.get(n)
         if not t:
             return
         if t.mantener and n in self.armadas:
@@ -465,7 +643,7 @@ class Puente:
     async def disparar(self, n, gesto):
         if self.mqtt:
             await self.mqtt.publish(T_TECLA, f"{n:02d}_{gesto}")
-        t = self.cfg["teclas"].get(n)
+        t = self.teclas.get(n)
         accion = (t.toque if gesto == "toque" else t.mantener) if t else None
         if accion:
             # en una tarea aparte: esperar la confirmación no frena las teclas
@@ -486,6 +664,8 @@ class Puente:
                 await self.accion_escena(accion[1])
             elif verbo == "pc":
                 await self.accion_pc(accion[1])
+            elif verbo == "modo":
+                await self.accion_modo(accion[1])
             elif verbo == "mqtt":
                 await self.publicar(accion[1], " ".join(accion[2:]))
         except ConnectionError:
@@ -577,9 +757,16 @@ class Puente:
         if self.pc_online is False:
             await self.aviso("PC apagado")
             return
+        # Un agente que no conoce la orden contesta "desconocido:<orden>": eso
+        # es un agente viejo, no un PC que no responde.
         r = await self.pedir("labo/nodo/pc/cmd", orden, "labo/nodo/pc/ack",
-                             lambda p: p.startswith(orden + ":"))
-        await self.aviso(ACK_PC.get(r, "PC error") if r else "PC no resp")
+                             lambda p: p.startswith(orden + ":") or p == "desconocido:" + orden)
+        if r is None:
+            await self.aviso("PC no resp")
+        elif r.startswith("desconocido:"):
+            await self.aviso("Ag. viejo")
+        else:
+            await self.aviso(ACK_PC.get(r, "PC error"))
 
     # ---------- enlace Bluetooth ----------
 
@@ -600,6 +787,10 @@ class Puente:
             await self.al_tecla(int(campos[1]), campos[2] == "1")
         elif campos[0] == "M" and len(campos) >= 2:
             await self.al_mantener(int(campos[1]))
+        elif campos[0] == "S" and len(campos) >= 3:
+            if self.mqtt:
+                await self.mqtt.publish(f"{T_SENSOR}/pulsaciones", str(int(campos[1])), retain=True)
+                await self.mqtt.publish(f"{T_SENSOR}/errores", str(int(campos[2])), retain=True)
         elif campos[0] == "I":
             log.info("el teclado arrancó: %s", linea)
             await self.enviar_todo()
@@ -667,27 +858,38 @@ class Puente:
         except (OSError, ValueError, tomllib.TOMLDecodeError) as e:
             log.info("teclado.toml con errores, sigo con el mapa anterior: %s", e)
             return
-        log.info("mapa recargado (crc %02X)", crc_mapa(self.cfg["teclas"]))
-        await self.enviar_mapa()
+        if self.modo not in self.cfg["modos"]:
+            await self.cambiar_modo(self.nombres_modos()[0], avisar=False)
+        await self.actualizar_mapa()
+        log.info("mapa recargado (crc %02X)", crc_mapa(self.teclas))
         if self.mqtt:
             await self.publicar_discovery()
 
     async def tarea_latido(self):
+        vuelta = 0
         while True:
             await asyncio.sleep(LATIDO_S)
+            vuelta += 1
             await self.recargar_mapa()
+            # La cuenta se venció y el PC sigue vivo: Windows no se apagó
+            # (algún programa lo frenó). La tecla vuelve a ser la de apagar.
+            if self.apagando() and time.monotonic() > self.fin_apagado + 60:
+                await self.terminar_apagado("venció sin que el PC se apagara")
             if not self.writer:
                 continue
             if self.contraste() != self.contraste_enviado:
                 self.contraste_enviado = self.contraste()
                 await self.enviar("B,%d" % self.contraste_enviado)
             await self.enviar_latido()
+            # La cuenta se recuerda cada tanto: si una línea se perdió, se corrige.
+            if self.apagando() and vuelta % (CUENTA_S // LATIDO_S) == 0:
+                await self.enviar(self.cuerpo_cuenta())
 
 
 async def main():
     puente = Puente()
-    log.info("puente del MK-16: HC-06 %s canal %d, mapa %s (crc %02X)",
-             MAC, CANAL, MAPA, crc_mapa(puente.cfg["teclas"]))
+    log.info("puente del MK-16: HC-06 %s canal %d, mapa %s (modos %s, crc %02X)",
+             MAC, CANAL, MAPA, ", ".join(puente.nombres_modos()), crc_mapa(puente.teclas))
     await asyncio.gather(puente.tarea_mqtt(), puente.tarea_teclado(), puente.tarea_latido())
 
 
