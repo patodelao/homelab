@@ -10,6 +10,7 @@ sin WiFi.
   Teclado -> servidor  K,<id>,<1|0>,<etiqueta>   tecla presionada / soltada
                        M,<id>                    tecla mantenida
                        F,<id>                    ESC + tecla mantenidas 1 s
+                       X,<S|N>,<dir>,<cmd>       código infrarrojo recibido
                        I,<nombre>,<versión>,<crc>  al arrancar
                        S,<pulsaciones>,<errores> estadísticas, cada minuto
                        ?                         pide el mapa de nuevo
@@ -20,6 +21,8 @@ sin WiFi.
                        B,<contraste>             brillo de la pantalla
                        N,<nombre>                modo de teclas, en la barra
                        C,<segundos>,<texto>      cuenta regresiva
+                       P,                        "estás ahí?": contesta con S
+                       R,<S|N>,<dir>,<cmd>,<rep> emitir un código infrarrojo
 
 Qué hace con eso:
   - Traduce cada tecla a una acción según teclado.toml: luces directo a sus
@@ -35,6 +38,9 @@ Qué hace con eso:
     la pida. Mientras esa cuenta corre, la tecla de apagar pasa a cancelar.
   - Publica cada tecla como disparador de Home Assistant (MQTT Discovery), y
     las pulsaciones y errores del teclado como sensores.
+  - Infrarrojo: el teclado emite los códigos de [ir] (la tele Samsung de la
+    pieza) y avisa los que recibe, con su nombre si lo tienen. HA también
+    puede emitir por labo/nodo/mk16/ir/enviar.
   - Recarga teclado.toml solo al guardarlo: cambiar una tecla no pide
     reiniciar nada ni reflashear el teclado.
 
@@ -61,7 +67,7 @@ MAC     = os.environ.get("MK16_MAC", "98:D3:32:70:C8:BE")   # el HC-06
 CANAL   = int(os.environ.get("MK16_CANAL", "1"))           # canal RFCOMM del SPP
 BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
-VERSION = "2026-10-06d"
+VERSION = "2026-10-08"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -72,13 +78,19 @@ T_MODO      = f"labo/nodo/{NODO}/modo"       # modo actual, retenido: sobrevive 
 T_MODO_SET  = f"labo/nodo/{NODO}/modo/set"   # lo cambia HA
 T_SENSOR    = f"labo/sensor/{NODO}"          # /pulsaciones, /errores
 T_SOL       = "labo/estado/sol"              # "arriba" / "abajo", lo publica HA
+T_IR_ENVIAR = f"labo/nodo/{NODO}/ir/enviar"  # nombre de [ir] o "samsung 0707 02"
+T_IR_RECIB  = f"labo/nodo/{NODO}/ir/recibido"  # JSON con lo que llegó al receptor
 
 LATIDO_S    = 5      # el teclado se da por solo a los 15 s sin nada
+PING_S      = 75     # sin oír al teclado, se le pregunta si está ahí
+MUDO_S      = 150    # sin oírlo, se corta y se reconecta (manda S cada 60 s)
 CUENTA_S    = 30     # cada cuánto se le recuerda la cuenta regresiva
 ESPERA_S    = 3.0    # cuánto se espera la confirmación de una acción
 REPETIR_S   = 0.3    # ritmo de "repetir" mientras se mantiene una tecla
 REPETIR_MAX = 40     # tope por si se pierde la línea de "soltada"
 PAUSA_S     = 0.03   # entre líneas al teclado: no desbordar su buffer de 64 B
+TRAMA_IR_S  = 0.11   # lo que dura una trama Samsung/NEC con su pausa: el
+                     # puente no le habla al teclado mientras emite
 GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
 
 N_TECLAS    = 16
@@ -123,7 +135,8 @@ def a_pantalla(texto, largo):
 
 # -------------------------------------------------------------------- mapa
 
-VERBOS = {"luz", "luces", "escena", "pc", "modo", "mqtt", "nada"}
+VERBOS = {"luz", "luces", "escena", "pc", "modo", "ir", "mqtt", "nada"}
+PROTOCOLOS_IR = {"samsung": "S", "nec": "N"}   # los que trae el firmware
 
 
 @dataclass(frozen=True)
@@ -153,7 +166,7 @@ def leer_accion(texto, donde):
         if len(partes) != 4:
             raise ValueError(f"{donde}: falta el paso del brillo, p. ej. 'brillo +10'")
         int(partes[3])
-    if partes[0] in ("escena", "pc", "modo") and len(partes) != 2:
+    if partes[0] in ("escena", "pc", "modo", "ir") and len(partes) != 2:
         raise ValueError(f"{donde}: se espera '{partes[0]} <nombre>'")
     if partes[0] == "mqtt" and len(partes) < 3:
         raise ValueError(f"{donde}: se espera 'mqtt <topic> <payload>'")
@@ -213,7 +226,11 @@ def cargar_mapa(ruta):
             raise ValueError(f"combo {clave}: el número de tecla va de 1 a 15")
         combos[n] = leer_accion(texto, f"combo ESC + {n}")
 
+    ir = {nombre: leer_codigo_ir(texto, f"ir {nombre}")
+          for nombre, texto in datos.get("ir", {}).items()}
+
     cfg = {
+        "ir": ir,
         "teclas": leer_teclas(datos.get("teclas", {}), ""),
         "combos": combos,                 # ESC + tecla, iguales en todos los modos
         "modos": modos,                   # el primero es el base, sin cambios
@@ -225,10 +242,27 @@ def cargar_mapa(ruta):
                 for t in teclas.values() for a in (t.toque, t.mantener)]
     acciones += [(f"combo ESC + {n}", a) for n, a in combos.items()]
     for donde, accion in acciones:
-        if accion and accion[0] == "modo" and accion[1] != "siguiente" \
+        if accion and accion[0] == "ir" and accion[1] not in ir:
+            raise ValueError(f"{donde}: no hay un código '{accion[1]}' en [ir]")
+        if accion and accion[0] == "modo" and accion[1] not in ("siguiente", "alternar") \
                 and accion[1] not in modos:
             raise ValueError(f"{donde}: no hay un modo '{accion[1]}'")
     return cfg
+
+
+def leer_codigo_ir(texto, donde):
+    """"samsung 0707 02 [repeticiones]" -> ("S", 0x0707, 0x02, 0)."""
+    partes = str(texto).split()
+    try:
+        letra = PROTOCOLOS_IR[partes[0].lower()]
+        direccion, comando = int(partes[1], 16), int(partes[2], 16)
+        repeticiones = int(partes[3]) if len(partes) > 3 else 0
+    except (KeyError, IndexError, ValueError):
+        raise ValueError(f"{donde}: se espera '<samsung|nec> <dirección hex> "
+                         f"<comando hex> [repeticiones]', no '{texto}'") from None
+    if not (0 <= direccion <= 0xFFFF and 0 <= comando <= 0xFFFF and 0 <= repeticiones <= 5):
+        raise ValueError(f"{donde}: dirección o comando fuera de rango, o más de 5 repeticiones")
+    return letra, direccion, comando, repeticiones
 
 
 def crc_mapa(teclas):
@@ -295,6 +329,10 @@ class Puente:
         self.mapa_mtime = MAPA.stat().st_mtime
         self.modo = self.nombres_modos()[0]
         self.modo_restaurado = False   # el modo retenido se lee una sola vez
+        self.ultimo_extra = None       # el último modo que no es el base
+        self.t_oido = None             # monotonic de la última línea del teclado
+        self.t_enlace = 0.0            # monotonic de la conexión RFCOMM actual
+        self.mudo = False              # ya se avisó en el log que no contesta
         self.fin_apagado = None        # monotonic en que termina la cuenta del PC
         self.gracia_pedida = None      # (segundos, instante) del último "apagar"
         self.teclas = self.mapa_efectivo()
@@ -359,6 +397,31 @@ class Puente:
             except OSError as e:
                 log.info("no se pudo escribir al teclado: %s", e)
                 w.close()
+
+    async def emitir_ir(self, letra, direccion, comando, repeticiones):
+        """El teclado genera la portadora de 38 kHz por software, y cada byte que
+        le llega por el HC-06 la corta ~1 ms. Así que el puente manda la orden
+        y se queda callado lo que dura la emisión: nadie más le escribe al
+        teclado mientras tanto, porque todo pasa por lock_envio."""
+        w = self.writer
+        if not w:
+            return False
+        async with self.lock_envio:
+            try:
+                w.write(enmarcar("R,%s,%04X,%02X,%d" % (letra, direccion, comando, repeticiones)))
+                await w.drain()
+                await asyncio.sleep(0.05 + TRAMA_IR_S * (repeticiones + 1))
+            except OSError as e:
+                log.info("no se pudo escribir al teclado: %s", e)
+                w.close()
+                return False
+        return True
+
+    def nombre_ir(self, letra, direccion, comando):
+        for nombre, (l, d, c, _) in self.cfg["ir"].items():
+            if (l, d, c) == (letra, direccion, comando):
+                return nombre
+        return None
 
     async def aviso(self, texto):
         await self.enviar("T," + a_pantalla(texto, LARGO_TEXTO))
@@ -430,6 +493,8 @@ class Puente:
         if nombre not in self.cfg["modos"]:
             return
         self.modo = nombre
+        if nombre != self.nombres_modos()[0]:
+            self.ultimo_extra = nombre
         log.info("modo %s", nombre)
         if self.mqtt:
             await self.mqtt.publish(T_MODO, nombre, retain=True)
@@ -442,6 +507,12 @@ class Puente:
         modos = self.nombres_modos()
         if cual == "siguiente":
             cual = modos[(modos.index(self.modo) + 1) % len(modos)]
+        elif cual == "alternar":
+            # Desde cualquier modo, al base; desde el base, al último otro que
+            # se usó (o al primero). Con dos modos es lo mismo que "siguiente",
+            # pero sigue siendo un ida y vuelta aunque se sumen más.
+            extra = self.ultimo_extra if self.ultimo_extra in self.cfg["modos"] else None
+            cual = modos[0] if self.modo != modos[0] else (extra or modos[min(1, len(modos) - 1)])
         await self.cambiar_modo(cual)
 
     # ---------- la cuenta del apagado del PC ----------
@@ -565,6 +636,11 @@ class Puente:
             await self.cambiar_modo(payload)
         elif topic == T_SOL:
             self.sol = payload
+        elif topic == T_IR_ENVIAR and payload:
+            try:
+                await self.accion_ir(payload.strip())
+            except ValueError as e:
+                log.info("IR pedido por MQTT: %s", e)
         elif topic == T_MOSTRAR and payload:
             await self.aviso(payload)
         elif topic.startswith("labo/alerta/") and not msg.retain:
@@ -596,6 +672,7 @@ class Puente:
                     for t in ("labo/actuador/+/state", "labo/actuador/+/avail",
                               "labo/nodo/pc/estado", "labo/nodo/pc/cmd", "labo/nodo/pc/ack",
                               "labo/nodo/pc/wol", "labo/alerta/#", T_MOSTRAR, T_SOL,
+                              T_IR_ENVIAR,
                               T_MODO, T_MODO_SET):
                         await m.subscribe(t)
                     # Sin modo retenido (primera vez) no llega nada: se publica el actual.
@@ -657,12 +734,27 @@ class Puente:
         elif t.repetir and n not in self.repeticiones:
             self.repeticiones[n] = asyncio.create_task(self.repetir(t))
 
+    async def al_infrarrojo(self, letra, direccion, comando):
+        """Un código que llegó al receptor del teclado. Así se aprende uno nuevo:
+        apuntar el control y apretar; la pantalla muestra el código para
+        copiarlo a [ir] con un nombre."""
+        nombre = self.nombre_ir(letra, direccion, comando)
+        protocolo = {v: k for k, v in PROTOCOLOS_IR.items()}.get(letra, letra)
+        codigo = "%s %04X %02X" % (protocolo, direccion, comando)
+        log.info("IR recibido: %s%s", codigo, f" ({nombre})" if nombre else "")
+        if self.mqtt:
+            await self.mqtt.publish(T_IR_RECIB, json.dumps({
+                "protocolo": protocolo, "direccion": "%04X" % direccion,
+                "comando": "%02X" % comando, "nombre": nombre}))
+        await self.aviso(nombre or "%s %04X %02X" % (letra, direccion, comando))
+
     async def al_combinacion(self, n):
         """ESC + tecla n, mantenidas 1 s. El teclado no mandó la tecla n como
         tecla normal: solo esto."""
         if self.mqtt:
             await self.mqtt.publish(T_TECLA, f"{n:02d}_combo")
         accion = self.cfg["combos"].get(n)
+        log.info("combinación ESC + %d: %s", n, " ".join(accion) if accion else "sin asignar")
         if accion:
             await self.ejecutar(accion)
         else:
@@ -701,6 +793,8 @@ class Puente:
                 await self.accion_pc(accion[1])
             elif verbo == "modo":
                 await self.accion_modo(accion[1])
+            elif verbo == "ir":
+                await self.accion_ir(accion[1])
             elif verbo == "mqtt":
                 await self.publicar(accion[1], " ".join(accion[2:]))
         except ConnectionError:
@@ -785,6 +879,18 @@ class Puente:
         await self.publicar("labo/escena/set", nombre)
         await self.aviso(self.cfg["escenas"].get(nombre, nombre))
 
+    async def accion_ir(self, que):
+        """Un nombre de [ir], o un código suelto ("samsung 0707 02")."""
+        if que in self.cfg["ir"]:
+            nombre, codigo = que, self.cfg["ir"][que]
+        else:
+            nombre, codigo = None, leer_codigo_ir(que, "ir")
+        if not await self.emitir_ir(*codigo):
+            log.info("IR %s: el teclado no está enlazado", que)
+            return
+        log.info("IR emitido: %s", nombre or que)
+        await self.aviso(nombre or "IR enviado")
+
     async def accion_pc(self, orden):
         if not self.usuario:
             await self.aviso("Sin clave")     # el ACL no deja a los anónimos
@@ -824,6 +930,8 @@ class Puente:
             await self.al_mantener(int(campos[1]))
         elif campos[0] == "F" and len(campos) >= 2:
             await self.al_combinacion(int(campos[1]))
+        elif campos[0] == "X" and len(campos) >= 4:
+            await self.al_infrarrojo(campos[1], int(campos[2], 16), int(campos[3], 16))
         elif campos[0] == "S" and len(campos) >= 3:
             if self.mqtt:
                 await self.mqtt.publish(f"{T_SENSOR}/pulsaciones", str(int(campos[1])), retain=True)
@@ -856,16 +964,25 @@ class Puente:
             espera = 5
             ultimo_error = None
             self.writer = writer
+            self.t_enlace, self.t_oido = time.monotonic(), None
             try:
-                if self.mqtt:
-                    await self.mqtt.publish(T_STATUS, "online", retain=True)
+                # "online" recién cuando el teclado contesta, no al conectar:
+                # el 06-10-2026 el RFCOMM conectaba bien y del teclado no
+                # llegaba nada (se soltó el cable que va al RXD del HC-06).
                 await self.enviar_todo()
+                await self.enviar("P,")
                 while True:
                     crudo = await reader.readline()
                     if not crudo:
                         break
                     linea = crudo.decode("ascii", "replace").strip()
+                    if linea and self.t_oido is None:
+                        if self.mqtt:
+                            await self.mqtt.publish(T_STATUS, "online", retain=True)
+                        log.info("el teclado contesta" + (" de nuevo" if self.mudo else ""))
+                        self.mudo = False
                     if linea:
+                        self.t_oido = time.monotonic()
                         try:
                             await self.al_linea(linea)
                         except ValueError:
@@ -915,6 +1032,19 @@ class Puente:
                 await self.terminar_apagado("venció sin que el PC se apagara")
             if not self.writer:
                 continue
+            # Conectado no es lo mismo que hablando: si del teclado no llega
+            # nada (manda S cada minuto), primero se le pregunta y después se
+            # corta para reconectar. El log lo dice una vez por racha.
+            callado = time.monotonic() - (self.t_oido or self.t_enlace)
+            if callado > MUDO_S:
+                if not self.mudo:
+                    log.info("el teclado no contesta hace %d s: reconecto (si sigue, "
+                             "revisar el cable de D7 al RXD del HC-06)", callado)
+                    self.mudo = True
+                self.writer.close()
+                continue
+            if callado > PING_S:
+                await self.enviar("P,")
             if self.contraste() != self.contraste_enviado:
                 self.contraste_enviado = self.contraste()
                 await self.enviar("B,%d" % self.contraste_enviado)

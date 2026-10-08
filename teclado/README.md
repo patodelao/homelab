@@ -10,8 +10,8 @@ la confirmación en la pantalla.
 
 | | |
 |---|---|
-| Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06** |
-| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16` (v2.2.0, en git) |
+| Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06**, receptor y LED **infrarrojos** |
+| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16_v2` (v2.4.0, en git). La mascota se elige al compilar: amebas o capibara |
 | Se conecta a | el Mac mini, por **RFCOMM** (el "puerto serie" del HC-06), MAC `98:D3:32:70:C8:BE` |
 | Puente | [`teclado_mk16.py`](teclado_mk16.py) → servicio `homelab-teclado` |
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |
@@ -20,9 +20,9 @@ la confirmación en la pantalla.
 ## Cómo se usa
 
 Dos **modos**. Se cambia de uno a otro con **ESC + Bloq Num**: mantener las
-dos a la vez un segundo, ESC primero (una barra muestra cuánto falta). Es la
-misma combinación en los dos modos, y el nombre del modo va en la barra de
-arriba de la pantalla.
+dos a la vez un segundo, en cualquier orden (una barra muestra cuánto falta).
+Es la misma combinación en los dos modos —de Media vuelve a Casa y de Casa va a
+Media—, y el nombre del modo va en la barra de arriba de la pantalla.
 
 ```
       Casa                        Media
@@ -34,7 +34,9 @@ arriba de la pantalla.
 ```
 
 Con ESC apretada, Bloq Num **no** hace lo suyo (en Casa no baja la ampolleta):
-es parte de la combinación. Pasa lo mismo con cualquier otra tecla, y cada
+es parte de la combinación. Si Bloq Num llegó primero, lo que hizo al
+presionarla queda hecho (un paso de brillo), pero deja de repetirse en cuanto
+llega la ESC. Pasa lo mismo con cualquier otra tecla, y cada
 combinación ESC + tecla se puede asignar en `[combos]` del `teclado.toml`; hoy
 solo está la del modo, y las demás dicen *Sin combo*.
 
@@ -76,6 +78,46 @@ Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
   video inverso hasta la próxima tecla.
 - **El contraste baja en dos pasos:** cuando se pone el sol (60) y a la hora de
   dormir, 23:00–07:30 (8).
+
+## Infrarrojo
+
+El teclado emite y recibe infrarrojo: está frente a la tele Samsung de la
+pieza, así que hace de control remoto del home-lab.
+
+```
+receptor 38 kHz (VS1838B / TSOP38238)      LED IR 940 nm
+  OUT ──> D11                                D12 ──[220 Ω]──>|── GND
+  GND ──> GND                                     (pata larga al lado del pin)
+  VCC ──> 5V
+```
+
+El LED va **directo del pin con su resistencia**, sin transistor: 220 Ω son
+unos 17 mA, dentro de lo que aguanta un pin del Uno, y alcanza para la tele a
+un par de metros. Sin la resistencia, el LED le pide al pin más de lo que da.
+Si el alcance queda corto: 150 Ω (no menos de 100), o un 2N2222.
+
+- **Emitir:** `ir <nombre>` es una acción más de `teclado.toml`. Hoy **ESC + PC**
+  prende o apaga la tele. HA también puede emitir publicando un nombre de
+  `[ir]` (o un código suelto, `samsung 0707 02`) en `labo/nodo/mk16/ir/enviar`.
+- **Recibir y aprender:** apuntar cualquier control Samsung o NEC al teclado y
+  apretar un botón. La línea de abajo muestra el código (`S 0707 02`) o su
+  nombre si ya está en `[ir]`, el log del puente lo anota y sale por
+  `labo/nodo/mk16/ir/recibido` (JSON). Para usarlo, se copia a `[ir]` con un
+  nombre.
+- **Solo Samsung y NEC.** Cada protocolo de IRremote cuesta flash, y esos dos
+  cubren la tele y la mayoría de los controles baratos.
+- **El puente se calla mientras el teclado emite.** La portadora de 38 kHz sale
+  por software, y cada byte que llega por el HC-06 la corta ~1 ms. El puente
+  manda `R` y no le escribe nada más al teclado durante la emisión (~0,15 s).
+  Al recibir no hay cómo coordinar: si justo llega un latido mientras se
+  apunta el control, ese código se pierde y hay que apretar de nuevo.
+
+Los códigos de la tele en `[ir]` son los estándar de Samsung (dirección
+`0707`). `tv_apagar` y `tv_prender` son **discretos** —no están en el control,
+pero muchas Samsung los entienden— y hay que confirmarlos con esta tele. El de
+apagar es el que necesita la automatización *PC apagado → apagar TV*, que
+quedó en pausa cuando se retiró el nodo `pieza`: un "alternar" repetido tres
+veces la prendería de nuevo.
 
 ## Por qué Bluetooth directo al Mac mini
 
@@ -185,6 +227,8 @@ hoy el teclado se alimenta de su USB.
 | `labo/nodo/mk16/version` | versión del puente, retenida |
 | `labo/sensor/mk16/pulsaciones` · `/errores` | estadísticas del teclado, retenidas |
 | `labo/estado/sol` | `arriba` / `abajo`, lo publica HA (retenido) |
+| `labo/nodo/mk16/ir/enviar` | nombre de `[ir]` o código suelto a emitir |
+| `labo/nodo/mk16/ir/recibido` | `{"protocolo", "direccion", "comando", "nombre"}` de lo que llegó al receptor |
 
 Las acciones usan los topics de siempre: `labo/actuador/<luz>/set` directo a
 los puentes (igual que el HomeDeck, así las luces andan con HA caído),
@@ -200,10 +244,11 @@ desde cualquier PC con un monitor serie.
 
 | Teclado → servidor | |
 |---|---|
-| `I,MK-16,2.2.0,<crc>` | al arrancar |
+| `I,MK-16,2.4.0,<crc>` | al arrancar |
 | `K,<id>,<1\|0>,<etiqueta>` | tecla presionada / soltada (`id` = fila × 4 + columna) |
 | `M,<id>` | tecla mantenida 0,6 s (solo las que tienen `mantener` o `repetir`) |
 | `F,<id>` | ESC + tecla mantenidas 1 s: una combinación. La tecla no se mandó como `K` |
+| `X,<S\|N>,<dirección>,<comando>` | código infrarrojo recibido, en hex (S = Samsung, N = NEC) |
 | `S,<pulsaciones>,<errores>` | estadísticas, al arrancar y cada minuto |
 | `?` | el mapa no coincide: pide que se lo reenvíen |
 
@@ -213,10 +258,12 @@ desde cualquier PC con un monitor serie.
 | `L,<id>,<banderas>,<etiqueta>` | una tecla del mapa (bandera 1 = mantener, 2 = repetir) |
 | `N,<nombre>` | el modo, para la barra (8 letras) |
 | `C,<segundos>,<texto>` | cuenta regresiva; `C,0,` la corta |
+| `P,` | "¿estás ahí?": el teclado contesta con `S` (desde la v2.3.0) |
+| `R,<S\|N>,<dirección>,<comando>,<repeticiones>` | emitir un código infrarrojo (v2.4.0) |
 | `T,<texto>` / `A,<texto>` | aviso breve / alerta |
 | `B,<contraste>` | contraste de la pantalla (0–255) |
 
-Cuatro decisiones que conviene no deshacer:
+Cinco decisiones que conviene no deshacer:
 
 - **El checksum no es adorno.** El HC-06 está en `SoftwareSerial`, que apaga
   las interrupciones mientras transmite cada byte: si llega algo justo cuando el
@@ -233,6 +280,15 @@ Cuatro decisiones que conviene no deshacer:
   no coinciden —un `L` corrompido, un `teclado.toml` nuevo— el teclado pide el
   mapa con `?`. La EEPROM se escribe recién cuando el crc cierra, así un mapa a
   medio llegar no gasta ciclos de escritura.
+- **Enlazado quiere decir que el teclado contesta**, no que el RFCOMM conectó.
+  El 06-10-2026 se soltó el cable que va del Uno al RXD del HC-06: el enlace
+  conectaba perfecto, el servidor le hablaba al teclado y el teclado le
+  contestaba al vacío. Nada lo decía, y el síntoma fue "no vuelve a Casa". Por
+  eso ahora el puente marca *online* recién con la primera línea que llega (al
+  conectar le manda `P,`, que se contesta al toque), le vuelve a preguntar a
+  los 75 s de silencio y a los 150 s corta y reconecta, avisando en el log una
+  vez por racha. En HA el teclado aparece desconectado, y
+  `teclado_sin_enlace` avisa a los 15 minutos.
 - **La cuenta regresiva la lleva el teclado.** El servidor manda una sola línea
   con los segundos y el teclado cuenta con su reloj; cada 30 s se la recuerda,
   por si esa línea se perdió. Una línea por segundo serían 1200 líneas para un
@@ -284,6 +340,7 @@ punta.
 |---|---|
 | El icono de la barra es una cruz y la hora `--:--` | `systemctl status homelab-teclado`; el log dice por qué no enlaza (`sin teclado: Host is down` = apagado o fuera de alcance) |
 | El log dice `Permission denied` o `Connection refused` al enlazar | Se perdió el emparejamiento: repetir el paso 1 |
+| La pantalla tiene hora pero las teclas no hacen nada, y el log dice `el teclado no contesta` | El servidor le habla al teclado pero no al revés: el cable de **D7 → divisor 1 kΩ / 2 kΩ → RXD del HC-06**. Para confirmarlo, con `homelab-teclado` parado, la prueba `04_hc06_eco` tiene que recibir `OK` al `AT`; si no, es ese cable |
 | Las teclas del PC dicen *Sin clave* | Falta `teclado.env` (paso 2) |
 | Las teclas del PC dicen *PC no resp* | El agente del PC no contestó en 3 s (ver [`pc/`](../pc/README.md)) |
 | Las teclas multimedia dicen *Ag. viejo* | El agente del PC es anterior al 06-10-2026: actualizarlo |

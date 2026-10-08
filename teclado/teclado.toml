@@ -11,8 +11,9 @@
 #   [12 ] [13 ] [14 ] [15 ]     mapa en la pantalla; mantenerla, los datos del equipo.
 #
 # ESC también arma COMBINACIONES: mantener ESC y otra tecla a la vez durante
-# 1 segundo (ESC primero). Mientras ESC está abajo, la otra tecla no hace lo
-# suyo. Qué hace cada combinación lo dice [combos], igual en todos los modos.
+# 1 segundo, en cualquier orden. Mientras ESC está abajo, la otra tecla no hace
+# lo suyo (si llegó primero, lo que hizo al presionarla queda hecho, pero no se
+# repite). Qué hace cada combinación lo dice [combos], igual en todos los modos.
 #
 # Cada tecla:
 #   etiqueta  hasta 3 letras: lo que muestra la pantalla al apretarla y en el mapa
@@ -34,7 +35,9 @@
 #                                    teclas multimedia del PC (pc_agente.py nuevo)
 #   pc arriba | abajo | izquierda | derecha
 #                                    flechas del PC, a la ventana con el foco
-#   modo siguiente | modo <nombre>   cambia el mapa entero (ver [modos] y [combos])
+#   ir <nombre>                      emite un código infrarrojo de [ir]
+#   modo alternar                    del base al otro modo y de vuelta (ver [combos])
+#   modo siguiente | modo <nombre>   recorre los modos en orden / va a uno
 #   mqtt <topic> <payload>           cualquier otra cosa
 #   nada                             no hace nada acá, pero igual llega a HA
 #
@@ -68,7 +71,26 @@ noche           = "23:00-07:30"
 # Combinaciones con ESC (ESC + tecla N, mantenidas 1 s). Las que no están acá
 # muestran "Sin combo" y llegan igual a HA (labo/nodo/mk16/tecla = "NN_combo").
 [combos]
-8 = "modo siguiente"     # ESC + Bloq Num: cambiar de modo, la misma en todos
+8  = "modo alternar"     # ESC + Bloq Num: Casa <-> Media, la misma en los dos
+12 = "ir tv_power"       # ESC + PC: prende o apaga la tele
+
+# Códigos infrarrojos con nombre: "<samsung|nec> <dirección> <comando>
+# [repeticiones]", en hex. Para conocer el de un botón: apuntar el control al
+# teclado y apretarlo; la pantalla muestra el código ("S 0707 02") y el log del
+# puente también (journalctl -u homelab-teclado). Si ya tiene nombre, muestra
+# el nombre.
+#
+# Los de la tele son los estándar de Samsung (dirección 0707). Los "solo
+# apagar" y "solo prender" no están en el control: son códigos discretos que
+# entienden muchas Samsung, y hay que probarlos con esta.
+[ir]
+tv_power  = "samsung 0707 02"    # prende o apaga (alterna)
+tv_apagar = "samsung 0707 98"    # solo apaga: el de la automatización. A probar
+tv_prender = "samsung 0707 99"   # solo prende. A probar
+tv_subir  = "samsung 0707 07"    # volumen
+tv_bajar  = "samsung 0707 0B"
+tv_mute   = "samsung 0707 0F"
+tv_fuente = "samsung 0707 01"    # entrada (HDMI, TV...)
 
 # ============================================================================
 # Modo base: las teclas de siempre (su nombre, modo_base, está arriba de todo).
@@ -142,7 +164,7 @@ toque    = "escena encender_pc"     # Wake-on-LAN, lo manda HA
 
 [teclas.13]
 etiqueta = "BLQ"
-toque    = "pc bloquear"
+mantener    = "pc bloquear"
 
 # Apagar un PC no puede ser un roce: solo al mantener, y Windows igual da 20 s.
 # Mientras corre esa cuenta, la misma tecla la cancela con un toque: es la que
@@ -167,13 +189,13 @@ apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 #   Van a la ventana que tenga el foco, como las de cualquier teclado.
 
 [modos.Media.teclas.2]
-etiqueta = "VL+"
-toque    = "pc volumen+"
+etiqueta = "VL-"
+toque    = "pc volumen-"
 repetir  = true
 
 [modos.Media.teclas.3]
-etiqueta = "VL-"
-toque    = "pc volumen-"
+etiqueta = "VL+"
+toque    = "pc volumen+"
 repetir  = true
 
 [modos.Media.teclas.4]
