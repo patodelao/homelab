@@ -425,8 +425,15 @@
   mode: single
 
 # --- PC de escritorio: al apagarlo, apagar la TV ----------------------------
-# En pausa: el emisor IR estaba en el nodo 'pieza', que hoy no esta conectado.
-# Se deja escrita para cuando vuelva.
+# El emisor IR es el teclado MK-16 (teclado/). La tele no avisa si esta
+# prendida, pero la tira LED cuelga de su USB y el puente lo usa: "apagar"
+# solo emite si la tele esta encendida. Por eso alcanza con pedirlo UNA vez, y
+# por eso no se repite: el codigo de la Samsung alterna, y mandarlo de nuevo
+# con la tele ya apagada la volveria a prender.
+#
+# Necesita el teclado enlazado y frente al receptor de la tele. Si el teclado
+# se alimenta del USB del PC y ese puerto se corta al apagarlo, no hay quien
+# emita: el teclado tiene que tener corriente propia (cargador o el Mac mini).
 - id: '1785873878786'
   alias: PC apagado -> apagar TV (verificado)
   triggers:
@@ -435,16 +442,10 @@
     to: 'off'
     for: '00:00:20'
   actions:
-  - repeat:
-      sequence:
-      - action: mqtt.publish
-        data:
-          topic: labo/nodo/pieza/tv
-          payload: 'off'
-      - delay: '00:00:15'
-      until:
-      - condition: template
-        value_template: '{{ repeat.index >= 3 }}'
+  - action: mqtt.publish
+    data:
+      topic: labo/nodo/mk16/tele/set
+      payload: 'OFF'
   mode: single
 
 # --- Puente con el HomeDeck (el control de escritorio) ---------------------

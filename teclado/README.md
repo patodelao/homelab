@@ -11,7 +11,7 @@ la confirmación en la pantalla.
 | | |
 |---|---|
 | Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06**, receptor y LED **infrarrojos** |
-| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16_v2` (v2.4.0, en git). La mascota se elige al compilar: amebas o capibara |
+| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16_v2` (v2.5.0, en git). La mascota se elige al compilar: amebas o capibara |
 | Se conecta a | el Mac mini, por **RFCOMM** (el "puerto serie" del HC-06), MAC `98:D3:32:70:C8:BE` |
 | Puente | [`teclado_mk16.py`](teclado_mk16.py) → servicio `homelab-teclado` |
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |
@@ -19,35 +19,41 @@ la confirmación en la pantalla.
 
 ## Cómo se usa
 
-Dos **modos**. Se cambia de uno a otro con **ESC + Bloq Num**: mantener las
-dos a la vez un segundo, en cualquier orden (una barra muestra cuánto falta).
-Es la misma combinación en los dos modos —de Media vuelve a Casa y de Casa va a
-Media—, y el nombre del modo va en la barra de arriba de la pantalla.
+Dos **modos**: **Casa**, solo con la casa, y **Media**, solo con
+multimedia. Se cambia de uno a otro con **un toque a ESC**, y el nombre del
+modo va en la barra de arriba de la pantalla.
 
 ```
       Casa                        Media
-[ESC] [LIV] [PZA] [LED]     [ESC] [LIV] [VL+] [VL-]
+[ESC] [LIV] [PZA] [LED]     [ESC] [ TV] [VL-] [VL+]
 [NOC] [PEL] [TRB] [OFF]     [MUT] [ANT] [PLY] [SIG]
-[ L-] [ L+] [ T-] [ T+]     [ - ] [ T-] [ T+] [PEL]
+[ L-] [ L+] [ T-] [ T+]     [FTE] [ FS] [SUB] [ - ]
 [ PC] [BLQ] [APG] [ - ]     [ ^ ] [ < ] [ v ] [ > ]
                                                        - = libre
 ```
 
-Con ESC apretada, Bloq Num **no** hace lo suyo (en Casa no baja la ampolleta):
-es parte de la combinación. Si Bloq Num llegó primero, lo que hizo al
-presionarla queda hecho (un paso de brillo), pero deja de repetirse en cuanto
-llega la ESC. Pasa lo mismo con cualquier otra tecla, y cada
-combinación ESC + tecla se puede asignar en `[combos]` del `teclado.toml`; hoy
-solo está la del modo, y las demás dicen *Sin combo*.
+- **ESC:** un toque cambia de modo. Mantenida muestra el **mapa** mientras se
+  sostiene, y a los 3 s los **datos del equipo**.
+- **Combinaciones:** ESC + otra tecla mantenidas **medio segundo**, en
+  cualquier orden (una barra muestra el avance). Con ESC apretada, la otra
+  tecla no hace lo suyo. Hoy está **ESC + PC**: la tele sola, en cualquier
+  modo. Las demás se asignan en `[combos]` del `teclado.toml` y, mientras
+  tanto, dicen *Sin combo*.
+- **PC** (en Casa) prende el PC **y la tele**: la tele solo si estaba
+  apagada. Al apagar el PC con APG, la automatización apaga la tele.
 
 **Media sigue los dibujos de las teclas físicas**: volumen arriba a la
 derecha; silencio, anterior, pausa y siguiente en la segunda fila; la última
 fila tiene flechas (↑ ← ↓ →) y manda **flechas de verdad** al PC, que se
 repiten al mantenerlas (en YouTube o VLC: adelantar, retroceder, volumen del
-reproductor; van a la ventana que tenga el foco). Bloq Num, Z, C y V son
-decoración: Bloq Num queda libre (en Media no hereda el L- de Casa), Z y C
-son el brillo de la tira y V la escena peli. En la pantalla las flechas se ven
-como `^ < v >`, que es lo que traen sus fuentes.
+reproductor; van a la ventana que tenga el foco). La fila de Bloq Num, Z, C y
+V, que son decoración, quedó para la tele y el reproductor: entrada de la tele
+(FTE), pantalla completa (FS, la tecla F) y subtítulos (SUB, la C de YouTube).
+En la pantalla las flechas se ven como `^ < v >`, que es lo que traen sus
+fuentes.
+
+Media no tiene teclas de la casa: las que no nombra heredarían las de Casa,
+así que las libres se declaran `nada` en `teclado.toml`.
 
 Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
 15 de `[modos.Media]`).
@@ -66,11 +72,10 @@ Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
   está en el mismo lugar) y la línea de abajo muestra la cuenta (*PC 0:19*). Da igual quién pidió el apagado —el teclado, el HomeDeck,
   HA o la voz—: el puente escucha la confirmación del PC, no la orden. Un toque
   a CAN lo cancela; es la tecla que uno tiene bajo el dedo cuando se arrepiente.
-- **ESC es del teclado.** Tocarla muestra el **mapa** del modo actual: la
-  pantalla entera como grilla de 4×4 con cada etiqueta en el lugar físico de su
-  tecla, y las que tienen su luz encendida en video inverso. Mantenerla sola
-  muestra los **datos del equipo** (pulsaciones, encendido, enlace, crc,
-  errores). Mantenerla con otra tecla arma una **combinación**.
+- **El mapa** (ESC mantenida): la pantalla entera como grilla de 4×4 con
+  cada etiqueta en el lugar físico de su tecla, y las que tienen su luz (o la
+  tele) encendida en video inverso. **Los datos del equipo** (ESC mantenida
+  3 s): pulsaciones, encendido, enlace, crc, errores.
 - La barra de arriba muestra el **modo**, la **hora** del servidor y el estado
   del enlace; sin servidor, vuelve a decir *MK-16*, la hora pasa a `--:--` y el
   icono a una cruz.
@@ -96,8 +101,8 @@ unos 17 mA, dentro de lo que aguanta un pin del Uno, y alcanza para la tele a
 un par de metros. Sin la resistencia, el LED le pide al pin más de lo que da.
 Si el alcance queda corto: 150 Ω (no menos de 100), o un 2N2222.
 
-- **Emitir:** `ir <nombre>` es una acción más de `teclado.toml`. Hoy **ESC + PC**
-  prende o apaga la tele. HA también puede emitir publicando un nombre de
+- **Emitir:** `ir <nombre>` es una acción más de `teclado.toml`. **ESC + PC**
+  prende o apaga la tele (ver abajo: sabe cómo está). HA también puede emitir publicando un nombre de
   `[ir]` (o un código suelto, `samsung 0707 02`) en `labo/nodo/mk16/ir/enviar`.
 - **Recibir y aprender:** apuntar cualquier control Samsung o NEC al teclado y
   apretar un botón. La línea de abajo muestra el código (`S 0707 02`) o su
@@ -118,6 +123,34 @@ pero muchas Samsung los entienden— y hay que confirmarlos con esta tele. El de
 apagar es el que necesita la automatización *PC apagado → apagar TV*, que
 quedó en pausa cuando se retiró el nodo `pieza`: un "alternar" repetido tres
 veces la prendería de nuevo.
+
+### La tele con estado
+
+La tele no avisa si está prendida, y su control solo trae un código de
+encendido: el que **alterna**. Mandarlo a ciegas es jugar a la ruleta, y
+repetirlo "por si no llegó" la vuelve a prender.
+
+Pero la tira LED se alimenta del USB del monitor: **tira disponible = tele
+encendida**. El puente lo usa (`[tele]` en `teclado.toml`):
+
+- `tele encender` solo emite si la tele está apagada, y `tele apagar` solo si
+  está prendida. Si ya está como se pidió, avisa *Tele ya ON* / *Ya apagada*.
+- El aviso confirma de verdad: primero *Prendiendo* / *Apagando*, y *Tele ON*
+  / *Tele OFF* recién cuando la tira aparece o se cae. Si en 45 s no pasa,
+  *Tele ?*: el infrarrojo no llegó.
+- Durante esos 45 s manda lo que se pidió, no la tira: al apagar el monitor,
+  el puente de la tira tarda hasta ~30 s en darla por caída, y sin esto un
+  segundo "apagar" en ese rato la volvería a prender.
+- En el mapa, la tecla de la tele se ve en video inverso con la tele prendida.
+- En HA es **`switch.mk_16_tele`**: estado por la tira, órdenes por el
+  teclado. La automatización *PC apagado → apagar TV* lo usa.
+
+Si algún día se confirma que esta tele entiende `tv_apagar` y `tv_prender`
+(los discretos), van en `[tele]` y el control deja de depender del estado.
+
+**Alcance:** con el LED directo del pin (17 mA) hay que apuntar desde cerca,
+justo debajo del receptor de la tele. Con el 2N2222 el LED puede llevar
+~100 mA en pulsos y alcanza desde cualquier lugar del escritorio.
 
 ## Por qué Bluetooth directo al Mac mini
 
@@ -157,10 +190,12 @@ reglas:
 - Si una tecla tiene `mantener`, su toque se dispara al **soltar** (hay que
   esperar a ver si era un toque); si no, al **presionar**, que se siente más
   rápido. Por eso las luces no tienen `mantener`.
-- **Un modo cambia solo las teclas que nombra.** En Media queda solo LIV sin
-  nombrar, así que es la misma de Casa. Un modo nuevo es una tabla
-  `[modos.<Nombre>.teclas.N]` más; ESC + Bloq Num lo suma al recorrido y HA
-  a su selector.
+- **Un modo cambia solo las teclas que nombra**; las demás heredan las de
+  `[teclas]`, por eso Media declara las libres con `nada`. Un modo nuevo es
+  una tabla `[modos.<Nombre>.teclas.N]` más; el toque a ESC lo suma al
+  recorrido y HA a su selector.
+- **Una acción puede ser una lista** y se hacen todas a la vez:
+  `toque = ["escena encender_pc", "tele encender"]`.
 - **Una pulsación es de la tecla que era al presionarla.** Si el mapa cambia
   con la tecla apretada (APG que pasa a CAN, o un cambio de modo desde HA), su
   "mantener" y su "soltar" no caen en la tecla nueva.
@@ -184,6 +219,7 @@ El puente publica por MQTT Discovery, sin configurar nada en HA:
 |---|---|
 | `binary_sensor.mk_16_enlace` | *conectado* mientras el teclado está enlazado al servidor |
 | `select.mk_16_modo` | el modo actual; cambiarlo desde HA cambia el teclado |
+| `switch.mk_16_tele` | la tele: estado por la tira LED, órdenes por infrarrojo (disponible con el teclado enlazado) |
 | `sensor.mk_16_pulsaciones` | el contador histórico del teclado (el de su EEPROM), cada minuto |
 | `sensor.mk_16_lineas_descartadas` | líneas que llegaron dañadas desde que arrancó (diagnóstico) |
 | disparadores `tecla_NN` | pulsación corta por tecla, y larga en las que mantienen en algún modo |
@@ -228,6 +264,7 @@ hoy el teclado se alimenta de su USB.
 | `labo/sensor/mk16/pulsaciones` · `/errores` | estadísticas del teclado, retenidas |
 | `labo/estado/sol` | `arriba` / `abajo`, lo publica HA (retenido) |
 | `labo/nodo/mk16/ir/enviar` | nombre de `[ir]` o código suelto a emitir |
+| `labo/nodo/mk16/tele` · `/tele/set` | estado de la tele (`ON` / `OFF` / `desconocido`, retenido) y pedido (`ON` / `OFF` / `ALTERNAR`) |
 | `labo/nodo/mk16/ir/recibido` | `{"protocolo", "direccion", "comando", "nombre"}` de lo que llegó al receptor |
 
 Las acciones usan los topics de siempre: `labo/actuador/<luz>/set` directo a
@@ -244,10 +281,10 @@ desde cualquier PC con un monitor serie.
 
 | Teclado → servidor | |
 |---|---|
-| `I,MK-16,2.4.0,<crc>` | al arrancar |
+| `I,MK-16,2.5.0,<crc>` | al arrancar |
 | `K,<id>,<1\|0>,<etiqueta>` | tecla presionada / soltada (`id` = fila × 4 + columna) |
 | `M,<id>` | tecla mantenida 0,6 s (solo las que tienen `mantener` o `repetir`) |
-| `F,<id>` | ESC + tecla mantenidas 1 s: una combinación. La tecla no se mandó como `K` |
+| `F,<id>` | ESC + tecla mantenidas medio segundo: una combinación (la tecla no se mandó como `K`). `F,00` es ESC sola, tocada |
 | `X,<S\|N>,<dirección>,<comando>` | código infrarrojo recibido, en hex (S = Samsung, N = NEC) |
 | `S,<pulsaciones>,<errores>` | estadísticas, al arrancar y cada minuto |
 | `?` | el mapa no coincide: pide que se lo reenvíen |

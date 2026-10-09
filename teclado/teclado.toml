@@ -10,8 +10,11 @@
 #   [ 8 ] [ 9 ] [10 ] [11 ]     La ESC (0) es del teclado: tocarla muestra este
 #   [12 ] [13 ] [14 ] [15 ]     mapa en la pantalla; mantenerla, los datos del equipo.
 #
-# ESC también arma COMBINACIONES: mantener ESC y otra tecla a la vez durante
-# 1 segundo, en cualquier orden. Mientras ESC está abajo, la otra tecla no hace
+# ESC sola: un toque cambia de modo (Casa <-> Media); mantenerla muestra el
+# mapa mientras se sostiene, y a los 3 s los datos del equipo.
+#
+# ESC también arma COMBINACIONES: mantener ESC y otra tecla a la vez medio
+# segundo, en cualquier orden. Mientras ESC está abajo, la otra tecla no hace
 # lo suyo (si llegó primero, lo que hizo al presionarla queda hecho, pero no se
 # repite). Qué hace cada combinación lo dice [combos], igual en todos los modos.
 #
@@ -22,6 +25,8 @@
 #             Si una tecla tiene "mantener", su toque se dispara al SOLTAR;
 #             si no, al presionar, que se siente más rápido.
 #   repetir   true: el toque se repite mientras siga apretada (brillo, volumen)
+#   Una acción puede ser una lista, y se hacen todas a la vez:
+#             toque = ["escena encender_pc", "tele encender"]
 #   apagando  en qué se convierte la tecla mientras corre la cuenta regresiva
 #             del apagado del PC (la pida el teclado, HA, la voz o el HomeDeck)
 #
@@ -33,9 +38,13 @@
 #   pc apagar | cancelar | bloquear  órdenes al PC; piden credenciales (teclado.env)
 #   pc volumen+ | volumen- | silencio | play | siguiente | anterior
 #                                    teclas multimedia del PC (pc_agente.py nuevo)
+#   pc pantalla | subtitulos         las teclas F y C (pantalla completa y
+#                                    subtítulos en YouTube)
 #   pc arriba | abajo | izquierda | derecha
 #                                    flechas del PC, a la ventana con el foco
 #   ir <nombre>                      emite un código infrarrojo de [ir]
+#   tele encender | apagar | alternar
+#                                    la tele sabiendo si está prendida (ver [tele])
 #   modo alternar                    del base al otro modo y de vuelta (ver [combos])
 #   modo siguiente | modo <nombre>   recorre los modos en orden / va a uno
 #   mqtt <topic> <payload>           cualquier otra cosa
@@ -68,11 +77,12 @@ contraste_tarde = 60             # con el sol abajo
 contraste_noche = 8              # a la hora de dormir, a 207 encandila
 noche           = "23:00-07:30"
 
-# Combinaciones con ESC (ESC + tecla N, mantenidas 1 s). Las que no están acá
-# muestran "Sin combo" y llegan igual a HA (labo/nodo/mk16/tecla = "NN_combo").
+# Combinaciones con ESC (ESC + tecla N, mantenidas medio segundo). La 0 es ESC
+# sola, tocada. Las que no están acá muestran "Sin combo" y llegan igual a HA
+# (labo/nodo/mk16/tecla = "NN_combo").
 [combos]
-8  = "modo alternar"     # ESC + Bloq Num: Casa <-> Media, la misma en los dos
-12 = "ir tv_power"       # ESC + PC: prende o apaga la tele
+0  = "modo alternar"     # ESC sola: Casa <-> Media
+12 = "tele alternar"     # ESC + PC: solo la tele, en cualquier modo
 
 # Códigos infrarrojos con nombre: "<samsung|nec> <dirección> <comando>
 # [repeticiones]", en hex. Para conocer el de un botón: apuntar el control al
@@ -80,17 +90,32 @@ noche           = "23:00-07:30"
 # puente también (journalctl -u homelab-teclado). Si ya tiene nombre, muestra
 # el nombre.
 #
-# Los de la tele son los estándar de Samsung (dirección 0707). Los "solo
-# apagar" y "solo prender" no están en el control: son códigos discretos que
-# entienden muchas Samsung, y hay que probarlos con esta.
+# Los de la tele son los estándar de Samsung. Su dirección es 07 07, y el
+# teclado la muestra corta: 0007 (0707 también vale, es la misma señal). Los
+# "solo apagar" y "solo prender" no están en el control: son códigos
+# discretos que entienden muchas Samsung, y hay que probarlos con esta.
+#
+# Prender y apagar van con 2 repeticiones (3 tramas, ~0,3 s): el control
+# repite la trama mientras se mantiene el botón, y muchas Samsung no se
+# encienden ni se apagan con una sola.
 [ir]
-tv_power  = "samsung 0707 02"    # prende o apaga (alterna)
-tv_apagar = "samsung 0707 98"    # solo apaga: el de la automatización. A probar
-tv_prender = "samsung 0707 99"   # solo prende. A probar
-tv_subir  = "samsung 0707 07"    # volumen
-tv_bajar  = "samsung 0707 0B"
-tv_mute   = "samsung 0707 0F"
-tv_fuente = "samsung 0707 01"    # entrada (HDMI, TV...)
+tv_power   = "samsung 0007 02 2"  # prende o apaga (alterna)
+tv_apagar  = "samsung 0007 98 2"  # solo apaga: el de la automatización. A probar
+tv_prender = "samsung 0007 99 2"  # solo prende. A probar
+tv_subir   = "samsung 0007 07"    # volumen
+tv_bajar   = "samsung 0007 0B"
+tv_mute    = "samsung 0007 0F"
+tv_fuente  = "samsung 0007 01"    # entrada (HDMI, TV...)
+
+# La tele no avisa si está prendida, pero la tira LED cuelga de su USB: tira
+# disponible = tele encendida. Con eso, "tele encender" solo emite si está
+# apagada (y al revés), aunque el código sea el que alterna, y el aviso
+# "Tele ON" llega recién cuando la tira lo confirma. Si algún día tv_apagar y
+# tv_prender (los discretos) funcionan con esta tele, van acá.
+[tele]
+encender = "tv_power"
+apagar   = "tv_power"
+testigo  = "led"         # la luz cuyo "disponible" dice si la tele está prendida
 
 # ============================================================================
 # Modo base: las teclas de siempre (su nombre, modo_base, está arriba de todo).
@@ -98,7 +123,8 @@ tv_fuente = "samsung 0707 01"    # entrada (HDMI, TV...)
 #   [ESC] [LIV] [PZA] [LED]
 #   [NOC] [PEL] [TRB] [OFF]
 #   [ L-] [ L+] [ T-] [ T+]
-#   [ PC] [BLQ] [APG] [ - ]     APG pasa a CAN mientras el PC se está apagando
+#   [ PC] [BLQ] [APG] [ - ]     PC prende el PC y la tele; APG pasa a CAN
+#                               mientras el PC se está apagando
 
 # ---- Fila 1: las luces, iguales en todos los modos ------------------------
 # Sin "mantener", así prenden al presionar y no al soltar.
@@ -158,9 +184,11 @@ repetir  = true
 
 # ---- Fila 4: el PC. La esquina queda libre: el modo va con ESC + Bloq Num --
 
+# El PC y su pantalla juntos: la tele solo si estaba apagada (ver [tele]).
+# Al apagar el PC, la automatización apaga la tele.
 [teclas.12]
 etiqueta = "PC"
-toque    = "escena encender_pc"     # Wake-on-LAN, lo manda HA
+toque    = ["escena encender_pc", "tele encender"]
 
 [teclas.13]
 etiqueta = "BLQ"
@@ -176,17 +204,25 @@ apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 
 # ============================================================================
 # Modos extra. Cada uno cambia SOLO las teclas que nombra; las demás quedan
-# como en el modo base. ESC + Bloq Num los recorre en este orden, y Home
+# como en el modo base. Un toque a ESC los recorre en este orden, y Home
 # Assistant los muestra como un selector (select.mk_16_modo).
 
-#   Media: sigue los dibujos de las teclas.
-#   [ESC] [LIV] [VL+] [VL-]     volumen del PC (las dos de la derecha)
+#   Media: solo multimedia, y sigue los dibujos de las teclas.
+#   [ESC] [ TV] [VL-] [VL+]     la tele; volumen del PC
 #   [MUT] [ANT] [PLY] [SIG]     silencio, anterior, pausa, siguiente
-#   [ - ] [ T-] [ T+] [PEL]     Bloq Num libre; Z/C/V son decoración
+#   [FTE] [ FS] [SUB] [ - ]     entrada de la tele, pantalla completa,
+#                               subtítulos; V libre
 #   [ ^ ] [ < ] [ v ] [ > ]     flechas de verdad al PC, en el orden de las teclas
+#
+#   Ninguna tecla de la casa: las que Media no nombra heredarían las de Casa,
+#   así que las libres se declaran "nada".
 #
 #   Las flechas se repiten al mantenerlas: ← → adelantan o retroceden en YouTube o VLC.
 #   Van a la ventana que tenga el foco, como las de cualquier teclado.
+
+[modos.Media.teclas.1]
+etiqueta = "TV"
+toque    = "tele alternar"
 
 [modos.Media.teclas.2]
 etiqueta = "VL-"
@@ -214,24 +250,22 @@ toque    = "pc play"
 etiqueta = "SIG"
 toque    = "pc siguiente"
 
-# Libre: sin esto heredaría el L- de Casa.
 [modos.Media.teclas.8]
-etiqueta = ""
-toque    = "nada"
+etiqueta = "FTE"
+toque    = "ir tv_fuente"         # entrada de la tele (HDMI, TV...)
 
 [modos.Media.teclas.9]
-etiqueta = "T-"
-toque    = "luz led brillo -10"
-repetir  = true
+etiqueta = "FS"
+toque    = "pc pantalla"          # F: pantalla completa
 
 [modos.Media.teclas.10]
-etiqueta = "T+"
-toque    = "luz led brillo +10"
-repetir  = true
+etiqueta = "SUB"
+toque    = "pc subtitulos"        # C: subtítulos en YouTube
 
+# Libre: sin esto heredaría el T+ de Casa.
 [modos.Media.teclas.11]
-etiqueta = "PEL"
-toque    = "escena modo_peli"
+etiqueta = ""
+toque    = "nada"
 
 [modos.Media.teclas.12]
 etiqueta = "^"

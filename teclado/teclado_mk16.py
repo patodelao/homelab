@@ -9,7 +9,7 @@ sin WiFi.
 
   Teclado -> servidor  K,<id>,<1|0>,<etiqueta>   tecla presionada / soltada
                        M,<id>                    tecla mantenida
-                       F,<id>                    ESC + tecla mantenidas 1 s
+                       F,<id>                    ESC + tecla mantenidas (F,00: ESC sola)
                        X,<S|N>,<dir>,<cmd>       código infrarrojo recibido
                        I,<nombre>,<versión>,<crc>  al arrancar
                        S,<pulsaciones>,<errores> estadísticas, cada minuto
@@ -28,10 +28,11 @@ Qué hace con eso:
   - Traduce cada tecla a una acción según teclado.toml: luces directo a sus
     puentes (como el HomeDeck: andan aunque HA esté caído), escenas por
     labo/escena/set y órdenes al PC por labo/nodo/pc/cmd, multimedia incluida.
-  - Modos: el mapa cambia entero (Casa, Media...) con ESC + Bloq Num. El modo
+  - Modos: el mapa cambia entero (Casa, Media...) con un toque a ESC. El modo
     vive acá, no en el teclado, y HA lo ve y lo cambia como un selector.
-  - Combinaciones: ESC + otra tecla, mantenidas 1 s. Qué hace cada una lo
-    dice [combos] en teclado.toml; son iguales en todos los modos.
+  - Combinaciones: ESC + otra tecla, mantenidas medio segundo, y ESC sola
+    (la 0). Qué hace cada una lo dice [combos] en teclado.toml; son iguales
+    en todos los modos.
   - Le devuelve al teclado el resultado REAL de cada acción ("Pieza ON" recién
     cuando el puente de la luz confirma), qué teclas tienen su luz encendida,
     la hora, las alertas del bus y la cuenta del apagado del PC, la pida quien
@@ -41,6 +42,10 @@ Qué hace con eso:
   - Infrarrojo: el teclado emite los códigos de [ir] (la tele Samsung de la
     pieza) y avisa los que recibe, con su nombre si lo tienen. HA también
     puede emitir por labo/nodo/mk16/ir/enviar.
+  - La tele con estado: no avisa si está prendida, pero la tira LED cuelga de
+    su USB, así que "tira disponible" es "tele encendida". Con eso, prender
+    solo emite si está apagada (y al revés), y el aviso confirma de verdad.
+    HA la ve como switch.mk_16_tele.
   - Recarga teclado.toml solo al guardarlo: cambiar una tecla no pide
     reiniciar nada ni reflashear el teclado.
 
@@ -67,7 +72,7 @@ MAC     = os.environ.get("MK16_MAC", "98:D3:32:70:C8:BE")   # el HC-06
 CANAL   = int(os.environ.get("MK16_CANAL", "1"))           # canal RFCOMM del SPP
 BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
-VERSION = "2026-10-08"
+VERSION = "2026-10-09b"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -80,6 +85,8 @@ T_SENSOR    = f"labo/sensor/{NODO}"          # /pulsaciones, /errores
 T_SOL       = "labo/estado/sol"              # "arriba" / "abajo", lo publica HA
 T_IR_ENVIAR = f"labo/nodo/{NODO}/ir/enviar"  # nombre de [ir] o "samsung 0707 02"
 T_IR_RECIB  = f"labo/nodo/{NODO}/ir/recibido"  # JSON con lo que llegó al receptor
+T_TELE      = f"labo/nodo/{NODO}/tele"       # ON / OFF / desconocido, retenido
+T_TELE_SET  = f"labo/nodo/{NODO}/tele/set"   # ON / OFF / ALTERNAR, lo manda HA
 
 LATIDO_S    = 5      # el teclado se da por solo a los 15 s sin nada
 PING_S      = 75     # sin oír al teclado, se le pregunta si está ahí
@@ -91,7 +98,10 @@ REPETIR_MAX = 40     # tope por si se pierde la línea de "soltada"
 PAUSA_S     = 0.03   # entre líneas al teclado: no desbordar su buffer de 64 B
 TRAMA_IR_S  = 0.11   # lo que dura una trama Samsung/NEC con su pausa: el
                      # puente no le habla al teclado mientras emite
+TELE_S      = 45     # cuánto se confía en lo que se le pidió a la tele: la
+                     # tira tarda hasta ~30 s en darse por caída tras apagarla
 GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
+AGENTE_MINIMO = "2026-10-09"   # el agente del PC que entiende todas las teclas de Media
 
 N_TECLAS    = 16
 TECLA_ESC   = 0      # es del teclado: muestra el mapa y los datos del equipo
@@ -135,7 +145,7 @@ def a_pantalla(texto, largo):
 
 # -------------------------------------------------------------------- mapa
 
-VERBOS = {"luz", "luces", "escena", "pc", "modo", "ir", "mqtt", "nada"}
+VERBOS = {"luz", "luces", "escena", "pc", "modo", "ir", "tele", "mqtt", "nada"}
 PROTOCOLOS_IR = {"samsung": "S", "nec": "N"}   # los que trae el firmware
 
 
@@ -154,8 +164,13 @@ class Tecla:
 
 
 def leer_accion(texto, donde):
+    """'luz led alternar' -> ('luz', 'led', 'alternar'). Una lista de acciones
+    (["escena encender_pc", "tele encender"]) se hace todas a la vez:
+    ('varias', acción, acción...)."""
     if not texto:
         return None
+    if isinstance(texto, list):
+        return ("varias",) + tuple(leer_accion(t, donde) for t in texto if t)
     partes = tuple(str(texto).split())
     if partes[0] not in VERBOS:
         raise ValueError(f"{donde}: acción desconocida '{texto}'")
@@ -166,6 +181,9 @@ def leer_accion(texto, donde):
         if len(partes) != 4:
             raise ValueError(f"{donde}: falta el paso del brillo, p. ej. 'brillo +10'")
         int(partes[3])
+    if partes[0] == "tele" and (len(partes) != 2 or
+                                partes[1] not in ("encender", "apagar", "alternar")):
+        raise ValueError(f"{donde}: se espera 'tele encender|apagar|alternar'")
     if partes[0] in ("escena", "pc", "modo", "ir") and len(partes) != 2:
         raise ValueError(f"{donde}: se espera '{partes[0]} <nombre>'")
     if partes[0] == "mqtt" and len(partes) < 3:
@@ -222,15 +240,21 @@ def cargar_mapa(ruta):
             n = int(clave)
         except ValueError:
             n = 0
-        if not 1 <= n < N_TECLAS:
-            raise ValueError(f"combo {clave}: el número de tecla va de 1 a 15")
-        combos[n] = leer_accion(texto, f"combo ESC + {n}")
+        if not 0 <= n < N_TECLAS:
+            raise ValueError(f"combo {clave}: va de 0 (ESC sola) a 15")
+        combos[n] = leer_accion(texto, "ESC sola" if n == 0 else f"combo ESC + {n}")
 
     ir = {nombre: leer_codigo_ir(texto, f"ir {nombre}")
           for nombre, texto in datos.get("ir", {}).items()}
 
+    tele = datos.get("tele", {})
+    for clave in ("encender", "apagar"):
+        if clave in tele and tele[clave] not in ir:
+            raise ValueError(f"tele {clave}: no hay un código '{tele[clave]}' en [ir]")
+
     cfg = {
         "ir": ir,
+        "tele": tele,
         "teclas": leer_teclas(datos.get("teclas", {}), ""),
         "combos": combos,                 # ESC + tecla, iguales en todos los modos
         "modos": modos,                   # el primero es el base, sin cambios
@@ -241,9 +265,12 @@ def cargar_mapa(ruta):
     acciones = [(f"tecla {t.id}", a) for teclas in [cfg["teclas"], *modos.values()]
                 for t in teclas.values() for a in (t.toque, t.mantener)]
     acciones += [(f"combo ESC + {n}", a) for n, a in combos.items()]
+    acciones += [(donde, sub) for donde, a in acciones if a and a[0] == "varias" for sub in a[1:]]
     for donde, accion in acciones:
         if accion and accion[0] == "ir" and accion[1] not in ir:
             raise ValueError(f"{donde}: no hay un código '{accion[1]}' en [ir]")
+        if accion and accion[0] == "tele" and not {"encender", "apagar"} <= tele.keys():
+            raise ValueError(f"{donde}: falta [tele] con los códigos de encender y apagar")
         if accion and accion[0] == "modo" and accion[1] not in ("siguiente", "alternar") \
                 and accion[1] not in modos:
             raise ValueError(f"{donde}: no hay un modo '{accion[1]}'")
@@ -265,6 +292,15 @@ def leer_codigo_ir(texto, donde):
     return letra, direccion, comando, repeticiones
 
 
+def direccion_canonica(letra, direccion):
+    """Una dirección Samsung con sus dos bytes iguales (07 07) se puede escribir
+    0007 o 0707 y es la misma señal: IRremote la muestra corta al recibir y la
+    duplica al emitir. Para comparar códigos, siempre la larga."""
+    if letra == "S" and direccion < 0x100:
+        return (direccion << 8) | direccion
+    return direccion
+
+
 def crc_mapa(teclas):
     """El crc que el teclado compara en cada latido (teclas 1 a 15)."""
     datos = bytearray()
@@ -273,6 +309,13 @@ def crc_mapa(teclas):
         datos.append(t.banderas if t else 0)
         datos += (t.etiqueta if t else "").encode("ascii").ljust(LARGO_ETIQ, b"\0")
     return crc8(datos)
+
+
+def describir(accion):
+    """Para el log: ('luz', 'led', 'alternar') -> 'luz led alternar'."""
+    if accion[0] == "varias":
+        return " + ".join(describir(a) for a in accion[1:])
+    return " ".join(accion)
 
 
 def en_franja(franja, ahora=None):
@@ -316,7 +359,7 @@ ACK_PC = {"apagar:ok": "PC apaga", "cancelar:ok": "Cancelado", "bloquear:ok": "P
           "volumen+:ok": "Vol +", "volumen-:ok": "Vol -", "silencio:ok": "Silencio",
           "play:ok": "Play/Pausa", "siguiente:ok": "Siguiente", "anterior:ok": "Anterior",
           "arriba:ok": "Arriba", "abajo:ok": "Abajo", "izquierda:ok": "Izquierda",
-          "derecha:ok": "Derecha"}
+          "derecha:ok": "Derecha", "pantalla:ok": "Pantalla", "subtitulos:ok": "Subtitulos"}
 WOL_PC = {"enviado": "PC: WoL", "ya_encendido": "PC ya on",
           "encendido": "PC listo", "sin_aviso": "PC sin av."}
 
@@ -349,6 +392,8 @@ class Puente:
         self.en_curso = {}        # id -> la Tecla que era al presionarla
         self.repeticiones = {}    # id -> tarea que repite el toque
         self.esperas = []         # (topic, condición, futuro)
+        self.pedido_tele = None   # (encendida, instante): lo último que se le pidió
+        self.tele_publicada = None
         self.tareas = set()       # acciones en curso (asyncio solo guarda referencias débiles)
         self.usuario = os.environ.get("MQTT_USER")
         self.clave = os.environ.get("MQTT_PASS")
@@ -418,8 +463,9 @@ class Puente:
         return True
 
     def nombre_ir(self, letra, direccion, comando):
+        buscado = (letra, direccion_canonica(letra, direccion), comando)
         for nombre, (l, d, c, _) in self.cfg["ir"].items():
-            if (l, d, c) == (letra, direccion, comando):
+            if (l, direccion_canonica(l, d), c) == buscado:
                 return nombre
         return None
 
@@ -466,6 +512,8 @@ class Puente:
         """¿Lo que controla esta acción está encendido? Para el mapa en pantalla."""
         if not accion:
             return False
+        if accion[0] == "varias":
+            return any(self.activa(a) for a in accion[1:])
         if accion[0] == "luz":
             luz = self.luces.get(accion[1])
             return bool(luz and luz.online and luz.encendida)
@@ -473,7 +521,25 @@ class Puente:
         # cancelar y apagar, el PC encendido pintaría media fila del mapa.
         if accion[:2] == ("escena", "encender_pc"):
             return bool(self.pc_online)
+        if accion[0] == "tele":
+            return bool(self.estado_tele())
         return False
+
+    def estado_tele(self):
+        """True / False si se sabe, None si no. Lo último que se pidió manda por
+        TELE_S segundos (la tira tarda en enterarse); después, la tira."""
+        p = self.pedido_tele
+        if p and time.monotonic() - p[1] < TELE_S:
+            return p[0]
+        testigo = self.luces.get(self.cfg["tele"].get("testigo", "led"))
+        return testigo.online if testigo else None
+
+    async def publicar_tele(self):
+        estado = self.estado_tele()
+        if estado != self.tele_publicada and self.mqtt:
+            self.tele_publicada = estado
+            await self.mqtt.publish(T_TELE, {True: "ON", False: "OFF"}.get(estado, "desconocido"),
+                                    retain=True)
 
     def activas(self):
         m = 0
@@ -567,6 +633,11 @@ class Puente:
         await config("binary_sensor", "enlace", {
             "name": "Enlace", "unique_id": f"{NODO}_enlace", "state_topic": T_STATUS,
             "payload_on": "online", "payload_off": "offline", "device_class": "connectivity"})
+        if {"encender", "apagar"} <= self.cfg["tele"].keys():
+            await config("switch", "tele", {
+                "name": "Tele", "unique_id": f"{NODO}_tele", "icon": "mdi:television",
+                "state_topic": T_TELE, "command_topic": T_TELE_SET,
+                "availability_topic": T_STATUS})   # sin teclado, no hay quien emita
         await config("select", "modo", {
             "name": "Modo", "unique_id": f"{NODO}_modo", "icon": "mdi:keyboard-variant",
             "state_topic": T_MODO, "command_topic": T_MODO_SET,
@@ -615,6 +686,12 @@ class Puente:
             self.pc_online = payload == "online"
             if not self.pc_online:
                 await self.terminar_apagado("el PC se apagó")
+        elif topic == "labo/nodo/pc/version":
+            # El 09-10-2026 el agente que arrancó con Windows resultó ser uno
+            # viejo, y las teclas de Media no hacían nada. Que quede en el log.
+            if payload and payload < AGENTE_MINIMO:
+                log.info("el agente del PC es el %s: las teclas de Media necesitan el %s o "
+                         "posterior (pc/pc_agente.py)", payload, AGENTE_MINIMO)
         elif topic == "labo/nodo/pc/cmd":
             # Solo se ve con credenciales (el ACL lo niega a los anónimos). Sirve
             # para saber de cuánto es la cuenta: el ack no trae el número.
@@ -636,6 +713,10 @@ class Puente:
             await self.cambiar_modo(payload)
         elif topic == T_SOL:
             self.sol = payload
+        elif topic == T_TELE_SET and payload:
+            que = {"ON": "encender", "OFF": "apagar", "ALTERNAR": "alternar"}.get(payload.upper())
+            if que:
+                self.lanzar(self.ejecutar(("tele", que)))
         elif topic == T_IR_ENVIAR and payload:
             try:
                 await self.accion_ir(payload.strip())
@@ -645,6 +726,7 @@ class Puente:
             await self.aviso(payload)
         elif topic.startswith("labo/alerta/") and not msg.retain:
             await self.al_alerta(payload)
+        await self.publicar_tele()
         await self.quizas_latido()
 
     async def al_alerta(self, payload):
@@ -671,8 +753,9 @@ class Puente:
                     await self.publicar_discovery()
                     for t in ("labo/actuador/+/state", "labo/actuador/+/avail",
                               "labo/nodo/pc/estado", "labo/nodo/pc/cmd", "labo/nodo/pc/ack",
+                              "labo/nodo/pc/version",
                               "labo/nodo/pc/wol", "labo/alerta/#", T_MOSTRAR, T_SOL,
-                              T_IR_ENVIAR,
+                              T_IR_ENVIAR, T_TELE_SET,
                               T_MODO, T_MODO_SET):
                         await m.subscribe(t)
                     # Sin modo retenido (primera vez) no llega nada: se publica el actual.
@@ -754,11 +837,19 @@ class Puente:
         if self.mqtt:
             await self.mqtt.publish(T_TECLA, f"{n:02d}_combo")
         accion = self.cfg["combos"].get(n)
-        log.info("combinación ESC + %d: %s", n, " ".join(accion) if accion else "sin asignar")
+        log.info("%s: %s", "ESC sola" if n == 0 else f"combinación ESC + {n}",
+                 describir(accion) if accion else "sin asignar")
         if accion:
-            await self.ejecutar(accion)
+            self.lanzar(self.ejecutar(accion))
         else:
             await self.aviso("Sin combo")
+
+    def lanzar(self, corrutina):
+        """Una acción en una tarea aparte, para que esperar su confirmación no
+        frene las teclas. asyncio solo guarda referencias débiles a las tareas."""
+        tarea = asyncio.create_task(corrutina)
+        self.tareas.add(tarea)
+        tarea.add_done_callback(self.tareas.discard)
 
     async def repetir(self, t):
         try:
@@ -781,6 +872,9 @@ class Puente:
             await self.aviso("Mantenla")  # un toque a una tecla que pide mantener
 
     async def ejecutar(self, accion):
+        if accion[0] == "varias":      # cada una maneja sus propios errores
+            await asyncio.gather(*(self.ejecutar(a) for a in accion[1:]))
+            return
         try:
             verbo = accion[0]
             if verbo == "luz":
@@ -793,6 +887,8 @@ class Puente:
                 await self.accion_pc(accion[1])
             elif verbo == "modo":
                 await self.accion_modo(accion[1])
+            elif verbo == "tele":
+                await self.accion_tele(accion[1])
             elif verbo == "ir":
                 await self.accion_ir(accion[1])
             elif verbo == "mqtt":
@@ -800,7 +896,7 @@ class Puente:
         except ConnectionError:
             await self.aviso("Sin MQTT")
         except Exception:
-            log.exception("acción %s", " ".join(accion))
+            log.exception("acción %s", describir(accion))
             await self.aviso("Error")
 
     # ---------- acciones ----------
@@ -890,6 +986,43 @@ class Puente:
             return
         log.info("IR emitido: %s", nombre or que)
         await self.aviso(nombre or "IR enviado")
+
+    async def accion_tele(self, que):
+        """Prender o apagar la tele sabiendo cómo está. Si el código es el que
+        alterna (el único que trae el control Samsung), mandarlo con la tele
+        ya prendida la apagaría: por eso primero se mira el estado."""
+        estado = self.estado_tele()
+        if que == "alternar":
+            que = "apagar" if estado else "encender"
+        quiere = que == "encender"
+        if estado is quiere:
+            await self.aviso("Tele ya ON" if quiere else "Ya apagada")
+            return
+
+        if not await self.emitir_ir(*self.cfg["ir"][self.cfg["tele"][que]]):
+            await self.aviso("Sin enlace")
+            return
+        self.pedido_tele = (quiere, time.monotonic())
+        await self.publicar_tele()
+        await self.quizas_latido()
+        await self.aviso("Prendiendo" if quiere else "Apagando")
+        log.info("tele: %s", que)
+
+        # La confirmación es la tira: vuelve a estar disponible cuando el
+        # monitor le da corriente, y se cae cuando se la quita.
+        testigo = self.cfg["tele"].get("testigo", "led")
+        fin = time.monotonic() + TELE_S
+        while time.monotonic() < fin:
+            await asyncio.sleep(1)
+            luz = self.luces.get(testigo)
+            if luz and luz.online == quiere:
+                log.info("tele: confirmado por la tira")
+                await self.aviso("Tele ON" if quiere else "Tele OFF")
+                return
+        log.info("tele: la tira no confirmó en %d s", TELE_S)
+        await self.aviso("Tele ?")
+        await self.publicar_tele()       # vencido el plazo, vuelve a mandar la tira
+        await self.quizas_latido()
 
     async def accion_pc(self, orden):
         if not self.usuario:
@@ -1026,6 +1159,7 @@ class Puente:
             await asyncio.sleep(LATIDO_S)
             vuelta += 1
             await self.recargar_mapa()
+            await self.publicar_tele()       # por si venció lo pedido sin noticias de la tira
             # La cuenta se venció y el PC sigue vivo: Windows no se apagó
             # (algún programa lo frenó). La tecla vuelve a ser la de apagar.
             if self.apagando() and time.monotonic() > self.fin_apagado + 60:

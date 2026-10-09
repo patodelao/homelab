@@ -22,7 +22,7 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | Topic | Dir | Qué |
 |---|---|---|
 | `labo/nodo/pc/estado` | → | `online` / `offline`, retenido, con Last Will |
-| `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` · multimedia: `volumen+` · `volumen-` · `silencio` · `play` · `siguiente` · `anterior` · flechas: `arriba` · `abajo` · `izquierda` · `derecha` |
+| `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` · multimedia: `volumen+` · `volumen-` · `silencio` · `play` · `siguiente` · `anterior` · flechas: `arriba` · `abajo` · `izquierda` · `derecha` · letras: `pantalla` (F) · `subtitulos` (C) |
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |
 | `labo/nodo/pc/permiso` | ← | permiso firmado para entrar a la sesión: lo publica el **HomeDeck**, retenido; lo consume `guardia.py` |
 | `labo/nodo/pc/wol` | → | lo publica **HA**, no el agente: `enviado` · `encendido` · `sin_aviso` · `ya_encendido` (ver *Encenderlo*) |
@@ -33,10 +33,20 @@ esto sin quedarse sin máquina en el medio de la prueba.
 
 ### Las teclas multimedia y las flechas
 
-Desde el 06-10-2026 (`VERSION = "2026-10-06b"`) el agente **aprieta** teclas
-multimedia y flechas como si vinieran de un teclado que las tiene
-(`keybd_event`, sin dependencias). Las flechas van a la ventana que tenga el
-foco, igual que las de un teclado de verdad. Funcionan porque el agente corre en la sesión del usuario, que
+Desde el 06-10-2026 el agente **aprieta** teclas multimedia, flechas y, desde
+el 09-10-2026 (`VERSION = "2026-10-09"`), la F y la C de los reproductores,
+como si vinieran de un teclado que las tiene (`keybd_event`, sin
+dependencias). Flechas y letras van a la ventana que tenga el foco, igual que
+las de un teclado de verdad. Las multimedia y las flechas se mandan como
+teclas "extendidas" y las letras no: una letra marcada así a veces llega
+como otra cosa.
+
+> **El 09-10-2026 el agente que arrancó con Windows respondía como la versión
+> vieja** (`desconocido:volumen+`) y no escribía su `agente.log`, aunque el
+> archivo era el nuevo. Relanzado desde el mismo acceso directo de Inicio
+> anduvo bien, y no se pudo reproducir. Si vuelve a pasar, el puente del
+> teclado lo deja en su log (`el agente del PC es el ...`) y el teclado dice
+> *Ag. viejo*: cerrar el `pythonw` del agente y abrir el acceso directo. Funcionan porque el agente corre en la sesión del usuario, que
 es donde las escucha el reproductor que esté sonando. Las usa el **MK-16** en
 su modo *Media* ([`teclado/`](../teclado/README.md)).
 

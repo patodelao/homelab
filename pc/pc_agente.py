@@ -30,6 +30,9 @@ COMANDOS (lo nuevo)
     arriba  abajo  izquierda  derecha
                -> flechas, a la ventana que tenga el foco (en YouTube o VLC,
                   adelantar, retroceder y volumen del reproductor).
+    pantalla  subtitulos
+               -> las teclas F y C, que en YouTube (y la F en casi todos los
+                  reproductores) ponen pantalla completa y subtitulos.
 
   El aviso de GRACIA_S no es decoracion: es la diferencia entre un toque
   accidental en una pantalla tactil y perder lo que estabas haciendo.
@@ -81,7 +84,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-10-06b"      # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-10-09"       # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -124,7 +127,7 @@ COMANDOS = {
 }
 
 # Teclas que el agente aprieta como si vinieran de un teclado que las tiene:
-# las multimedia y las flechas. Andan porque el agente corre en la sesion del usuario (arranca al
+# las multimedia, las flechas y un par de letras de los reproductores. Andan porque el agente corre en la sesion del usuario (arranca al
 # iniciar sesion), que es donde las escucha el reproductor que este sonando.
 # Van por el mismo topic con llave que apagar: subirle el volumen a alguien a
 # las 3 de la mañana tampoco es una travesura.
@@ -139,15 +142,23 @@ TECLAS = {
     "arriba":    0x26,   # VK_UP
     "derecha":   0x27,   # VK_RIGHT
     "abajo":     0x28,   # VK_DOWN
+    "pantalla":  0x46,   # F: pantalla completa
+    "subtitulos": 0x43,  # C: subtitulos en YouTube
 }
+
+# Las multimedia y las flechas son teclas "extendidas" (vienen de un bloque
+# aparte del teclado) y se mandan con esa marca; las letras no. Una letra
+# marcada como extendida a veces llega como otra cosa.
+EXTENDIDAS = {0xAF, 0xAE, 0xAD, 0xB3, 0xB0, 0xB1, 0x25, 0x26, 0x27, 0x28}
 
 
 def apretar(vk):
     """Una pulsacion de una tecla virtual: bajarla y soltarla."""
     import ctypes                           # solo Windows; en otro lado, AttributeError
     user32 = ctypes.windll.user32
-    user32.keybd_event(vk, 0, 0x1, 0)       # KEYEVENTF_EXTENDEDKEY
-    user32.keybd_event(vk, 0, 0x1 | 0x2, 0) # ... | KEYEVENTF_KEYUP
+    extendida = 0x1 if vk in EXTENDIDAS else 0       # KEYEVENTF_EXTENDEDKEY
+    user32.keybd_event(vk, 0, extendida, 0)
+    user32.keybd_event(vk, 0, extendida | 0x2, 0)   # ... | KEYEVENTF_KEYUP
 
 
 # Botones que HA crea solo. El de apagar va con device_class "restart"... no:
