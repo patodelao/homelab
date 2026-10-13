@@ -2,7 +2,8 @@
 
 El MK-16 es un teclado casero de 16 teclas con pantalla, armado sobre un Arduino
 Uno. Vive en la pieza, a metros del Mac mini, así que le habla **directo al
-servidor por Bluetooth**: sin PC de por medio, sin WiFi, sin nube.
+servidor**: por un **cable USB** al Mac mini, y por **Bluetooth** si el cable
+no está. Sin PC de por medio, sin WiFi, sin nube.
 
 Es lo que le faltaba al escritorio. El HomeDeck es para mirar y ajustar con
 calma; el MK-16 es para lo que se hace **sin mirar**: una tecla, una acción, y
@@ -11,86 +12,71 @@ la confirmación en la pantalla.
 | | |
 |---|---|
 | Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06**, receptor y LED **infrarrojos** |
-| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16_v2` (v2.6.0, en git). La mascota se elige al compilar: amebas o capibara |
-| Se conecta a | el Mac mini, por **RFCOMM** (el "puerto serie" del HC-06), MAC `98:D3:32:70:C8:BE` |
+| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16_v2` (v2.7.0, en git). La mascota se elige al compilar: amebas o capibara. Se flashea desde el servidor ([`flashear_mk16.sh`](flashear_mk16.sh)) |
+| Se conecta a | el Mac mini: por **USB** (`/dev/serial/by-id/usb-1a86_USB2.0-Serial-if00-port0`, el CH340 del Uno) y, sin el cable, por **RFCOMM** (el "puerto serie" del HC-06), MAC `98:D3:32:70:C8:BE` |
 | Puente | [`teclado_mk16.py`](teclado_mk16.py) → servicio `homelab-teclado` |
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |
-| Aparece en HA | como el dispositivo **MK-16**: enlace, modo, pulsaciones y un disparador por tecla |
+| Aparece en HA | como el dispositivo **MK-16**: enlace, modo, pulsaciones, un disparador por tecla, y los **dos monitores** (Samsung y Sony), que HA maneja por el infrarrojo del teclado |
 
 ## Cómo se usa
 
-Dos **modos**: **Casa**, solo con la casa, y **Media**, solo con
-multimedia. Se cambia de uno a otro con **un toque a ESC**, y el nombre del
-modo va en la barra de arriba de la pantalla.
+Tres **modos**: **Casa**, solo con la casa; **Media**, solo con multimedia; y
+**Control**, los dos monitores. Un **toque a ESC** va de Casa a Media y de
+vuelta; **ESC + TV** entra a Control, y ahí un toque a ESC vuelve al modo de
+donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
 
 ```
-      Casa                        Media
-[ESC] [LIV] [PZA] [LED]     [ESC] [ TV] [VL-] [VL+]
-[NOC] [PEL] [TRB] [OFF]     [MUT] [ANT] [PLY] [SIG]
-[ L-] [ L+] [ T-] [ T+]     [FTE] [ FS] [SUB] [ - ]
-[ PC] [BLQ] [APG] [ - ]     [ ^ ] [ < ] [ v ] [ > ]
-                                                       - = libre
+      Casa                        Media                       Control
+[ESC] [LIV] [PZA] [LED]     [ESC] [ - ] [VL-] [VL+]     [ESC] [ - ] [ - ] [ - ]
+[NOC] [PEL] [TRB] [OFF]     [MUT] [ANT] [PLY] [SIG]     [FTE] [ TV] [ V-] [ V+]   Sony
+[ L-] [ L+] [ T-] [ T+]     [ - ] [ FS] [SUB] [ - ]     [FTE] [ TV] [ V-] [ V+]   Samsung
+[ PC] [BLQ] [APG] [ - ]     [ ^ ] [ < ] [ v ] [ > ]     [ - ] [ - ] [ - ] [ - ]
+                                                                     - = libre
 ```
 
 - **ESC:** un toque cambia de modo. Mantenida muestra el **mapa** mientras se
   sostiene, y a los 3 s los **datos del equipo**.
 - **Combinaciones:** ESC + otra tecla mantenidas **medio segundo**, en
   cualquier orden (una barra muestra el avance). Con ESC apretada, la otra
-  tecla no hace lo suyo. Hoy están **ESC + PC**: la tele sola, en cualquier
-  modo, y en Media **ESC + →**: el snake. Las demás se asignan en `[combos]`
-  del `teclado.toml` (o en `[modos.<modo>.combos]`, solo para un modo) y,
-  mientras tanto, dicen *Sin combo*.
-- **PC** (en Casa) prende el PC **y la tele**: la tele solo si estaba
-  apagada. Cuando el PC se apaga, la tele se apaga sola 2 s después (ver
-  [La pantalla se apaga con el PC](#la-pantalla-se-apaga-con-el-pc)).
+  tecla no hace lo suyo. Hoy están **ESC + TV**: el modo Control, en
+  cualquier modo, y en Media **ESC + →**: el snake. Las demás se asignan en
+  `[combos]` del `teclado.toml` (o en `[modos.<modo>.combos]`, solo para un
+  modo) y, mientras tanto, dicen *Sin combo*.
+- **PC** (en Casa) prende el PC **y los dos monitores**, cada uno solo si
+  estaba apagado. Cuando el PC se apaga, los monitores se apagan solos 2 s
+  después (ver [Las pantallas se apagan con el PC](#las-pantallas-se-apagan-con-el-pc)).
 
-**Media sigue los dibujos de las teclas físicas**: volumen arriba a la
+**Media sigue los dibujos de las teclas físicas**: volumen del PC arriba a la
 derecha; silencio, anterior, pausa y siguiente en la segunda fila; la última
 fila tiene flechas (↑ ← ↓ →) y manda **flechas de verdad** al PC, que se
 repiten al mantenerlas (en YouTube o VLC: adelantar, retroceder, volumen del
-reproductor; van a la ventana que tenga el foco). La fila de Bloq Num, Z, C y
-V, que son decoración, quedó para la tele y el reproductor: entrada de la tele
-(FTE), pantalla completa (FS, la tecla F) y subtítulos (SUB, la C de YouTube).
-En la pantalla las flechas se ven como `^ < v >`, que es lo que traen sus
-fuentes.
+reproductor; van a la ventana que tenga el foco). De la fila de Bloq Num, Z, C
+y V, que son decoración, quedan pantalla completa (FS, la tecla F) y
+subtítulos (SUB, la C de YouTube). En la pantalla las flechas se ven como
+`^ < v >`, que es lo que traen sus fuentes.
 
-Media no tiene teclas de la casa: las que no nombra heredarían las de Casa,
-así que las libres se declaran `nada` en `teclado.toml`.
+Media no tiene teclas de la casa: con `heredar = false` en `teclado.toml`, las
+que no nombra quedan libres en vez de heredar las de Casa. La tele, que antes
+estaba en Media (TV y FTE), pasó entera al modo Control.
 
 Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
 15 de `[modos.Media]`).
 
-- **Cada tecla confirma lo que pasó de verdad.** La caja grande muestra la
-  etiqueta al instante; un momento después la línea de abajo dice *Pieza ON*,
-  *Living 40%*, *Vol +* o *PC apaga* — recién cuando el puente de la luz o el
-  agente del PC contestaron. Si nadie contesta dice *Pieza ?* o *PC no resp*;
-  si la luz está desconectada, *Tira n/d*, sin mandar nada; si el agente del PC
-  no conoce la orden, *Ag. viejo*.
-- **Brillo y volumen se repiten** mientras la tecla siga apretada.
-- **APG pide mantener.** Mientras se aprieta, una barra se llena bajo la caja;
-  a los 0,6 s se dispara. Un toque suelto solo muestra *Mantenla*. Apagar un PC
-  no puede ser un roce.
-- **Mientras el PC se apaga, APG se vuelve CAN** (en Media, la flecha ↓, que
-  está en el mismo lugar) y la línea de abajo muestra la cuenta (*PC 0:19*). Da igual quién pidió el apagado —el teclado, el HomeDeck,
-  HA o la voz—: el puente escucha la confirmación del PC, no la orden. Un toque
-  a CAN lo cancela; es la tecla que uno tiene bajo el dedo cuando se arrepiente.
-- **El mapa** (ESC mantenida): la pantalla entera como grilla de 4×4 con
-  cada etiqueta en el lugar físico de su tecla, y las que tienen su luz (o la
-  tele) encendida en video inverso. **Los datos del equipo** (ESC mantenida
-  3 s): pulsaciones, encendido, enlace, crc, errores.
-- La barra de arriba muestra el **modo**, la **hora** del servidor y el estado
-  del enlace; sin servidor, vuelve a decir *MK-16*, la hora pasa a `--:--` y el
-  icono a una cruz.
-- **Las alertas del bus** (`labo/alerta/#`) despiertan la pantalla y quedan en
-  video inverso hasta la próxima tecla.
-- **El contraste baja en dos pasos:** cuando se pone el sol (60) y a la hora de
-  dormir, 23:00–07:30 (8).
-- **La mascota reacciona a la casa.** Las amebas de la pantalla se agitan
-  cuando se prende una luz de `[luces]` (nace un planeador y las generaciones
-  se aceleran unos segundos), se encogen con una alerta y **duermen** con la
-  tele apagada o a la hora de dormir: generaciones lentas, casi sin
-  nacimientos y sin palpitar. El capibara, si se compila con él, salta con la
-  luz o la alerta y se duerme a los 3 s sin teclas cuando la casa duerme.
+### Control: los monitores
+
+Dos monitores, uno sobre otro: la **Samsung** abajo y una **Sony** antigua
+arriba. Cada uno tiene **cuatro teclas**, en la fila que le corresponde por
+altura (la Sony en la segunda, la Samsung en la tercera), y la columna dice
+la orden. La primera fila, con sus dibujos TV, VL- y VL+, hace de
+encabezado: debajo de cada dibujo está esa orden para los dos monitores.
+
+| | |
+|---|---|
+| **TV** | el botón power: prende o apaga, como el del control |
+| **V-** / **V+** | volumen; se repiten mientras se mantienen |
+| **FTE** | la fuente (HDMI, TV, video...) |
+
+La línea de abajo confirma a cuál le habló: *Sony V+*, *Sam FTE*, *Sony ON*.
 
 ### El snake
 
@@ -108,107 +94,137 @@ cierra: la tecla para cancelarla es ↓.
 
 ## Infrarrojo
 
-El teclado emite y recibe infrarrojo: está frente a la tele Samsung de la
-pieza, así que hace de control remoto del home-lab.
+El teclado emite y recibe infrarrojo: está al pie de los dos monitores, así
+que hace de control remoto del home-lab, y de **puente infrarrojo de HA**.
 
 ```
-receptor 38 kHz (VS1838B / TSOP38238)      LED IR 940 nm
-  OUT ──> D11                                D12 ──[220 Ω]──>|── GND
-  GND ──> GND                                     (pata larga al lado del pin)
+receptor 38 kHz (VS1838B / TSOP38238)      LED IR 940 nm, por un S9018
+  OUT ──> D11                                Vin ──[180 Ω ½ W]──>|── colector
+  GND ──> GND                                D12 ──[1 kΩ]── base   emisor ── GND
   VCC ──> 5V
 ```
 
-El LED va **directo del pin con su resistencia**, sin transistor: 220 Ω son
-unos 17 mA, dentro de lo que aguanta un pin del Uno, y alcanza para la tele a
-un par de metros. Sin la resistencia, el LED le pide al pin más de lo que da.
-Si el alcance queda corto: 150 Ω (no menos de 100), o un 2N2222.
+El LED va **por un transistor S9018** alimentado desde Vin (~8,7 V con la
+fuente del jack): unos 40 mA. Directo del pin, con 220 Ω (17 mA), había que
+pegarlo al receptor de la tele.
 
-- **Emitir:** `ir <nombre>` es una acción más de `teclado.toml`. **ESC + PC**
-  prende o apaga la tele (ver abajo: sabe cómo está). HA también puede emitir publicando un nombre de
-  `[ir]` (o un código suelto, `samsung 0707 02`) en `labo/nodo/mk16/ir/enviar`.
-- **Recibir y aprender:** apuntar cualquier control Samsung o NEC al teclado y
-  apretar un botón. La línea de abajo muestra el código (`S 0707 02`) o su
-  nombre si ya está en `[ir]`, el log del puente lo anota y sale por
-  `labo/nodo/mk16/ir/recibido` (JSON). Para usarlo, se copia a `[ir]` con un
-  nombre.
-- **Solo Samsung y NEC.** Cada protocolo de IRremote cuesta flash, y esos dos
-  cubren la tele y la mayoría de los controles baratos.
-- **El puente se calla mientras el teclado emite.** La portadora de 38 kHz sale
-  por software, y cada byte que llega por el HC-06 la corta ~1 ms. El puente
-  manda `R` y no le escribe nada más al teclado durante la emisión (~0,15 s).
-  Al recibir no hay cómo coordinar: si justo llega un latido mientras se
-  apunta el control, ese código se pierde y hay que apretar de nuevo.
+- **Emitir:** `ir <nombre>` es una acción más de `teclado.toml`, y las teles
+  de `[teles]` tienen las suyas (`tele sony subir`). HA también puede emitir
+  publicando un nombre de `[ir]` (o un código suelto, `samsung 0707 02`) en
+  `labo/nodo/mk16/ir/enviar`.
+- **Recibir y aprender:** apuntar un control Samsung, Sony o NEC al teclado y
+  apretar un botón. La línea de abajo muestra el código (`S 0007 02`,
+  `Y 0001 15`) o su nombre si ya está en `[ir]`, el log del puente lo anota
+  (`sony 0001 15`, listo para copiar) y sale por `labo/nodo/mk16/ir/recibido`
+  (JSON). Para usarlo, se copia a `[ir]` con un nombre.
+- **Samsung, Sony y NEC.** Cada protocolo de IRremote cuesta flash, y esos
+  tres cubren los dos monitores y la mayoría de los controles baratos. Sony
+  (SIRC) viene en tramas de 12, 15 o 20 bits: en `[ir]` son `sony`, `sony15`
+  y `sony20`, y una tele usa la de 12.
+- **Por Bluetooth, el puente se calla mientras el teclado emite.** La
+  portadora de 38 kHz sale por software, y cada byte que llega por el HC-06
+  la corta ~1 ms. El puente manda `R` y no le escribe nada más al teclado
+  durante la emisión (~0,15 s por trama). **Por USB no pasa**: el puerto
+  serie del Uno es de hardware.
 
-Los códigos de la tele en `[ir]` son los estándar de Samsung (dirección
-`0707`). `tv_apagar` y `tv_prender` son **discretos** —no están en el control,
-pero muchas Samsung los entienden— y hay que confirmarlos con esta tele. El de
-apagar es el que necesita la automatización *PC apagado → apagar TV*, que
-quedó en pausa cuando se retiró el nodo `pieza`: un "alternar" repetido tres
-veces la prendería de nuevo.
+Los códigos de `[ir]` son los estándar de cada marca: Samsung con dirección
+`0707` (el teclado la muestra corta, `0007`), y Sony con dirección 1, cada
+trama tres veces, como manda el control. Los "solo prender" y "solo apagar"
+de las dos son **discretos**: no están en el control, muchas teles de cada
+marca los entienden, y hay que probarlos con estas (ver abajo).
 
-### La pantalla se apaga con el PC
+**Alcance:** con el S9018 el LED alcanza la Samsung desde el escritorio. La
+Sony está más arriba; si no le llega, un segundo LED IR **en serie** con el
+primero (misma resistencia, apuntado a la Sony) se reparte los ~35 mA sin
+tocar nada más.
 
-La tele es la pantalla del PC, y era lo único que quedaba prendido al apagarlo:
-seguía con "sin señal" hasta que su propio ahorro la apagaba a los 15 minutos.
-El teclado vive al pie de la pantalla y la apaga **2 segundos después de que
-se apaga el PC**, venga el apagado de donde venga (APG, HA, el HomeDeck, la voz
-o el menú de Windows): todos terminan en el Last Will del agente del PC, que el
-puente escucha. Espera esos 2 s y mira de nuevo antes de emitir, así un agente
-que se reinicia o un corte de red de un segundo no apagan la pantalla. Vive en
-el puente y no en HA (`apagar_tras_pc` en `[tele]`), así anda con HA caído.
+### Las pantallas se apagan con el PC
 
-Funciona porque el USB del PC sigue dando corriente con el PC apagado: en los
-apagados del 6 al 9 de octubre el teclado no perdió el enlace. Un reinicio del
-PC también apaga la pantalla; se prende con la tecla TV o con PC.
+Los dos monitores son del PC, y eran lo único que quedaba prendido al
+apagarlo: seguían con "sin señal" hasta que su propio ahorro los apagaba a
+los 15 minutos. El teclado vive al pie de ellos y los apaga **2 segundos
+después de que se apaga el PC**, venga el apagado de donde venga (APG, HA, el
+HomeDeck, la voz o el menú de Windows): todos terminan en el Last Will del
+agente del PC, que el puente escucha. Espera esos 2 s y mira de nuevo antes de
+emitir, así un agente que se reinicia o un corte de red de un segundo no
+apagan nada. Vive en el puente y no en HA (`apagar_tras_pc` de cada tele en
+`[teles]`), así anda con HA caído.
 
-La **tecla TV** (al lado de ESC, en Media) y **ESC + PC** son el botón POWER
-del control: cada toque emite, sin preguntar el estado; el que la aprieta está
-mirando la tele. El estado se da vuelta igual, para que el apagado automático
-acierte.
+El teclado cuelga del USB del Mac mini, que no se apaga nunca. Un reinicio del
+PC también apaga los monitores; se prenden con PC o con las teclas TV de
+Control.
 
-### La tele con estado
+Las **teclas TV** de Control son el botón POWER del control: cada toque emite,
+sin preguntar el estado; el que la aprieta está mirando la tele. El estado se
+da vuelta igual, para que el apagado automático acierte.
 
-La tele no avisa si está prendida, y su control solo trae un código de
+### Las teles con estado
+
+Una tele no avisa si está prendida, y su control solo trae un código de
 encendido: el que **alterna**. Mandarlo a ciegas es jugar a la ruleta, y
 repetirlo "por si no llegó" la vuelve a prender. Eso importa en lo automático
-(el apagado con el PC, HA, la tecla PC), no en la tecla TV.
+(el apagado con el PC, HA, la tecla PC), no en las teclas TV.
 
-El puente recuerda **el último hecho** que sabe de la tele:
+El puente recuerda **el último hecho** que sabe de cada tele:
 
 - **Lo que pidió él.** Después de apagarla, queda apagada para el puente.
 - **Lo que oyó del control remoto.** El receptor del teclado está al pie de
-  la tele: si se aprieta POWER en el control y el teclado lo capta, el
-  puente da vuelta el estado.
-- **Los cambios de la tira LED**, que se alimenta del USB de la tele: que
+  los monitores: si se aprieta POWER en un control y el teclado lo capta, el
+  puente da vuelta el estado de esa tele.
+- **Los cambios de la tira LED** (solo la Samsung), que se alimenta de su USB: que
   aparezca prueba que la tele se prendió (segundos después); que se caiga,
   que se apagó. Pero **tras apagarla, la tira sigue con corriente de 7 a 16
   minutos** (medido el 09-10-2026), así que su nivel no sirve: la primera
   versión le creía a la tira a los 45 s, la daba por prendida, y el siguiente
   "apagar" la prendía. Por eso cuentan sus cambios, no su nivel.
 
-Con eso, `tele encender` solo emite si la tele está apagada, `tele apagar`
-solo si está prendida, y si ya está como se pidió avisa *Tele ya ON* /
-*Ya apagada*. Al prender con la tira caída, el aviso confirma de verdad
-(*Prendiendo* → *Tele ON* cuando vuelve, o *Tele ?* si en 30 s no volvió:
-el infrarrojo no llegó). Apagar no se puede confirmar a tiempo.
+Con eso, si el código de prender es el que alterna, `tele samsung encender`
+solo emite si está apagada, `apagar` solo si está prendida, y si ya está como
+se pidió avisa *Sam ya ON* / *Sam ya OFF*. Al prender con la tira caída, el
+aviso confirma de verdad (*Prendiendo* → *Sam ON* cuando vuelve, o *Sam ?* si
+en 30 s no volvió: el infrarrojo no llegó). Apagar no se puede confirmar a
+tiempo. **Sin saber cómo está**, el apagado tras el PC no toca una tele cuyo
+apagar alterna: la prendería.
 
-En el mapa, la tecla de la tele se ve en video inverso con la tele prendida.
-En HA es **`switch.mk_16_tele`**.
+Con códigos **discretos** el estado deja de importar: apagar una tele apagada
+no hace nada, así que se emiten siempre. La Sony ya los tiene puestos
+(`sony_prender` y `sony_apagar`), porque no tiene tira que diga cómo está; si
+esta Sony no los entiende, prender y apagar no hacen nada (pero el estado
+queda creyendo que sí) y van `sony_power` en su lugar. Los de la Samsung
+(`samsung_prender`, `samsung_apagar`) siguen sin probar: se prueban
+publicando su nombre en `labo/nodo/mk16/ir/enviar`.
 
-**Lo que queda abierto:** apagarla con el control sin que el teclado lo oiga
-deja al puente creyéndola prendida hasta que la tira se cae, y un "apagar" en
-ese rato la prendería. Lo cierran los códigos **discretos** `tv_apagar` y
-`tv_prender` (no están en el control, pero muchas Samsung los entienden): con
-ellos, apagar una tele apagada no hace nada. Se están probando con **ESC +
-VL-** y **ESC + VL+**; si andan, van en `encender` y `apagar` de `[tele]`.
+En el mapa, las teclas TV se ven en video inverso con su tele prendida. En HA,
+cada tele es un switch y cuatro botones (ver [En Home Assistant](#en-home-assistant)).
 
-**Alcance:** con el LED directo del pin (17 mA) hay que apuntar desde cerca,
-justo debajo del receptor de la tele. Con el 2N2222 el LED puede llevar
-~100 mA en pulsos y alcanza desde cualquier lugar del escritorio.
+## Por qué directo al Mac mini: el cable y el Bluetooth
 
-## Por qué Bluetooth directo al Mac mini
+**Por cable USB, si está.** Desde el 13-10-2026 el teclado está enchufado al
+Mac mini, y eso trae tres cosas: el teclado no se apaga con el PC (antes
+colgaba de su USB), **se flashea desde el servidor**, y el enlace es mejor
+que el Bluetooth. A 115200 por el puerto serie de hardware no se pierden
+líneas ni se corta el infrarrojo. Mientras el servidor le habla por USB, el
+teclado **calla su Bluetooth**: cada byte que el HC-06 transmite apaga las
+interrupciones ~1 ms, y en ese rato el puerto USB perdería lo que llega.
 
-El teclado no sale de la pieza y el servidor está en la misma pieza. El HC-06
+El puente busca el cable al conectar (el CH340 en `/dev/serial/by-id`, o la
+ruta de `MK16_USB` en `teclado.env`) y si no está usa el Bluetooth. Si el
+cable aparece con el Bluetooth en uso, se pasa a él en menos de 5 s. Abrir el
+puerto **reinicia el teclado** (es el DTR del Uno, el mismo truco que usa el
+IDE para cargar): por eso el puente espera 2,5 s antes de hablarle, y por eso
+reiniciar el servicio muestra la presentación en la pantalla.
+
+**Flashear desde el servidor**, sin tocar el teclado. Se compila en el PC y
+se carga con avrdude en el Mac mini; [`flashear_mk16.sh`](flashear_mk16.sh)
+para el puente mientras dura:
+
+```bash
+arduino-cli compile -b arduino:avr:uno --output-dir build mk16_v2   # en firmware/
+scp build/mk16_v2.ino.hex homelab:/tmp/
+ssh homelab homelab/flashear_mk16.sh /tmp/mk16_v2.ino.hex
+```
+
+**Bluetooth, de respaldo.** El teclado no sale de la pieza y el servidor está en la misma pieza. El HC-06
 ya estaba en la placa, y el Mac mini tiene Bluetooth 4.0 **dual**: el mismo
 adaptador maneja la tira LED por BLE y el teclado por Bluetooth clásico, a la
 vez. No hizo falta nada nuevo: ni un ESP32 con WiFi, ni dejar un PC prendido
@@ -245,9 +261,12 @@ reglas:
   esperar a ver si era un toque); si no, al **presionar**, que se siente más
   rápido. Por eso las luces no tienen `mantener`.
 - **Un modo cambia solo las teclas que nombra**; las demás heredan las de
-  `[teclas]`, por eso Media declara las libres con `nada`. Un modo nuevo es
-  una tabla `[modos.<Nombre>.teclas.N]` más; el toque a ESC lo suma al
-  recorrido y HA a su selector.
+  `[teclas]`, salvo con `heredar = false` en `[modos.<Nombre>]`, que las deja
+  libres (así están Media y Control). Un modo nuevo es una tabla
+  `[modos.<Nombre>.teclas.N]` más, y HA lo suma a su selector.
+- **Un modo con `0 = "modo volver"` en sus combos es de pasada** (Control):
+  ESC vuelve al modo de antes, y no cuenta como el último usado, así el toque
+  a ESC sigue yendo de Casa a Media.
 - **Una acción puede ser una lista** y se hacen todas a la vez:
   `toque = ["escena encender_pc", "tele encender"]`.
 - **Las combinaciones de `[combos]` valen en todos los modos.** Un modo suma
@@ -276,7 +295,8 @@ El puente publica por MQTT Discovery, sin configurar nada en HA:
 |---|---|
 | `binary_sensor.mk_16_enlace` | *conectado* mientras el teclado está enlazado al servidor |
 | `select.mk_16_modo` | el modo actual; cambiarlo desde HA cambia el teclado |
-| `switch.mk_16_tele` | la tele: estado por la tira LED, órdenes por infrarrojo (disponible con el teclado enlazado) |
+| `switch.mk_16_samsung` · `switch.mk_16_sony` | cada tele: prender y apagar, con el estado que sabe el puente (ver [Las teles con estado](#las-teles-con-estado)) |
+| `button.mk_16_samsung_power` · `_subir_volumen` · `_bajar_volumen` · `_fuente` (y los mismos `button.mk_16_sony_...`) | las cuatro teclas de Control de cada tele |
 | `sensor.mk_16_pulsaciones` | el contador histórico del teclado (el de su EEPROM), cada minuto |
 | `sensor.mk_16_lineas_descartadas` | líneas que llegaron dañadas desde que arrancó (diagnóstico) |
 | disparadores `tecla_NN` | pulsación corta por tecla, y larga en las que mantienen en algún modo |
@@ -296,6 +316,17 @@ Con el modo como selector, HA también lo puede cambiar solo, p. ej. pasar a
     option: Media
 ```
 
+Las teles son entidades como cualquier otra, así que **HA maneja los
+monitores por el infrarrojo del teclado** en sus automatizaciones. Las
+entidades de las teles solo están disponibles con el teclado enlazado: sin él,
+no hay quien emita. Por ejemplo, bajar el volumen de la Sony:
+
+```yaml
+- action: button.press
+  target:
+    entity_id: button.mk_16_sony_bajar_volumen
+```
+
 Y **HA puede escribir en la pantalla** del teclado:
 
 ```yaml
@@ -309,7 +340,8 @@ Dos automatizaciones de [`homeassistant/`](../homeassistant/README.md) son para
 el teclado: `publicar_sol` (el sol al bus, para el contraste) y
 `teclado_sin_enlace`, que avisa por `labo/alerta/teclado` si el PC lleva 15
 minutos encendido y el teclado sigue sin enlazar. Con el PC apagado no avisa:
-hoy el teclado se alimenta de su USB.
+viene de cuando el teclado colgaba del USB del PC. Ahora cuelga del Mac mini,
+así que esa condición se podría sacar.
 
 | Topic | Qué es |
 |---|---|
@@ -321,8 +353,8 @@ hoy el teclado se alimenta de su USB.
 | `labo/sensor/mk16/pulsaciones` · `/errores` | estadísticas del teclado, retenidas |
 | `labo/estado/sol` | `arriba` / `abajo`, lo publica HA (retenido) |
 | `labo/nodo/mk16/ir/enviar` | nombre de `[ir]` o código suelto a emitir |
-| `labo/nodo/mk16/tele` · `/tele/set` | estado de la tele (`ON` / `OFF` / `desconocido`, retenido) y pedido (`ON` / `OFF` / `ALTERNAR`) |
-| `labo/nodo/mk16/ir/recibido` | `{"protocolo", "direccion", "comando", "nombre"}` de lo que llegó al receptor |
+| `labo/nodo/mk16/tele/<tele>` · `/tele/<tele>/set` | estado de cada tele de `[teles]` (`ON` / `OFF` / `desconocido`, retenido) y la orden: `ON`, `OFF`, `ALTERNAR`, `SUBIR`, `BAJAR` o `FUENTE` |
+| `labo/nodo/mk16/ir/recibido` | `{"protocolo", "direccion", "comando", "nombre"}` de lo que llegó al receptor (`protocolo`: `samsung`, `nec`, `sony`, `sony15`, `sony20`) |
 
 Las acciones usan los topics de siempre: `labo/actuador/<luz>/set` directo a
 los puentes (igual que el HomeDeck, así las luces andan con HA caído),
@@ -332,17 +364,17 @@ de cuánto es la cuenta del apagado, porque el ack del PC no trae el número.
 
 ## El protocolo
 
-Texto, una línea por mensaje, a 9600 baudios (lo que da el HC-06 de fábrica).
-El firmware habla el mismo protocolo por USB a 115200, así que se puede probar
-desde cualquier PC con un monitor serie.
+Texto, una línea por mensaje: por USB a 115200, y por Bluetooth a 9600
+baudios (lo que da el HC-06 de fábrica). Es el mismo protocolo por los dos,
+así que también se puede probar desde cualquier PC con un monitor serie.
 
 | Teclado → servidor | |
 |---|---|
-| `I,MK-16,2.6.0,<crc>` | al arrancar |
+| `I,MK-16,2.7.0,<crc>` | al arrancar |
 | `K,<id>,<1\|0>,<etiqueta>` | tecla presionada / soltada (`id` = fila × 4 + columna) |
 | `M,<id>` | tecla mantenida 0,6 s (solo las que tienen `mantener` o `repetir`) |
 | `F,<id>` | ESC + tecla mantenidas medio segundo: una combinación (la tecla no se mandó como `K`). `F,00` es ESC sola, tocada |
-| `X,<S\|N>,<dirección>,<comando>` | código infrarrojo recibido, en hex (S = Samsung, N = NEC) |
+| `X,<S\|N\|Y>,<dirección>,<comando>[,<bits>]` | código infrarrojo recibido, en hex (S = Samsung, N = NEC, Y = Sony, que suma sus bits: 12, 15 o 20) |
 | `S,<pulsaciones>,<errores>` | estadísticas, al arrancar y cada minuto |
 | `?` | el mapa no coincide: pide que se lo reenvíen |
 
@@ -353,7 +385,7 @@ desde cualquier PC con un monitor serie.
 | `N,<nombre>` | el modo, para la barra (8 letras) |
 | `C,<segundos>,<texto>` | cuenta regresiva; `C,0,` la corta |
 | `P,` | "¿estás ahí?": el teclado contesta con `S` (desde la v2.3.0) |
-| `R,<S\|N>,<dirección>,<comando>,<repeticiones>` | emitir un código infrarrojo (v2.4.0) |
+| `R,<S\|N\|Y>,<dirección>,<comando>,<repeticiones>[,<bits>]` | emitir un código infrarrojo (v2.4.0; Sony y sus bits, v2.7.0) |
 | `J,<juego>` | abrir un juego: hoy solo `snake` (v2.6.0) |
 | `V,L` | se prendió una luz: la mascota se agita (v2.6.0). Solo cambios en vivo, nunca los retenidos del broker |
 | `T,<texto>` / `A,<texto>` | aviso breve / alerta |
@@ -361,7 +393,8 @@ desde cualquier PC con un monitor serie.
 
 Cinco decisiones que conviene no deshacer:
 
-- **El checksum no es adorno.** El HC-06 está en `SoftwareSerial`, que apaga
+- **El checksum no es adorno** (por Bluetooth; por USB casi no hace falta,
+  pero está igual). El HC-06 está en `SoftwareSerial`, que apaga
   las interrupciones mientras transmite cada byte: si llega algo justo cuando el
   teclado manda una tecla, ese byte se corrompe. El teclado descarta la línea
   dañada. No es teórico: medido con uso normal, se pierde una línea cada ~9
@@ -419,15 +452,24 @@ punta.
    cd ~/homelab && (umask 077; grep -E "^MQTT_(USER|PASS)=" push.env > teclado.env)
    ```
 
-3. **El puente y su servicio:**
+3. **El cable USB:** avrdude para flashear, el grupo `dialout` para abrir el
+   puerto (el servicio corre como `macmini`) y `pyserial-asyncio` en el venv.
+   Sin la librería el puente anda igual, solo por Bluetooth:
 
    ```bash
-   scp teclado/teclado_mk16.py teclado/teclado.toml homelab:/home/macmini/homelab/
+   sudo apt install avrdude && sudo usermod -aG dialout macmini
+   /home/macmini/venv/bin/pip install pyserial-asyncio
+   ```
+
+4. **El puente y su servicio:**
+
+   ```bash
+   scp teclado/teclado_mk16.py teclado/teclado.toml teclado/flashear_mk16.sh homelab:/home/macmini/homelab/
    scp servidor/systemd/homelab-teclado.service homelab:/tmp/
    ssh homelab "sudo mv /tmp/homelab-teclado.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now homelab-teclado"
    ```
 
-4. Para las teclas multimedia, el **agente del PC** tiene que ser el del
+5. Para las teclas multimedia, el **agente del PC** tiene que ser el del
    06-10-2026 o posterior (`pc/pc_agente.py`; ver [`pc/`](../pc/README.md)).
 
 ## Si algo no anda
@@ -442,26 +484,21 @@ punta.
 | Las teclas multimedia dicen *Ag. viejo* | El agente del PC es anterior al 06-10-2026: actualizarlo |
 | Una luz dice *?* | Su puente no confirmó el cambio en 3 s: mirar su servicio (`homelab-tuya`, `homelab-led`) |
 | APG no pasa a CAN cuando el apagado sale de otro lado | El puente no ve `labo/nodo/pc/ack` o corre sin credenciales (`teclado.env`) |
-| *Errores* sube rápido en la pantalla de datos | Unas pocas por hora son normales (ver el protocolo); muchas, mala señal o el HC-06 a otros baudios |
+| *Errores* sube rápido en la pantalla de datos | Por Bluetooth, unas pocas por hora son normales (ver el protocolo); muchas, mala señal o el HC-06 a otros baudios. Por USB no debería subir |
+| Con el cable puesto, el log dice `enlazado por Bluetooth` | `ls /dev/serial/by-id/`: si no está el `usb-1a86_...`, el cable o el puerto; si está, el log dice por qué no abrió (`Permission denied`: falta el grupo `dialout` y reiniciar el servicio). La pantalla de datos dice `Enlace usb` o `bt` |
+| Una tecla de Control no hace nada en su tele | Apuntar su control al teclado y comparar el código con el de `[ir]`; si es el mismo, es alcance (la Sony está más arriba: ver Infrarrojo) |
 
 ## Pendientes e ideas
 
 Ordenadas por lo que rinden contra lo que cuestan.
 
-- **Alimentarlo de un cargador o del USB del Mac mini.** Hoy cuelga del USB del
-  PC: si ese puerto se queda sin corriente con el PC apagado, se apaga el
-  teclado entero, incluida la tecla que prende el PC. Con un cargador todo
-  sigue igual por Bluetooth. Con el **USB del Mac mini**, además, el servidor
-  podría flashearlo a distancia con `arduino-cli`, y como el firmware ya habla
-  el protocolo por USB, el cable serviría de respaldo del Bluetooth (al puente
-  le faltaría saber abrir un puerto serie).
-- **Mover el HC-06 a los pines 8 y 9** (dos cables) y usar `AltSoftSerial`, que
-  recibe por timer y no pierde bytes mientras transmite: se acaban las líneas
-  descartadas en vez de taparlas. Hoy se pierde ~1 aviso cada 9 pulsaciones.
-- Mientras tanto, por software: que el teclado **escuche antes de hablar**
-  (no empezar a mandar una tecla si está entrando una línea; espera a lo sumo
-  ~20 ms). Tapa el caso típico —soltar la tecla justo cuando llega la
-  confirmación— sin tocar el cableado.
+- **Probar los códigos discretos** de las dos teles (ver
+  [Las teles con estado](#las-teles-con-estado)): con ellos el estado deja de
+  importar y el apagado con el PC acierta siempre.
+- Las líneas perdidas del Bluetooth (~1 aviso cada 9 pulsaciones) ya no pasan
+  con el cable. Si el Bluetooth vuelve a ser el enlace de todos los días:
+  **mover el HC-06 a los pines 8 y 9** con `AltSoftSerial`, que recibe por
+  timer, o que el teclado **escuche antes de hablar**.
 - **Cambiar el PIN 1234 del HC-06** (`AT+PIN`, con el módulo sin conexión). El
   riesgo es chico —las acciones se deciden en el servidor y un intruso solo
   podría escribir en la pantalla—, pero cuesta un minuto.
@@ -471,8 +508,8 @@ Ordenadas por lo que rinden contra lo que cuestan.
   prendida, lo mismo que hoy hace el mapa pero sin mirar la pantalla. Es la
   mejora de uso más grande, a cambio de cablear 16 LEDs.
 - **Un ESP32 clásico en lugar del Uno** (no el S3 ni el C3, que no traen
-  Bluetooth clásico). Al Uno le quedan ~2,7 KB de flash y ~560 B de RAM libre
-  (el snake se comió el resto): no aguanta la perilla y los LEDs juntos. El ESP32 trae el Bluetooth integrado —adiós
+  Bluetooth clásico). Al Uno le quedan ~2,1 KB de flash y ~535 B de RAM libre
+  (el snake y Sony se comieron el resto): no aguanta la perilla y los LEDs juntos. El ESP32 trae el Bluetooth integrado —adiós
   HC-06— y el puente **no cambiaría una línea**, porque el protocolo es el
   mismo. Suma RAM para gráficos de verdad en la OLED y actualización sin cable,
   como el HomeDeck.

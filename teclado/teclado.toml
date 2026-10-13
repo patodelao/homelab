@@ -11,7 +11,9 @@
 #   [12 ] [13 ] [14 ] [15 ]     mapa en la pantalla; mantenerla, los datos del equipo.
 #
 # ESC sola: un toque cambia de modo (Casa <-> Media); mantenerla muestra el
-# mapa mientras se sostiene, y a los 3 s los datos del equipo.
+# mapa mientras se sostiene, y a los 3 s los datos del equipo. ESC + TV entra
+# al modo Control (los monitores), y desde ahí un toque a ESC vuelve al modo
+# de antes.
 #
 # ESC también arma COMBINACIONES: mantener ESC y otra tecla a la vez medio
 # segundo, en cualquier orden. Mientras ESC está abajo, la otra tecla no hace
@@ -44,9 +46,11 @@
 #   pc arriba | abajo | izquierda | derecha
 #                                    flechas del PC, a la ventana con el foco
 #   ir <nombre>                      emite un código infrarrojo de [ir]
-#   tele encender | apagar           la tele, sabiendo si está prendida (ver [tele])
-#   tele alternar                    como el botón POWER del control: siempre emite
+#   tele <tele> encender | apagar    una tele de [teles], sabiendo si está prendida
+#   tele <tele> alternar             como el botón POWER del control: siempre emite
+#   tele <tele> subir | bajar | fuente   volumen y entrada
 #   modo alternar                    del base al otro modo y de vuelta (ver [combos])
+#   modo volver                      al modo de antes (la ESC de Control)
 #   modo siguiente | modo <nombre>   recorre los modos en orden / va a uno
 #   juego snake                      abre el snake del teclado (flechas; ESC sale)
 #   mqtt <topic> <payload>           cualquier otra cosa
@@ -83,53 +87,85 @@ noche           = "23:00-07:30"
 # sola, tocada. Las que no están acá muestran "Sin combo" y llegan igual a HA
 # (labo/nodo/mk16/tecla = "NN_combo").
 [combos]
-0  = "modo alternar"     # ESC sola: Casa <-> Media
-12 = "tele alternar"     # ESC + PC: el botón POWER de la tele, en cualquier modo
-# PRUEBA (09-10-2026): ¿esta Samsung entiende los códigos discretos?
-2  = "ir tv_apagar"      # ESC + VL-: solo apagar
-3  = "ir tv_prender"     # ESC + VL+: solo prender
+0 = "modo alternar"     # ESC sola: Casa <-> Media
+1 = "modo Control"      # ESC + TV: los monitores
 
-# Códigos infrarrojos con nombre: "<samsung|nec> <dirección> <comando>
-# [repeticiones]", en hex. Para conocer el de un botón: apuntar el control al
-# teclado y apretarlo; la pantalla muestra el código ("S 0707 02") y el log del
-# puente también (journalctl -u homelab-teclado). Si ya tiene nombre, muestra
-# el nombre.
+# Códigos infrarrojos con nombre: "<protocolo> <dirección> <comando>
+# [repeticiones]", en hex. Protocolos: samsung, nec, sony (SIRC de 12 bits),
+# sony15 y sony20. Para conocer el de un botón: apuntar el control al teclado
+# y apretarlo; la pantalla muestra el código ("S 0007 02", "Y 0001 15") y el
+# log del puente también (journalctl -u homelab-teclado). Si ya tiene nombre,
+# muestra el nombre.
 #
-# Los de la tele son los estándar de Samsung. Su dirección es 07 07, y el
-# teclado la muestra corta: 0007 (0707 también vale, es la misma señal). Los
-# "solo apagar" y "solo prender" no están en el control: son códigos
-# discretos que entienden muchas Samsung, y hay que probarlos con esta.
+# Samsung (el monitor de abajo): los estándar. Su dirección es 07 07, y el
+# teclado la muestra corta: 0007 (0707 también vale, es la misma señal).
+# Prender y apagar van con 2 repeticiones (3 tramas, ~0,3 s): muchas Samsung
+# no se encienden ni se apagan con una sola.
 #
-# Prender y apagar van con 2 repeticiones (3 tramas, ~0,3 s): el control
-# repite la trama mientras se mantiene el botón, y muchas Samsung no se
-# encienden ni se apagan con una sola.
-[ir]
-tv_power   = "samsung 0007 02 2"  # prende o apaga (alterna)
-tv_apagar  = "samsung 0007 98 2"  # solo apaga: el de la automatización. A probar
-tv_prender = "samsung 0007 99 2"  # solo prende. A probar
-tv_subir   = "samsung 0007 07"    # volumen
-tv_bajar   = "samsung 0007 0B"
-tv_mute    = "samsung 0007 0F"
-tv_fuente  = "samsung 0007 01"    # entrada (HDMI, TV...)
-
-# La tele no avisa si está prendida. El puente recuerda el último hecho: lo
-# que pidió, lo que el receptor del teclado oyó del control remoto, y los
-# CAMBIOS de la tira LED (que cuelga del USB de la tele: aparece segundos
-# después de prenderla, pero tras apagarla sigue con corriente 7 a 16 min).
-# Con eso, "tele encender" solo emite si está apagada (y al revés), aunque el
-# código sea el que alterna. Si tv_apagar y tv_prender (los discretos)
-# funcionan con esta tele, van en encender y apagar y el estado deja de
+# Sony (el de arriba): los estándar de las teles Sony, SIRC de 12 bits y
+# dirección 1. Todos van con 2 repeticiones: las Sony quieren cada trama al
+# menos tres veces.
+#
+# Los "solo prender" y "solo apagar" de las dos son discretos: no están en el
+# control, los entienden muchas teles de cada marca y hay que probarlos con
+# estas. Si andan, van en encender y apagar de [teles] y el estado deja de
 # importar: apagar una tele apagada no hace nada.
-[tele]
-encender = "tv_power"
-apagar   = "tv_power"
-alternar = "tv_power"    # el botón del control remoto: oírlo cambia el estado
-testigo  = "led"         # la luz cuyos cambios de "disponible" siguen a la tele
+[ir]
+samsung_power   = "samsung 0007 02 2"  # prende o apaga (alterna)
+samsung_apagar  = "samsung 0007 98 2"  # solo apaga. A probar
+samsung_prender = "samsung 0007 99 2"  # solo prende. A probar
+samsung_subir   = "samsung 0007 07"    # volumen
+samsung_bajar   = "samsung 0007 0B"
+samsung_mute    = "samsung 0007 0F"
+samsung_fuente  = "samsung 0007 01"    # entrada (HDMI, TV...)
+sony_power      = "sony 0001 15 2"     # prende o apaga (alterna)
+sony_prender    = "sony 0001 2E 2"     # solo prende. A probar
+sony_apagar     = "sony 0001 2F 2"     # solo apaga. A probar
+sony_subir      = "sony 0001 12 2"
+sony_bajar      = "sony 0001 13 2"
+sony_mute       = "sony 0001 14 2"
+sony_fuente     = "sony 0001 25 2"     # entrada (TV / video)
 
-# Cuando el PC se apaga (por MQTT o desde Windows), la pantalla es lo único
-# que queda prendido, hasta que su ahorro la apaga a los 15 minutos. El
-# teclado está al pie y la apaga a los tantos segundos (0 = no). Necesita
-# que el teclado siga con corriente con el PC apagado: el USB del PC la da.
+# Las teles que el teclado maneja por infrarrojo: los dos monitores del PC.
+# Cada una dice qué código de [ir] usa para cada orden:
+#   alternar        el botón power del control (obligatorio); oírlo del control
+#                   remoto da vuelta el estado
+#   encender/apagar si no están, el mismo de alternar
+#   subir, bajar, fuente
+#   testigo         una luz de [luces] cuyos cambios de "disponible" siguen a la tele
+#   apagar_tras_pc  la apaga a los tantos segundos de apagarse el PC (0 = no)
+#   nombre, corto   en Home Assistant / en los avisos de la pantalla (5 letras)
+#
+# Las teles no avisan si están prendidas. El puente recuerda el último hecho:
+# lo que pidió, lo que el receptor del teclado oyó del control remoto, y los
+# CAMBIOS del testigo (la tira LED cuelga del USB de la Samsung: aparece
+# segundos después de prenderla, pero tras apagarla sigue con corriente 7 a
+# 16 min). Con eso, "encender" con el código que alterna solo emite si está
+# apagada (y al revés). Sin saber cómo está, el apagado tras el PC no toca a
+# una tele cuyo "apagar" alterna: podría prenderla.
+#
+# En HA cada una es un switch (prender y apagar, con su estado) y un botón
+# por orden: power, subir volumen, bajar volumen y fuente. Por MQTT:
+# labo/nodo/mk16/tele/<tele>/set con ON, OFF, ALTERNAR, SUBIR, BAJAR o FUENTE.
+[teles.samsung]
+nombre   = "Samsung"
+corto    = "Sam"
+alternar = "samsung_power"
+subir    = "samsung_subir"
+bajar    = "samsung_bajar"
+fuente   = "samsung_fuente"
+testigo  = "led"
+apagar_tras_pc = 2
+
+[teles.sony]
+nombre   = "Sony"
+corto    = "Sony"
+alternar = "sony_power"
+encender = "sony_prender"      # discretos: si esta Sony no los entiende, no pasa
+apagar   = "sony_apagar"       # nada (pero el estado queda mal), y van "sony_power"
+subir    = "sony_subir"
+bajar    = "sony_bajar"
+fuente   = "sony_fuente"
 apagar_tras_pc = 2
 
 # ============================================================================
@@ -138,7 +174,7 @@ apagar_tras_pc = 2
 #   [ESC] [LIV] [PZA] [LED]
 #   [NOC] [PEL] [TRB] [OFF]
 #   [ L-] [ L+] [ T-] [ T+]
-#   [ PC] [BLQ] [APG] [ - ]     PC prende el PC y la tele; APG pasa a CAN
+#   [ PC] [BLQ] [APG] [ - ]     PC prende el PC y los monitores; APG pasa a CAN
 #                               mientras el PC se está apagando
 
 # ---- Fila 1: las luces, iguales en todos los modos ------------------------
@@ -199,11 +235,11 @@ repetir  = true
 
 # ---- Fila 4: el PC. La esquina queda libre: el modo va con ESC + Bloq Num --
 
-# El PC y su pantalla juntos: la tele solo si estaba apagada (ver [tele]).
-# Al apagar el PC, la automatización apaga la tele.
+# El PC y sus dos pantallas juntos, cada una solo si estaba apagada (ver
+# [teles]). Al apagarse el PC, se apagan solas 2 s después.
 [teclas.12]
 etiqueta = "PC"
-toque    = ["escena encender_pc", "tele encender"]
+toque    = ["escena encender_pc", "tele samsung encender", "tele sony encender"]
 
 [teclas.13]
 etiqueta = "BLQ"
@@ -218,27 +254,24 @@ mantener = "pc apagar"
 apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 
 # ============================================================================
-# Modos extra. Cada uno cambia SOLO las teclas que nombra; las demás quedan
-# como en el modo base. Un toque a ESC los recorre en este orden, y Home
+# Modos extra. Cada uno cambia las teclas que nombra; las demás quedan como
+# en el modo base, salvo con heredar = false, que las deja libres. Home
 # Assistant los muestra como un selector (select.mk_16_modo).
 
-#   Media: solo multimedia, y sigue los dibujos de las teclas.
-#   [ESC] [ TV] [VL-] [VL+]     la tele; volumen del PC
+#   Media: solo multimedia, y sigue los dibujos de las teclas. La tele pasó
+#   al modo Control.
+#   [ESC] [ - ] [VL-] [VL+]     volumen del PC
 #   [MUT] [ANT] [PLY] [SIG]     silencio, anterior, pausa, siguiente
-#   [FTE] [ FS] [SUB] [ - ]     entrada de la tele, pantalla completa,
-#                               subtítulos; V libre
+#   [ - ] [ FS] [SUB] [ - ]     pantalla completa, subtítulos
 #   [ ^ ] [ < ] [ v ] [ > ]     flechas de verdad al PC, en el orden de las teclas
 #
-#   Ninguna tecla de la casa: las que Media no nombra heredarían las de Casa,
-#   así que las libres se declaran "nada".
+#   Ninguna tecla de la casa (heredar = false): las libres no hacen nada.
 #
 #   Las flechas se repiten al mantenerlas: ← → adelantan o retroceden en YouTube o VLC.
 #   Van a la ventana que tenga el foco, como las de cualquier teclado.
 
-# El botón POWER de la tele: cada toque la prende o la apaga.
-[modos.Media.teclas.1]
-etiqueta = "TV"
-toque    = "tele alternar"
+[modos.Media]
+heredar = false
 
 [modos.Media.teclas.2]
 etiqueta = "VL-"
@@ -266,10 +299,6 @@ toque    = "pc play"
 etiqueta = "SIG"
 toque    = "pc siguiente"
 
-[modos.Media.teclas.8]
-etiqueta = "FTE"
-toque    = "ir tv_fuente"         # entrada de la tele (HDMI, TV...)
-
 [modos.Media.teclas.9]
 etiqueta = "FS"
 toque    = "pc pantalla"          # F: pantalla completa
@@ -277,11 +306,6 @@ toque    = "pc pantalla"          # F: pantalla completa
 [modos.Media.teclas.10]
 etiqueta = "SUB"
 toque    = "pc subtitulos"        # C: subtítulos en YouTube
-
-# Libre: sin esto heredaría el T+ de Casa.
-[modos.Media.teclas.11]
-etiqueta = ""
-toque    = "nada"
 
 [modos.Media.teclas.12]
 etiqueta = "^"
@@ -311,3 +335,56 @@ repetir  = true
 # y se sale con ESC. Mientras tanto ninguna tecla llega acá.
 [modos.Media.combos]
 15 = "juego snake"
+
+# ============================================================================
+#   Control: los dos monitores, por infrarrojo. Se entra con ESC + TV, y un
+#   toque a ESC vuelve al modo de donde se vino. La fila es el monitor y la
+#   columna, la orden; la primera fila, con sus dibujos, hace de encabezado.
+#   [ESC] [ TV] [VL-] [VL+]     (libres: el encabezado)
+#   [FTE] [ TV] [ V-] [ V+]     Sony, el de arriba
+#   [FTE] [ TV] [ V-] [ V+]     Samsung, el de abajo
+#   [ - ] [ - ] [ - ] [ - ]
+#
+#   TV es el botón power: siempre emite, como el del control. El volumen se
+#   repite mientras se mantiene.
+[modos.Control]
+heredar = false
+
+[modos.Control.combos]
+0 = "modo volver"
+
+[modos.Control.teclas.4]
+etiqueta = "FTE"
+toque    = "tele sony fuente"
+
+[modos.Control.teclas.5]
+etiqueta = "TV"
+toque    = "tele sony alternar"
+
+[modos.Control.teclas.6]
+etiqueta = "V-"
+toque    = "tele sony bajar"
+repetir  = true
+
+[modos.Control.teclas.7]
+etiqueta = "V+"
+toque    = "tele sony subir"
+repetir  = true
+
+[modos.Control.teclas.8]
+etiqueta = "FTE"
+toque    = "tele samsung fuente"
+
+[modos.Control.teclas.9]
+etiqueta = "TV"
+toque    = "tele samsung alternar"
+
+[modos.Control.teclas.10]
+etiqueta = "V-"
+toque    = "tele samsung bajar"
+repetir  = true
+
+[modos.Control.teclas.11]
+etiqueta = "V+"
+toque    = "tele samsung subir"
+repetir  = true
