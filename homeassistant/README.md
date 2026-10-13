@@ -58,8 +58,8 @@ Dos vistas, con el formato de **secciones** de HA:
 | `pieza_tira_led_rampa` | cada minuto entre el atardecer y 2 h después · o cuando aparece la tira dentro de esa franja | Sube la tira **de casi apagada a máximo**, en blanco, a lo largo de dos horas. |
 | `pc_apagado_sirena` | el PC confirma que arrancó la cuenta regresiva | Pone la tira LED en **rojo parpadeando**, como una baliza, los 20 s que dura la cuenta. Sin importar la hora. |
 | `pc_apagado_sirena_cancelar` | el PC confirma que se canceló el apagado | Corta el parpadeo en el acto y devuelve la tira como estaba. |
-| `pc_apagado_apagar_tv_verificado` | el PC lleva 20 s apagado | Le pide al teclado MK-16 que apague la tele por infrarrojo (`labo/nodo/mk16/tele/set` = `OFF`). Una sola vez: el puente sabe si la tele está prendida por la tira LED, y el código de la Samsung alterna. Ver [`teclado/`](../teclado/README.md#la-tele-con-estado). |
 | `publicar_sol` | el sol sale o se pone · o arranca HA | Publica `arriba` / `abajo` retenido en `labo/estado/sol`, para quien no le puede preguntar a HA: el teclado MK-16 baja su contraste con eso. Dispara solo con el cambio de **estado** (`to: ~`): `sun.sun` cambia atributos cada pocos minutos. |
+| ~~`pc_apagado_apagar_tv_verificado`~~ | | Ya no es de HA: el puente del teclado MK-16 apaga la pantalla 2 s después de que se apaga el PC, aunque HA esté caído. Ver [`teclado/`](../teclado/README.md#la-tele-con-estado). |
 | `teclado_sin_enlace` | el MK-16 lleva 15 min sin enlace con el PC encendido (en cualquier orden) | Avisa por `labo/alerta/teclado`. Con el PC apagado calla: el teclado se alimenta de su USB y estar apagado es lo normal. Ver [`teclado/`](../teclado/README.md). |
 
 Detalles que no se ven en el YAML:

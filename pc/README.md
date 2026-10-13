@@ -46,7 +46,14 @@ como otra cosa.
 > archivo era el nuevo. Relanzado desde el mismo acceso directo de Inicio
 > anduvo bien, y no se pudo reproducir. Si vuelve a pasar, el puente del
 > teclado lo deja en su log (`el agente del PC es el ...`) y el teclado dice
-> *Ag. viejo*: cerrar el `pythonw` del agente y abrir el acceso directo. Funcionan porque el agente corre en la sesión del usuario, que
+> *Ag. viejo*: cerrar el `pythonw` del agente y abrir el acceso directo.
+>
+> **El 13-10-2026 directamente no arrancó:** el servidor estaba apagado al
+> iniciar sesión, `connect()` lanzó `TimeoutError` y el agente murió sin dejar
+> nada (con `pythonw` no hay consola). Desde la versión `2026-10-13` conecta con
+> `connect_async()` y reintenta hasta que el broker aparezca; si algo lo hace
+> caer, el error queda en `agente.log` (o en `%TEMP%\homelab-agente.log` si
+> ese no se puede escribir), y al arrancar anota su PID y su Python. Funcionan porque el agente corre en la sesión del usuario, que
 es donde las escucha el reproductor que esté sonando. Las usa el **MK-16** en
 su modo *Media* ([`teclado/`](../teclado/README.md)).
 

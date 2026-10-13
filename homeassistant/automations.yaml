@@ -425,28 +425,9 @@
   mode: single
 
 # --- PC de escritorio: al apagarlo, apagar la TV ----------------------------
-# El emisor IR es el teclado MK-16 (teclado/). La tele no avisa si esta
-# prendida, pero la tira LED cuelga de su USB y el puente lo usa: "apagar"
-# solo emite si la tele esta encendida. Por eso alcanza con pedirlo UNA vez, y
-# por eso no se repite: el codigo de la Samsung alterna, y mandarlo de nuevo
-# con la tele ya apagada la volveria a prender.
-#
-# Necesita el teclado enlazado y frente al receptor de la tele. Si el teclado
-# se alimenta del USB del PC y ese puerto se corta al apagarlo, no hay quien
-# emita: el teclado tiene que tener corriente propia (cargador o el Mac mini).
-- id: '1785873878786'
-  alias: PC apagado -> apagar TV (verificado)
-  triggers:
-  - trigger: state
-    entity_id: binary_sensor.pc_escritorio
-    to: 'off'
-    for: '00:00:20'
-  actions:
-  - action: mqtt.publish
-    data:
-      topic: labo/nodo/mk16/tele/set
-      payload: 'OFF'
-  mode: single
+# Ya no vive aca: lo hace el puente del teclado MK-16 (teclado/), 2 s despues
+# de que el PC se desconecta, sin depender de HA. Ver [tele] apagar_tras_pc en
+# teclado/teclado.toml.
 
 # --- Puente con el HomeDeck (el control de escritorio) ---------------------
 # El HomeDeck habla MQTT, no la API de HA: para las luces le alcanza con los

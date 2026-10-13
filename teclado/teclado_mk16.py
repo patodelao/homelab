@@ -42,10 +42,12 @@ Qué hace con eso:
   - Infrarrojo: el teclado emite los códigos de [ir] (la tele Samsung de la
     pieza) y avisa los que recibe, con su nombre si lo tienen. HA también
     puede emitir por labo/nodo/mk16/ir/enviar.
-  - La tele con estado: no avisa si está prendida, pero la tira LED cuelga de
-    su USB, así que "tira disponible" es "tele encendida". Con eso, prender
-    solo emite si está apagada (y al revés), y el aviso confirma de verdad.
-    HA la ve como switch.mk_16_tele.
+  - La tele con estado: no avisa si está prendida. El puente recuerda el
+    último hecho: lo que pidió, lo que oyó del control remoto y los cambios
+    de la tira LED, que cuelga de su USB. Con eso, prender solo emite si está
+    apagada (y al revés). HA la ve como switch.mk_16_tele.
+  - La pantalla se apaga sola 2 s después que el PC: era lo único que quedaba
+    prendido, hasta que su propio ahorro la apagaba a los 15 minutos.
   - Recarga teclado.toml solo al guardarlo: cambiar una tecla no pide
     reiniciar nada ni reflashear el teclado.
 
@@ -72,7 +74,7 @@ MAC     = os.environ.get("MK16_MAC", "98:D3:32:70:C8:BE")   # el HC-06
 CANAL   = int(os.environ.get("MK16_CANAL", "1"))           # canal RFCOMM del SPP
 BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
-VERSION = "2026-10-09b"
+VERSION = "2026-10-09d"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -98,8 +100,7 @@ REPETIR_MAX = 40     # tope por si se pierde la línea de "soltada"
 PAUSA_S     = 0.03   # entre líneas al teclado: no desbordar su buffer de 64 B
 TRAMA_IR_S  = 0.11   # lo que dura una trama Samsung/NEC con su pausa: el
                      # puente no le habla al teclado mientras emite
-TELE_S      = 45     # cuánto se confía en lo que se le pidió a la tele: la
-                     # tira tarda hasta ~30 s en darse por caída tras apagarla
+TELE_S      = 30     # al prender con la tira caída, cuánto se espera que vuelva
 GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
 AGENTE_MINIMO = "2026-10-09"   # el agente del PC que entiende todas las teclas de Media
 
@@ -392,7 +393,7 @@ class Puente:
         self.en_curso = {}        # id -> la Tecla que era al presionarla
         self.repeticiones = {}    # id -> tarea que repite el toque
         self.esperas = []         # (topic, condición, futuro)
-        self.pedido_tele = None   # (encendida, instante): lo último que se le pidió
+        self.tele = None          # True / False / None: el último hecho que se sabe
         self.tele_publicada = None
         self.tareas = set()       # acciones en curso (asyncio solo guarda referencias débiles)
         self.usuario = os.environ.get("MQTT_USER")
@@ -526,13 +527,14 @@ class Puente:
         return False
 
     def estado_tele(self):
-        """True / False si se sabe, None si no. Lo último que se pidió manda por
-        TELE_S segundos (la tira tarda en enterarse); después, la tira."""
-        p = self.pedido_tele
-        if p and time.monotonic() - p[1] < TELE_S:
-            return p[0]
-        testigo = self.luces.get(self.cfg["tele"].get("testigo", "led"))
-        return testigo.online if testigo else None
+        """True / False si se sabe, None si no.
+
+        NO es el nivel de la tira. La tira vuelve segundos después de prender
+        la tele, pero tras apagarla con el control sigue con corriente de 7 a
+        16 minutos (medido el 09-10-2026): creerle a su nivel hacía que un
+        "apagar" la prendiera. Lo que vale es el último hecho: lo que pidió el
+        puente, lo que se oyó del control remoto, o un CAMBIO de la tira."""
+        return self.tele
 
     async def publicar_tele(self):
         estado = self.estado_tele()
@@ -681,11 +683,15 @@ class Puente:
             if partes[3] == "state":
                 leer_luz(luz, payload)
             elif partes[3] == "avail":
-                luz.online = payload == "online"
+                antes, luz.online = luz.online, payload == "online"
+                if partes[2] == self.cfg["tele"].get("testigo", "led"):
+                    self.al_testigo(antes, luz.online, msg.retain)
         elif topic == "labo/nodo/pc/estado":
-            self.pc_online = payload == "online"
+            antes, self.pc_online = self.pc_online, payload == "online"
             if not self.pc_online:
                 await self.terminar_apagado("el PC se apagó")
+                if antes and not msg.retain:
+                    self.lanzar(self.apagar_tele_tras_pc())
         elif topic == "labo/nodo/pc/version":
             # El 09-10-2026 el agente que arrancó con Windows resultó ser uno
             # viejo, y las teclas de Media no hacían nada. Que quede en el log.
@@ -825,6 +831,8 @@ class Puente:
         protocolo = {v: k for k, v in PROTOCOLOS_IR.items()}.get(letra, letra)
         codigo = "%s %04X %02X" % (protocolo, direccion, comando)
         log.info("IR recibido: %s%s", codigo, f" ({nombre})" if nombre else "")
+        if nombre:
+            await self.oir_control(nombre)
         if self.mqtt:
             await self.mqtt.publish(T_IR_RECIB, json.dumps({
                 "protocolo": protocolo, "direccion": "%04X" % direccion,
@@ -987,13 +995,70 @@ class Puente:
         log.info("IR emitido: %s", nombre or que)
         await self.aviso(nombre or "IR enviado")
 
+    def al_testigo(self, antes, ahora, retenido):
+        """La tira de la tele cambió de disponible. Que aparezca prueba que la
+        tele se prendió; que se caiga, que se apagó (minutos tarde, pero es un
+        hecho). El retenido del arranque solo sirve si no se sabe nada."""
+        if antes == ahora and not (retenido and self.tele is None):
+            return
+        if self.tele != ahora:
+            log.info("tele: la tira %s -> %s", "volvió" if ahora else "se cayó",
+                     "prendida" if ahora else "apagada")
+        self.tele = ahora
+
+    async def oir_control(self, nombre):
+        """El receptor del teclado oyó el control de la tele: la tele cambió
+        sin pasar por el puente. Sin esto, apagarla con el control dejaba al
+        puente creyéndola prendida, y el próximo "apagar" la prendía."""
+        tele = self.cfg["tele"]
+        if nombre == tele.get("alternar") and self.tele is not None:
+            self.tele = not self.tele
+        elif nombre == tele.get("encender") and nombre != tele.get("apagar"):
+            self.tele = True
+        elif nombre == tele.get("apagar") and nombre != tele.get("encender"):
+            self.tele = False
+        else:
+            return
+        log.info("tele: el control la dejó %s", "prendida" if self.tele else "apagada")
+        await self.publicar_tele()
+        await self.quizas_latido()
+
+    async def apagar_tele_tras_pc(self):
+        """El PC se apagó (por MQTT o desde el propio Windows: los dos terminan
+        en el Last Will del agente). La pantalla es lo único que queda
+        prendido. Se espera un poco y se mira de nuevo: un agente que se
+        reinicia o un corte de red de un segundo no apagan la pantalla."""
+        segundos = float(self.cfg["tele"].get("apagar_tras_pc", 0))
+        if segundos <= 0:
+            return
+        await asyncio.sleep(segundos)
+        if self.pc_online is not False:
+            return
+        log.info("tele: el PC se apagó hace %g s, apago la pantalla", segundos)
+        await self.accion_tele("apagar")
+
+    async def boton_tele(self):
+        """Como el botón POWER del control: manda el código que alterna, sin
+        preguntar el estado (el que la aprieta está mirando la tele). El
+        estado se da vuelta igual, para que el apagado automático acierte."""
+        if not await self.emitir_ir(*self.cfg["ir"][self.cfg["tele"]["alternar"]]):
+            await self.aviso("Sin enlace")
+            return
+        if self.tele is not None:
+            self.tele = not self.tele
+        log.info("tele: botón (queda %s)", {True: "prendida", False: "apagada"}.get(self.tele, "sin saber"))
+        await self.publicar_tele()
+        await self.quizas_latido()
+        await self.aviso({True: "Tele ON", False: "Tele OFF"}.get(self.tele, "Tele"))
+
     async def accion_tele(self, que):
         """Prender o apagar la tele sabiendo cómo está. Si el código es el que
         alterna (el único que trae el control Samsung), mandarlo con la tele
         ya prendida la apagaría: por eso primero se mira el estado."""
         estado = self.estado_tele()
         if que == "alternar":
-            que = "apagar" if estado else "encender"
+            await self.boton_tele()
+            return
         quiere = que == "encender"
         if estado is quiere:
             await self.aviso("Tele ya ON" if quiere else "Ya apagada")
@@ -1002,26 +1067,30 @@ class Puente:
         if not await self.emitir_ir(*self.cfg["ir"][self.cfg["tele"][que]]):
             await self.aviso("Sin enlace")
             return
-        self.pedido_tele = (quiere, time.monotonic())
+        self.tele = quiere
         await self.publicar_tele()
         await self.quizas_latido()
-        await self.aviso("Prendiendo" if quiere else "Apagando")
         log.info("tele: %s", que)
+        testigo = self.luces.get(self.cfg["tele"].get("testigo", "led"))
+        if not quiere or not testigo or testigo.online:
+            # Apagar no se puede confirmar a tiempo (la tira tarda minutos), y
+            # prender con la tira ya disponible tampoco: no hay cambio que mirar.
+            await self.aviso("Tele ON" if quiere else "Tele OFF")
+            return
 
-        # La confirmación es la tira: vuelve a estar disponible cuando el
-        # monitor le da corriente, y se cae cuando se la quita.
-        testigo = self.cfg["tele"].get("testigo", "led")
+        # Prender con la tira caída sí se confirma: vuelve en segundos.
+        await self.aviso("Prendiendo")
         fin = time.monotonic() + TELE_S
         while time.monotonic() < fin:
             await asyncio.sleep(1)
-            luz = self.luces.get(testigo)
-            if luz and luz.online == quiere:
+            if testigo.online:
                 log.info("tele: confirmado por la tira")
-                await self.aviso("Tele ON" if quiere else "Tele OFF")
+                await self.aviso("Tele ON")
                 return
-        log.info("tele: la tira no confirmó en %d s", TELE_S)
+        log.info("tele: la tira no volvió en %d s: el infrarrojo no llegó", TELE_S)
+        self.tele = False
         await self.aviso("Tele ?")
-        await self.publicar_tele()       # vencido el plazo, vuelve a mandar la tira
+        await self.publicar_tele()
         await self.quizas_latido()
 
     async def accion_pc(self, orden):

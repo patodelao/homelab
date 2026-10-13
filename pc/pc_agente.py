@@ -69,7 +69,9 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+import traceback
 
 import paho.mqtt.client as mqtt
 
@@ -84,7 +86,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-10-09"       # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-10-13"       # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -220,8 +222,16 @@ def log(*partes):
             os.replace(ruta, ruta + ".1")
         with open(ruta, "a", encoding="utf-8") as f:
             f.write(linea + "\n")
-    except OSError:
-        pass      # sin disco o sin permisos, el agente sigue andando igual
+    except OSError as e:
+        # Sin disco o sin permisos el agente sigue andando igual, pero deja
+        # rastro en otro lado: el 09-10-2026 un agente arrancado con Windows
+        # no escribio nada aca y costo mucho saber que estaba pasando.
+        try:
+            with open(os.path.join(tempfile.gettempdir(), "homelab-agente.log"), "a",
+                      encoding="utf-8") as f:
+                f.write("%s (agente.log fallo: %s)\n" % (linea, e))
+        except OSError:
+            pass
 
 
 def on_connect(client, userdata, flags, reason_code=0, properties=None):
@@ -340,9 +350,20 @@ def make_client():
 
 
 def main():
+    """Si algo hace caer al agente, el error queda en agente.log: con pythonw no
+    hay consola, y una excepcion sin atrapar desaparece sin dejar nada."""
+    try:
+        correr()
+    except Exception:
+        log("el agente se cayo:\n" + traceback.format_exc())
+        raise
+
+
+def correr():
     if not sys.platform.startswith("win"):
         print("Este agente usa comandos de Windows (shutdown, rundll32).")
-    log("arranca el agente", VERSION, "| nodo:", NODO, "| gracia:", GRACIA_S, "s")
+    log("arranca el agente", VERSION, "| nodo:", NODO, "| gracia:", GRACIA_S, "s",
+        "| pid:", os.getpid(), "| python:", sys.executable)
     cli = make_client()
     usuario, clave = credenciales()
     if usuario:
@@ -354,7 +375,11 @@ def main():
     cli.on_message = on_message
     # el "aviso de muerte": queda armado en el broker y se dispara al desconectar
     cli.will_set(T_STATE, "offline", qos=1, retain=True)
-    cli.connect(BROKER, PORT, keepalive=KEEPALIVE)
+    # connect_async y no connect: con el servidor apagado (o la red todavia sin
+    # levantar al iniciar sesion) connect() lanza TimeoutError y el agente se
+    # moria en silencio. Paso el 13-10-2026. Asi, loop_forever reintenta hasta
+    # que el broker aparezca.
+    cli.connect_async(BROKER, PORT, keepalive=KEEPALIVE)
     cli.loop_forever(retry_first_connection=True)   # reconecta solo
 
 

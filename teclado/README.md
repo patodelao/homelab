@@ -124,29 +124,61 @@ apagar es el que necesita la automatización *PC apagado → apagar TV*, que
 quedó en pausa cuando se retiró el nodo `pieza`: un "alternar" repetido tres
 veces la prendería de nuevo.
 
+### La pantalla se apaga con el PC
+
+La tele es la pantalla del PC, y era lo único que quedaba prendido al apagarlo:
+seguía con "sin señal" hasta que su propio ahorro la apagaba a los 15 minutos.
+El teclado vive al pie de la pantalla y la apaga **2 segundos después de que
+se apaga el PC**, venga el apagado de donde venga (APG, HA, el HomeDeck, la voz
+o el menú de Windows): todos terminan en el Last Will del agente del PC, que el
+puente escucha. Espera esos 2 s y mira de nuevo antes de emitir, así un agente
+que se reinicia o un corte de red de un segundo no apagan la pantalla. Vive en
+el puente y no en HA (`apagar_tras_pc` en `[tele]`), así anda con HA caído.
+
+Funciona porque el USB del PC sigue dando corriente con el PC apagado: en los
+apagados del 6 al 9 de octubre el teclado no perdió el enlace. Un reinicio del
+PC también apaga la pantalla; se prende con la tecla TV o con PC.
+
+La **tecla TV** (al lado de ESC, en Media) y **ESC + PC** son el botón POWER
+del control: cada toque emite, sin preguntar el estado; el que la aprieta está
+mirando la tele. El estado se da vuelta igual, para que el apagado automático
+acierte.
+
 ### La tele con estado
 
 La tele no avisa si está prendida, y su control solo trae un código de
 encendido: el que **alterna**. Mandarlo a ciegas es jugar a la ruleta, y
-repetirlo "por si no llegó" la vuelve a prender.
+repetirlo "por si no llegó" la vuelve a prender. Eso importa en lo automático
+(el apagado con el PC, HA, la tecla PC), no en la tecla TV.
 
-Pero la tira LED se alimenta del USB del monitor: **tira disponible = tele
-encendida**. El puente lo usa (`[tele]` en `teclado.toml`):
+El puente recuerda **el último hecho** que sabe de la tele:
 
-- `tele encender` solo emite si la tele está apagada, y `tele apagar` solo si
-  está prendida. Si ya está como se pidió, avisa *Tele ya ON* / *Ya apagada*.
-- El aviso confirma de verdad: primero *Prendiendo* / *Apagando*, y *Tele ON*
-  / *Tele OFF* recién cuando la tira aparece o se cae. Si en 45 s no pasa,
-  *Tele ?*: el infrarrojo no llegó.
-- Durante esos 45 s manda lo que se pidió, no la tira: al apagar el monitor,
-  el puente de la tira tarda hasta ~30 s en darla por caída, y sin esto un
-  segundo "apagar" en ese rato la volvería a prender.
-- En el mapa, la tecla de la tele se ve en video inverso con la tele prendida.
-- En HA es **`switch.mk_16_tele`**: estado por la tira, órdenes por el
-  teclado. La automatización *PC apagado → apagar TV* lo usa.
+- **Lo que pidió él.** Después de apagarla, queda apagada para el puente.
+- **Lo que oyó del control remoto.** El receptor del teclado está al pie de
+  la tele: si se aprieta POWER en el control y el teclado lo capta, el
+  puente da vuelta el estado.
+- **Los cambios de la tira LED**, que se alimenta del USB de la tele: que
+  aparezca prueba que la tele se prendió (segundos después); que se caiga,
+  que se apagó. Pero **tras apagarla, la tira sigue con corriente de 7 a 16
+  minutos** (medido el 09-10-2026), así que su nivel no sirve: la primera
+  versión le creía a la tira a los 45 s, la daba por prendida, y el siguiente
+  "apagar" la prendía. Por eso cuentan sus cambios, no su nivel.
 
-Si algún día se confirma que esta tele entiende `tv_apagar` y `tv_prender`
-(los discretos), van en `[tele]` y el control deja de depender del estado.
+Con eso, `tele encender` solo emite si la tele está apagada, `tele apagar`
+solo si está prendida, y si ya está como se pidió avisa *Tele ya ON* /
+*Ya apagada*. Al prender con la tira caída, el aviso confirma de verdad
+(*Prendiendo* → *Tele ON* cuando vuelve, o *Tele ?* si en 30 s no volvió:
+el infrarrojo no llegó). Apagar no se puede confirmar a tiempo.
+
+En el mapa, la tecla de la tele se ve en video inverso con la tele prendida.
+En HA es **`switch.mk_16_tele`**.
+
+**Lo que queda abierto:** apagarla con el control sin que el teclado lo oiga
+deja al puente creyéndola prendida hasta que la tira se cae, y un "apagar" en
+ese rato la prendería. Lo cierran los códigos **discretos** `tv_apagar` y
+`tv_prender` (no están en el control, pero muchas Samsung los entienden): con
+ellos, apagar una tele apagada no hace nada. Se están probando con **ESC +
+VL-** y **ESC + VL+**; si andan, van en `encender` y `apagar` de `[tele]`.
 
 **Alcance:** con el LED directo del pin (17 mA) hay que apuntar desde cerca,
 justo debajo del receptor de la tele. Con el 2N2222 el LED puede llevar

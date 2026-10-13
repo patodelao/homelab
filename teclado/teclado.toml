@@ -43,8 +43,8 @@
 #   pc arriba | abajo | izquierda | derecha
 #                                    flechas del PC, a la ventana con el foco
 #   ir <nombre>                      emite un código infrarrojo de [ir]
-#   tele encender | apagar | alternar
-#                                    la tele sabiendo si está prendida (ver [tele])
+#   tele encender | apagar           la tele, sabiendo si está prendida (ver [tele])
+#   tele alternar                    como el botón POWER del control: siempre emite
 #   modo alternar                    del base al otro modo y de vuelta (ver [combos])
 #   modo siguiente | modo <nombre>   recorre los modos en orden / va a uno
 #   mqtt <topic> <payload>           cualquier otra cosa
@@ -82,7 +82,10 @@ noche           = "23:00-07:30"
 # (labo/nodo/mk16/tecla = "NN_combo").
 [combos]
 0  = "modo alternar"     # ESC sola: Casa <-> Media
-12 = "tele alternar"     # ESC + PC: solo la tele, en cualquier modo
+12 = "tele alternar"     # ESC + PC: el botón POWER de la tele, en cualquier modo
+# PRUEBA (09-10-2026): ¿esta Samsung entiende los códigos discretos?
+2  = "ir tv_apagar"      # ESC + VL-: solo apagar
+3  = "ir tv_prender"     # ESC + VL+: solo prender
 
 # Códigos infrarrojos con nombre: "<samsung|nec> <dirección> <comando>
 # [repeticiones]", en hex. Para conocer el de un botón: apuntar el control al
@@ -107,15 +110,25 @@ tv_bajar   = "samsung 0007 0B"
 tv_mute    = "samsung 0007 0F"
 tv_fuente  = "samsung 0007 01"    # entrada (HDMI, TV...)
 
-# La tele no avisa si está prendida, pero la tira LED cuelga de su USB: tira
-# disponible = tele encendida. Con eso, "tele encender" solo emite si está
-# apagada (y al revés), aunque el código sea el que alterna, y el aviso
-# "Tele ON" llega recién cuando la tira lo confirma. Si algún día tv_apagar y
-# tv_prender (los discretos) funcionan con esta tele, van acá.
+# La tele no avisa si está prendida. El puente recuerda el último hecho: lo
+# que pidió, lo que el receptor del teclado oyó del control remoto, y los
+# CAMBIOS de la tira LED (que cuelga del USB de la tele: aparece segundos
+# después de prenderla, pero tras apagarla sigue con corriente 7 a 16 min).
+# Con eso, "tele encender" solo emite si está apagada (y al revés), aunque el
+# código sea el que alterna. Si tv_apagar y tv_prender (los discretos)
+# funcionan con esta tele, van en encender y apagar y el estado deja de
+# importar: apagar una tele apagada no hace nada.
 [tele]
 encender = "tv_power"
 apagar   = "tv_power"
-testigo  = "led"         # la luz cuyo "disponible" dice si la tele está prendida
+alternar = "tv_power"    # el botón del control remoto: oírlo cambia el estado
+testigo  = "led"         # la luz cuyos cambios de "disponible" siguen a la tele
+
+# Cuando el PC se apaga (por MQTT o desde Windows), la pantalla es lo único
+# que queda prendido, hasta que su ahorro la apaga a los 15 minutos. El
+# teclado está al pie y la apaga a los tantos segundos (0 = no). Necesita
+# que el teclado siga con corriente con el PC apagado: el USB del PC la da.
+apagar_tras_pc = 2
 
 # ============================================================================
 # Modo base: las teclas de siempre (su nombre, modo_base, está arriba de todo).
@@ -220,6 +233,7 @@ apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 #   Las flechas se repiten al mantenerlas: ← → adelantan o retroceden en YouTube o VLC.
 #   Van a la ventana que tenga el foco, como las de cualquier teclado.
 
+# El botón POWER de la tele: cada toque la prende o la apaga.
 [modos.Media.teclas.1]
 etiqueta = "TV"
 toque    = "tele alternar"
