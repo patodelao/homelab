@@ -15,7 +15,9 @@ sin WiFi.
                        S,<pulsaciones>,<errores> estadísticas, cada minuto
                        ?                         pide el mapa de nuevo
   Servidor -> teclado  (cada línea termina en *<XOR en hex>)
-                       H,<HH:MM>,<crc>,<activas> latido cada 5 s
+                       H,<HH:MM>,<crc>,<activas>,<duerme>
+                                                 latido cada 5 s; duerme = 1 con la
+                                                 tele apagada o de noche (la mascota)
                        L,<id>,<banderas>,<etiq>  una tecla del mapa
                        T,<texto> / A,<texto>     aviso breve / alerta
                        B,<contraste>             brillo de la pantalla
@@ -23,6 +25,8 @@ sin WiFi.
                        C,<segundos>,<texto>      cuenta regresiva
                        P,                        "estás ahí?": contesta con S
                        R,<S|N>,<dir>,<cmd>,<rep> emitir un código infrarrojo
+                       J,<juego>                 abrir un juego (hoy, "snake")
+                       V,L                       se prendió una luz (la mascota se agita)
 
 Qué hace con eso:
   - Traduce cada tecla a una acción según teclado.toml: luces directo a sus
@@ -31,8 +35,13 @@ Qué hace con eso:
   - Modos: el mapa cambia entero (Casa, Media...) con un toque a ESC. El modo
     vive acá, no en el teclado, y HA lo ve y lo cambia como un selector.
   - Combinaciones: ESC + otra tecla, mantenidas medio segundo, y ESC sola
-    (la 0). Qué hace cada una lo dice [combos] en teclado.toml; son iguales
-    en todos los modos.
+    (la 0). Qué hace cada una lo dice [combos] en teclado.toml, en todos los
+    modos; un modo puede sumar o pisar las suyas ([modos.Media.combos]).
+  - Juegos: el teclado trae un snake. Lo abre una combinación ("juego
+    snake"); se juega y se sale en el teclado, sin pasar por acá.
+  - La mascota de la pantalla reacciona a la casa: se agita cuando se prende
+    una luz y duerme con la tele apagada o de noche. Las alertas la asustan
+    solas, en el propio teclado.
   - Le devuelve al teclado el resultado REAL de cada acción ("Pieza ON" recién
     cuando el puente de la luz confirma), qué teclas tienen su luz encendida,
     la hora, las alertas del bus y la cuenta del apagado del PC, la pida quien
@@ -74,7 +83,7 @@ MAC     = os.environ.get("MK16_MAC", "98:D3:32:70:C8:BE")   # el HC-06
 CANAL   = int(os.environ.get("MK16_CANAL", "1"))           # canal RFCOMM del SPP
 BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
-VERSION = "2026-10-09d"
+VERSION = "2026-10-13"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -146,7 +155,8 @@ def a_pantalla(texto, largo):
 
 # -------------------------------------------------------------------- mapa
 
-VERBOS = {"luz", "luces", "escena", "pc", "modo", "ir", "tele", "mqtt", "nada"}
+VERBOS = {"luz", "luces", "escena", "pc", "modo", "ir", "tele", "juego", "mqtt", "nada"}
+JUEGOS = {"snake"}                             # los que trae el firmware
 PROTOCOLOS_IR = {"samsung": "S", "nec": "N"}   # los que trae el firmware
 
 
@@ -185,8 +195,11 @@ def leer_accion(texto, donde):
     if partes[0] == "tele" and (len(partes) != 2 or
                                 partes[1] not in ("encender", "apagar", "alternar")):
         raise ValueError(f"{donde}: se espera 'tele encender|apagar|alternar'")
-    if partes[0] in ("escena", "pc", "modo", "ir") and len(partes) != 2:
+    if partes[0] in ("escena", "pc", "modo", "ir", "juego") and len(partes) != 2:
         raise ValueError(f"{donde}: se espera '{partes[0]} <nombre>'")
+    if partes[0] == "juego" and partes[1] not in JUEGOS:
+        raise ValueError(f"{donde}: el teclado no trae el juego '{partes[1]}' "
+                         f"(trae: {', '.join(sorted(JUEGOS))})")
     if partes[0] == "mqtt" and len(partes) < 3:
         raise ValueError(f"{donde}: se espera 'mqtt <topic> <payload>'")
     return partes
@@ -222,6 +235,19 @@ def leer_teclas(tabla, donde):
     return teclas
 
 
+def leer_combos(tabla, donde):
+    combos = {}
+    for clave, texto in tabla.items():
+        try:
+            n = int(clave)
+        except ValueError:
+            n = 0
+        if not 0 <= n < N_TECLAS:
+            raise ValueError(f"{donde}combo {clave}: va de 0 (ESC sola) a 15")
+        combos[n] = leer_accion(texto, f"{donde}{'ESC sola' if n == 0 else f'combo ESC + {n}'}")
+    return combos
+
+
 def cargar_mapa(ruta):
     """Lee teclado.toml. Lanza ValueError con un mensaje legible si algo no cuadra."""
     with open(ruta, "rb") as f:
@@ -229,21 +255,15 @@ def cargar_mapa(ruta):
 
     base = a_pantalla(datos.get("modo_base", "Casa"), LARGO_MODO) or "Casa"
     modos = {base: {}}
+    combos_modo = {}
     for nombre, d in datos.get("modos", {}).items():
         corto = a_pantalla(nombre, LARGO_MODO)
         if not corto or corto in modos:
             raise ValueError(f"modo '{nombre}': nombre vacío o repetido (hasta 8 letras)")
         modos[corto] = leer_teclas(d.get("teclas", {}), f"modo {corto}, ")
+        combos_modo[corto] = leer_combos(d.get("combos", {}), f"modo {corto}, ")
 
-    combos = {}
-    for clave, texto in datos.get("combos", {}).items():
-        try:
-            n = int(clave)
-        except ValueError:
-            n = 0
-        if not 0 <= n < N_TECLAS:
-            raise ValueError(f"combo {clave}: va de 0 (ESC sola) a 15")
-        combos[n] = leer_accion(texto, "ESC sola" if n == 0 else f"combo ESC + {n}")
+    combos = leer_combos(datos.get("combos", {}), "")
 
     ir = {nombre: leer_codigo_ir(texto, f"ir {nombre}")
           for nombre, texto in datos.get("ir", {}).items()}
@@ -257,7 +277,8 @@ def cargar_mapa(ruta):
         "ir": ir,
         "tele": tele,
         "teclas": leer_teclas(datos.get("teclas", {}), ""),
-        "combos": combos,                 # ESC + tecla, iguales en todos los modos
+        "combos": combos,                 # ESC + tecla, en todos los modos...
+        "combos_modo": combos_modo,       # ... salvo las que un modo suma o pisa
         "modos": modos,                   # el primero es el base, sin cambios
         "luces": datos.get("luces", {}),
         "escenas": datos.get("escenas", {}),
@@ -265,7 +286,8 @@ def cargar_mapa(ruta):
     }
     acciones = [(f"tecla {t.id}", a) for teclas in [cfg["teclas"], *modos.values()]
                 for t in teclas.values() for a in (t.toque, t.mantener)]
-    acciones += [(f"combo ESC + {n}", a) for n, a in combos.items()]
+    acciones += [(f"combo ESC + {n}", a) for c in [combos, *combos_modo.values()]
+                 for n, a in c.items()]
     acciones += [(donde, sub) for donde, a in acciones if a and a[0] == "varias" for sub in a[1:]]
     for donde, accion in acciones:
         if accion and accion[0] == "ir" and accion[1] not in ir:
@@ -388,6 +410,7 @@ class Puente:
         self.writer = None        # el teclado, si está enlazado
         self.lock_envio = asyncio.Lock()
         self.activas_enviadas = None
+        self.duerme_enviado = None
         self.contraste_enviado = None
         self.armadas = set()      # teclas con "mantener" esperando a ver qué pasa
         self.en_curso = {}        # id -> la Tecla que era al presionarla
@@ -473,12 +496,18 @@ class Puente:
     async def aviso(self, texto):
         await self.enviar("T," + a_pantalla(texto, LARGO_TEXTO))
 
+    def casa_duerme(self):
+        """Para la mascota: la tele apagada (sin saber, no) o la hora de dormir
+        de [pantalla] noche."""
+        return self.tele is False or en_franja(self.cfg["pantalla"].get("noche", ""))
+
     def cuerpo_latido(self):
-        return "H,%s,%02X,%04X" % (time.strftime("%H:%M"), crc_mapa(self.teclas),
-                                   self.activas())
+        return "H,%s,%02X,%04X,%d" % (time.strftime("%H:%M"), crc_mapa(self.teclas),
+                                      self.activas(), self.casa_duerme())
 
     async def enviar_latido(self):
         self.activas_enviadas = self.activas()
+        self.duerme_enviado = self.casa_duerme()
         await self.enviar(self.cuerpo_latido())
 
     async def enviar_mapa(self):
@@ -551,8 +580,10 @@ class Puente:
         return m
 
     async def quizas_latido(self):
-        """Si cambió qué está encendido, el teclado se entera ya y no al próximo latido."""
-        if self.writer and self.activas() != self.activas_enviadas:
+        """Si cambió qué está encendido (o si la casa duerme), el teclado se
+        entera ya y no al próximo latido."""
+        if self.writer and (self.activas() != self.activas_enviadas or
+                            self.casa_duerme() != self.duerme_enviado):
             await self.enviar_latido()
 
     # ---------- modos ----------
@@ -681,7 +712,11 @@ class Puente:
         if topic.startswith("labo/actuador/") and len(partes) == 4:
             luz = self.luces.setdefault(partes[2], Luz())
             if partes[3] == "state":
+                antes = luz.encendida
                 leer_luz(luz, payload)
+                if luz.encendida and not antes and not msg.retain and \
+                        (not self.cfg["luces"] or partes[2] in self.cfg["luces"]):
+                    await self.enviar("V,L")
             elif partes[3] == "avail":
                 antes, luz.online = luz.online, payload == "online"
                 if partes[2] == self.cfg["tele"].get("testigo", "led"):
@@ -839,12 +874,17 @@ class Puente:
                 "comando": "%02X" % comando, "nombre": nombre}))
         await self.aviso(nombre or "%s %04X %02X" % (letra, direccion, comando))
 
+    def combos_efectivos(self):
+        combos = dict(self.cfg["combos"])
+        combos.update(self.cfg["combos_modo"].get(self.modo, {}))
+        return combos
+
     async def al_combinacion(self, n):
-        """ESC + tecla n, mantenidas 1 s. El teclado no mandó la tecla n como
-        tecla normal: solo esto."""
+        """ESC + tecla n, mantenidas medio segundo. El teclado no mandó la tecla
+        n como tecla normal: solo esto."""
         if self.mqtt:
             await self.mqtt.publish(T_TECLA, f"{n:02d}_combo")
-        accion = self.cfg["combos"].get(n)
+        accion = self.combos_efectivos().get(n)
         log.info("%s: %s", "ESC sola" if n == 0 else f"combinación ESC + {n}",
                  describir(accion) if accion else "sin asignar")
         if accion:
@@ -899,6 +939,11 @@ class Puente:
                 await self.accion_tele(accion[1])
             elif verbo == "ir":
                 await self.accion_ir(accion[1])
+            elif verbo == "juego":
+                # Se juega en el teclado: las flechas no pasan por el puente
+                # hasta que se sale con ESC.
+                log.info("juego: %s", accion[1])
+                await self.enviar("J," + accion[1])
             elif verbo == "mqtt":
                 await self.publicar(accion[1], " ".join(accion[2:]))
         except ConnectionError:

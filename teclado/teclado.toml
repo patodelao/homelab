@@ -16,7 +16,8 @@
 # ESC también arma COMBINACIONES: mantener ESC y otra tecla a la vez medio
 # segundo, en cualquier orden. Mientras ESC está abajo, la otra tecla no hace
 # lo suyo (si llegó primero, lo que hizo al presionarla queda hecho, pero no se
-# repite). Qué hace cada combinación lo dice [combos], igual en todos los modos.
+# repite). Qué hace cada combinación lo dice [combos], en todos los modos; un
+# modo puede sumar las suyas en [modos.<modo>.combos].
 #
 # Cada tecla:
 #   etiqueta  hasta 3 letras: lo que muestra la pantalla al apretarla y en el mapa
@@ -47,6 +48,7 @@
 #   tele alternar                    como el botón POWER del control: siempre emite
 #   modo alternar                    del base al otro modo y de vuelta (ver [combos])
 #   modo siguiente | modo <nombre>   recorre los modos en orden / va a uno
+#   juego snake                      abre el snake del teclado (flechas; ESC sale)
 #   mqtt <topic> <payload>           cualquier otra cosa
 #   nada                             no hace nada acá, pero igual llega a HA
 #
@@ -303,3 +305,9 @@ apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 etiqueta = ">"
 toque    = "pc derecha"
 repetir  = true
+
+# Combinaciones propias de Media: se suman a [combos] (y pisan la que tenga el
+# mismo número). ESC + > abre el snake del teclado: se juega con las flechas
+# y se sale con ESC. Mientras tanto ninguna tecla llega acá.
+[modos.Media.combos]
+15 = "juego snake"

@@ -11,7 +11,7 @@ la confirmación en la pantalla.
 | | |
 |---|---|
 | Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06**, receptor y LED **infrarrojos** |
-| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16_v2` (v2.5.0, en git). La mascota se elige al compilar: amebas o capibara |
+| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16_v2` (v2.6.0, en git). La mascota se elige al compilar: amebas o capibara |
 | Se conecta a | el Mac mini, por **RFCOMM** (el "puerto serie" del HC-06), MAC `98:D3:32:70:C8:BE` |
 | Puente | [`teclado_mk16.py`](teclado_mk16.py) → servicio `homelab-teclado` |
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |
@@ -36,11 +36,13 @@ modo va en la barra de arriba de la pantalla.
   sostiene, y a los 3 s los **datos del equipo**.
 - **Combinaciones:** ESC + otra tecla mantenidas **medio segundo**, en
   cualquier orden (una barra muestra el avance). Con ESC apretada, la otra
-  tecla no hace lo suyo. Hoy está **ESC + PC**: la tele sola, en cualquier
-  modo. Las demás se asignan en `[combos]` del `teclado.toml` y, mientras
-  tanto, dicen *Sin combo*.
+  tecla no hace lo suyo. Hoy están **ESC + PC**: la tele sola, en cualquier
+  modo, y en Media **ESC + →**: el snake. Las demás se asignan en `[combos]`
+  del `teclado.toml` (o en `[modos.<modo>.combos]`, solo para un modo) y,
+  mientras tanto, dicen *Sin combo*.
 - **PC** (en Casa) prende el PC **y la tele**: la tele solo si estaba
-  apagada. Al apagar el PC con APG, la automatización apaga la tele.
+  apagada. Cuando el PC se apaga, la tele se apaga sola 2 s después (ver
+  [La pantalla se apaga con el PC](#la-pantalla-se-apaga-con-el-pc)).
 
 **Media sigue los dibujos de las teclas físicas**: volumen arriba a la
 derecha; silencio, anterior, pausa y siguiente en la segunda fila; la última
@@ -83,6 +85,26 @@ Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
   video inverso hasta la próxima tecla.
 - **El contraste baja en dos pasos:** cuando se pone el sol (60) y a la hora de
   dormir, 23:00–07:30 (8).
+- **La mascota reacciona a la casa.** Las amebas de la pantalla se agitan
+  cuando se prende una luz de `[luces]` (nace un planeador y las generaciones
+  se aceleran unos segundos), se encogen con una alerta y **duermen** con la
+  tele apagada o a la hora de dormir: generaciones lentas, casi sin
+  nacimientos y sin palpitar. El capibara, si se compila con él, salta con la
+  luz o la alerta y se duerme a los 3 s sin teclas cuando la casa duerme.
+
+### El snake
+
+En **Media, ESC + →** abre un snake a pantalla completa: 32 × 16 celdas de
+4 × 4 px. Se maneja con las flechas de la última fila, la viborita atraviesa
+los bordes (en la OLED no se ve dónde termina la cancha) y se pierde al
+chocar con el propio cuerpo. Cada manzana suma un punto y la acelera un poco.
+Al perder muestra los puntos y el **récord**, que queda en la EEPROM; una
+flecha empieza otra partida y **ESC sale**.
+
+Corre entero en el teclado: el puente solo lo abre (`juego snake` manda
+`J,snake`) y mientras se juega **ninguna tecla sale del teclado**, así las
+flechas no se van al PC. Si empieza la cuenta del apagado del PC, el juego se
+cierra: la tecla para cancelarla es ↓.
 
 ## Infrarrojo
 
@@ -228,6 +250,9 @@ reglas:
   recorrido y HA a su selector.
 - **Una acción puede ser una lista** y se hacen todas a la vez:
   `toque = ["escena encender_pc", "tele encender"]`.
+- **Las combinaciones de `[combos]` valen en todos los modos.** Un modo suma
+  las suyas en `[modos.<Nombre>.combos]`, y si repite un número, la suya gana
+  mientras ese modo está activo (así el snake vive solo en Media).
 - **Una pulsación es de la tecla que era al presionarla.** Si el mapa cambia
   con la tecla apretada (APG que pasa a CAN, o un cambio de modo desde HA), su
   "mantener" y su "soltar" no caen en la tecla nueva.
@@ -313,7 +338,7 @@ desde cualquier PC con un monitor serie.
 
 | Teclado → servidor | |
 |---|---|
-| `I,MK-16,2.5.0,<crc>` | al arrancar |
+| `I,MK-16,2.6.0,<crc>` | al arrancar |
 | `K,<id>,<1\|0>,<etiqueta>` | tecla presionada / soltada (`id` = fila × 4 + columna) |
 | `M,<id>` | tecla mantenida 0,6 s (solo las que tienen `mantener` o `repetir`) |
 | `F,<id>` | ESC + tecla mantenidas medio segundo: una combinación (la tecla no se mandó como `K`). `F,00` es ESC sola, tocada |
@@ -323,12 +348,14 @@ desde cualquier PC con un monitor serie.
 
 | Servidor → teclado (cada línea termina en `*<XOR en hex>`) | |
 |---|---|
-| `H,<HH:MM>,<crc>,<activas>` | latido cada 5 s: hora, crc del mapa y qué teclas tienen su luz encendida |
+| `H,<HH:MM>,<crc>,<activas>,<duerme>` | latido cada 5 s: hora, crc del mapa, qué teclas tienen su luz encendida y si la casa duerme (tele apagada o de noche: `1`). Un firmware anterior a la v2.6.0 ignora el último campo |
 | `L,<id>,<banderas>,<etiqueta>` | una tecla del mapa (bandera 1 = mantener, 2 = repetir) |
 | `N,<nombre>` | el modo, para la barra (8 letras) |
 | `C,<segundos>,<texto>` | cuenta regresiva; `C,0,` la corta |
 | `P,` | "¿estás ahí?": el teclado contesta con `S` (desde la v2.3.0) |
 | `R,<S\|N>,<dirección>,<comando>,<repeticiones>` | emitir un código infrarrojo (v2.4.0) |
+| `J,<juego>` | abrir un juego: hoy solo `snake` (v2.6.0) |
+| `V,L` | se prendió una luz: la mascota se agita (v2.6.0). Solo cambios en vivo, nunca los retenidos del broker |
 | `T,<texto>` / `A,<texto>` | aviso breve / alerta |
 | `B,<contraste>` | contraste de la pantalla (0–255) |
 
@@ -444,8 +471,8 @@ Ordenadas por lo que rinden contra lo que cuestan.
   prendida, lo mismo que hoy hace el mapa pero sin mirar la pantalla. Es la
   mejora de uso más grande, a cambio de cablear 16 LEDs.
 - **Un ESP32 clásico en lugar del Uno** (no el S3 ni el C3, que no traen
-  Bluetooth clásico). Al Uno le quedan ~4 KB de flash y 2 KB de RAM: no aguanta
-  la perilla y los LEDs juntos. El ESP32 trae el Bluetooth integrado —adiós
+  Bluetooth clásico). Al Uno le quedan ~2,7 KB de flash y ~560 B de RAM libre
+  (el snake se comió el resto): no aguanta la perilla y los LEDs juntos. El ESP32 trae el Bluetooth integrado —adiós
   HC-06— y el puente **no cambiaría una línea**, porque el protocolo es el
   mismo. Suma RAM para gráficos de verdad en la OLED y actualización sin cable,
   como el HomeDeck.
