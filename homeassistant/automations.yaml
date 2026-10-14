@@ -146,7 +146,13 @@
 
 - id: living_ampolleta_noche_off
   alias: Living - apagar ampolleta (23:00)
-  description: Insiste 20 minutos por si la ampolleta esta sin WiFi.
+  description: >
+    Insiste 20 minutos por si la ampolleta esta sin WiFi, pero deja de
+    insistir apenas alguien la prende (de apagada a prendida). Hasta el
+    14-10-2026 insistia mientras no la viera apagada: el 13-10 a las 23:00 la
+    prendi a los 5 segundos y el reintento la volvio a apagar a las 23:01,
+    23:02 y 23:03. Volver de 'unavailable' prendida no cuenta como prenderla:
+    eso es la ampolleta sin WiFi, y ahi si tiene que insistir.
   triggers:
   - trigger: time
     at: '23:00:00'
@@ -157,16 +163,54 @@
         target:
           entity_id: light.ampolleta
         continue_on_error: true
+      - wait_for_trigger:
+        - trigger: state
+          entity_id: light.ampolleta
+          from: 'off'
+          to: 'on'
+        timeout: '00:01:00'
+        continue_on_timeout: true
+      until:
+      - condition: template
+        value_template: >
+          {{ wait.trigger is not none
+             or is_state('light.ampolleta', 'off')
+             or repeat.index >= 20 }}
+  mode: single
+
+# Si la vuelvo a prender despues de las 23:00 (sigo en el living), se apaga
+# sola 3 h despues de prenderla, y asi cada vez que la vuelva a prender. Cuenta
+# solo pasar de apagada a prendida: volver de 'unavailable' (la ampolleta sin
+# WiFi) no reinicia las 3 horas. mode: restart hace que apagarla y prenderla
+# de nuevo empiece otras 3 horas. Un reinicio de HA en el medio pierde la
+# cuenta: la apaga el horario de las 23:00 del dia siguiente.
+- id: living_ampolleta_timer_3h
+  alias: Living - apagar ampolleta 3 h despues de prenderla (de noche)
+  triggers:
+  - trigger: state
+    entity_id: light.ampolleta
+    from: 'off'
+    to: 'on'
+  conditions:
+  - condition: time
+    after: '23:00:00'
+    before: '12:00:00'
+  actions:
+  - delay: '03:00:00'
+  - repeat:
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.ampolleta
+        continue_on_error: true
       - delay: '00:01:00'
       until:
-      - condition: or
-        conditions:
-        - condition: state
-          entity_id: light.ampolleta
-          state: 'off'
-        - condition: template
-          value_template: '{{ repeat.index >= 20 }}'
-  mode: single
+      - condition: template
+        value_template: >
+          {{ not is_state('light.ampolleta', 'on')
+               and not is_state('light.ampolleta', 'unavailable')
+             or repeat.index >= 10 }}
+  mode: restart
 
 # --- Pieza: luz de techo (interruptor Tuya) ---------------------------------
 - id: pieza_luz_atardecer
