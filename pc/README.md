@@ -257,6 +257,16 @@ iwr http://192.168.1.104:8123/local/homelab/instalar.ps1 -OutFile instalar.ps1 -
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
 ```
 
+> **Desde una PowerShell normal, nunca desde la terminal de la app de Claude.**
+> La app de escritorio de Claude es una app empaquetada (MSIX), y Windows le da
+> una **copia privada de `%LOCALAPPDATA%`** (`AppData\Local\Packages\Claude_*\LocalCache\Local`):
+> lo que se copia desde ahí no llega a la carpeta real, que es la que usa el
+> acceso directo de Inicio. Además, un agente arrancado desde ahí muere cuando
+> la app se cierra o se actualiza. Pasó del 09 al 13-10-2026: el agente
+> "instalado" nunca llegó a la carpeta real, al arrancar Windows corría el del
+> 30-09 (que no entiende las teclas multimedia nuevas), y el log que se leía
+> desde Claude era el de la copia privada.
+
 `instalar.ps1` hace el resto: verifica Python (y dice cómo instalarlo si falta),
 instala `paho-mqtt`, copia el agente a `%LOCALAPPDATA%\homelab`, **pregunta las
 credenciales del broker**, crea el acceso directo en la carpeta de Inicio, lo
