@@ -21,7 +21,7 @@
 #
 # Va en UTF-8 CON BOM, igual que instalar.ps1: PowerShell 5.1 lee los .ps1 sin
 # BOM como ANSI y las tildes rompen las cadenas.
-param([switch]$Deshacer)
+param([switch]$Deshacer, [switch]$SoloDesbloqueo)
 
 $ErrorActionPreference = 'Stop'
 $dir   = Join-Path $env:LOCALAPPDATA 'homelab'
@@ -38,9 +38,38 @@ function Salir($msg, $codigo = 1) {
     exit $codigo
 }
 
+function Registrar-Desbloqueo {
+    # El origen de eventos y la tarea SYSTEM que reconecta la sesion a la
+    # consola. El agente deja el evento (id 1000) con el id de sesion, ya
+    # validada la firma; esta tarea lo dispara y hace el tscon. El XML vive en
+    # desbloquear-tarea.xml, al lado de este script: una sola copia.
+    if (-not [System.Diagnostics.EventLog]::SourceExists('HomeLab')) {
+        New-EventLog -LogName Application -Source 'HomeLab'
+        Write-Host 'Origen de eventos HomeLab registrado.'
+    }
+    # El .cmd que hace el tscon vive en ProgramData: lo corre SYSTEM, y ahi
+    # tambien deja su log (desbloqueo.log).
+    $pd = Join-Path $env:ProgramData 'HomeLab'
+    New-Item -ItemType Directory -Path $pd -Force | Out-Null
+    $cmd = Join-Path $PSScriptRoot 'desbloquear.cmd'
+    if (-not (Test-Path $cmd)) { Salir "Falta desbloquear.cmd al lado de este script ($PSScriptRoot)." }
+    Copy-Item $cmd (Join-Path $pd 'desbloquear.cmd') -Force
+    $xml = Join-Path $PSScriptRoot 'desbloquear-tarea.xml'
+    if (-not (Test-Path $xml)) { Salir "Falta desbloquear-tarea.xml al lado de este script ($PSScriptRoot)." }
+    Register-ScheduledTask -TaskName $tareaUnlock -Xml (Get-Content $xml -Raw) -Force | Out-Null
+    Write-Host "Tarea '$tareaUnlock' registrada."
+}
+
 $yo = [Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not ([Security.Principal.WindowsPrincipal]$yo).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Salir 'Esto necesita correr como administrador.'
+}
+
+# Solo la tarea de desbloqueo, sin tocar la contrasena ni el inicio automatico.
+# Para agregarla a una instalacion que ya tenia el guardia.
+if ($SoloDesbloqueo) {
+    Registrar-Desbloqueo
+    Salir 'Listo: tarea de desbloqueo instalada.' 0
 }
 
 # --- LSA: guardar / borrar un secreto sin que toque disco en claro ------------
@@ -197,57 +226,10 @@ Write-Host "Tarea '$tarea' registrada."
 
 # --- el desbloqueo ---------------------------------------------------------------
 # El agente corre como el usuario y no puede reconectar su propia sesion; eso
-# solo lo hace SYSTEM. Entonces el agente, ya validada la firma del pedido, deja
-# un evento (fuente HomeLab, id 1000) con el id de sesion, y esta tarea -que
-# dispara ese evento y corre como SYSTEM- la reconecta a la consola, que es lo
-# que la desbloquea sin pedir el PIN. El id de sesion viaja en el evento.
-if (-not [System.Diagnostics.EventLog]::SourceExists('HomeLab')) {
-    New-EventLog -LogName Application -Source 'HomeLab'
-    Write-Host 'Origen de eventos HomeLab registrado.'
-}
-# La espera (ping) va porque reconectar apenas se desconecta la sesion choca con
-# la pantalla de login que Windows esta levantando (error 0xD0000008, visto el
-# 14-10-2026); con unos segundos de aire, entra limpio.
-$xmlUnlock = @'
-<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo>
-    <Description>HomeLab: desbloquea la sesion reconectandola a la consola. La dispara un evento del agente, ya validada la firma del pedido.</Description>
-  </RegistrationInfo>
-  <Triggers>
-    <EventTrigger>
-      <Enabled>true</Enabled>
-      <Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="Application"&gt;&lt;Select Path="Application"&gt;*[System[Provider[@Name='HomeLab'] and EventID=1000]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
-      <ValueQueries>
-        <Value name="sesion">Event/EventData/Data</Value>
-      </ValueQueries>
-    </EventTrigger>
-  </Triggers>
-  <Principals>
-    <Principal id="Author">
-      <UserId>S-1-5-18</UserId>
-      <RunLevel>HighestAvailable</RunLevel>
-    </Principal>
-  </Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowHardTerminate>true</AllowHardTerminate>
-    <StartWhenAvailable>false</StartWhenAvailable>
-    <ExecutionTimeLimit>PT1M</ExecutionTimeLimit>
-    <Priority>4</Priority>
-    <Enabled>true</Enabled>
-  </Settings>
-  <Actions Context="Author">
-    <Exec>
-      <Command>cmd.exe</Command>
-      <Arguments>/c tsdiscon $(sesion) &amp; ping -n 9 127.0.0.1 &gt;nul &amp; tscon $(sesion) /dest:console</Arguments>
-    </Exec>
-  </Actions>
-</Task>
-'@
-Register-ScheduledTask -TaskName $tareaUnlock -Xml $xmlUnlock -Force | Out-Null
-Write-Host "Tarea '$tareaUnlock' registrada."
+# solo lo hace SYSTEM. El agente, ya validada la firma del pedido, deja un
+# evento (fuente HomeLab, id 1000) con el id de sesion, y la tarea -que dispara
+# ese evento y corre como SYSTEM- la reconecta a la consola, que es lo que la
+# desbloquea sin el PIN.
+Registrar-Desbloqueo
 
 Salir 'Listo. Pruébalo apagando el PC y encendiéndolo desde el HomeDeck.' 0

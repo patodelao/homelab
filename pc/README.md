@@ -239,8 +239,13 @@ remoto (`tsdiscon` + `tscon /dest:console`), con unos segundos de espera entre
 medio: reconectar apenas se desconecta choca con la pantalla de login que
 Windows está levantando (error `0xD0000008`, visto el 14-10-2026).
 
-La tarea la crea `instalar-inicio.ps1`, junto con el guardia. `-Deshacer` la
-quita.
+La tarea la crea `instalar-inicio.ps1` (su XML está en `desbloquear-tarea.xml`, al lado). Para agregarla a una instalación que ya tenía el guardia, sin reingresar la contraseña:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1 -SoloDesbloqueo
+```
+
+`-Deshacer` la quita.
 
 **Lo que esto abre, dicho claro:** desbloquear sin el PIN desde el teclado o
 el HomeDeck es la misma concesión que ya hiciste para entrar al escritorio al
