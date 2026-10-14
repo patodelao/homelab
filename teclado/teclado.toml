@@ -106,21 +106,20 @@ noche           = "23:00-07:30"
 # dirección 1. Todos van con 2 repeticiones: las Sony quieren cada trama al
 # menos tres veces.
 #
-# Los "solo prender" y "solo apagar" de las dos son discretos: no están en el
-# control, los entienden muchas teles de cada marca y hay que probarlos con
-# estas. Si andan, van en encender y apagar de [teles] y el estado deja de
-# importar: apagar una tele apagada no hace nada.
+# Los "solo prender" y "solo apagar" son discretos: no están en el control y
+# los entienden muchas teles de cada marca. Probados el 13-10-2026: esta
+# Samsung los entiende y esta Sony no (con el power sí respondía).
 [ir]
 samsung_power   = "samsung 0007 02 2"  # prende o apaga (alterna)
-samsung_apagar  = "samsung 0007 98 2"  # solo apaga. A probar
-samsung_prender = "samsung 0007 99 2"  # solo prende. A probar
+samsung_apagar  = "samsung 0007 98 2"  # solo apaga
+samsung_prender = "samsung 0007 99 2"  # solo prende
 samsung_subir   = "samsung 0007 07"    # volumen
 samsung_bajar   = "samsung 0007 0B"
 samsung_mute    = "samsung 0007 0F"
 samsung_fuente  = "samsung 0007 01"    # entrada (HDMI, TV...)
 sony_power      = "sony 0001 15 2"     # prende o apaga (alterna)
-sony_prender    = "sony 0001 2E 2"     # solo prende. A probar
-sony_apagar     = "sony 0001 2F 2"     # solo apaga. A probar
+sony_prender    = "sony 0001 2E 2"     # solo prende: esta Sony no lo entiende
+sony_apagar     = "sony 0001 2F 2"     # solo apaga: esta Sony no lo entiende
 sony_subir      = "sony 0001 12 2"
 sony_bajar      = "sony 0001 13 2"
 sony_mute       = "sony 0001 14 2"
@@ -142,7 +141,12 @@ sony_fuente     = "sony 0001 25 2"     # entrada (TV / video)
 # segundos después de prenderla, pero tras apagarla sigue con corriente 7 a
 # 16 min). Con eso, "encender" con el código que alterna solo emite si está
 # apagada (y al revés). Sin saber cómo está, el apagado tras el PC no toca a
-# una tele cuyo "apagar" alterna: podría prenderla.
+# una tele cuyo "apagar" alterna: podría prenderla. Con códigos discretos el
+# estado deja de importar: apagar una tele apagada no hace nada.
+#
+# Una tele sin testigo y sin discretos (la Sony) no tiene cómo saberse: queda
+# SIN ESTADO. Tiene power, volumen y fuente, en HA son solo botones, y nada
+# automático la toca (ni "encender"/"apagar" ni apagar_tras_pc).
 #
 # En HA cada una es un switch (prender y apagar, con su estado) y un botón
 # por orden: power, subir volumen, bajar volumen y fuente. Por MQTT:
@@ -151,6 +155,8 @@ sony_fuente     = "sony 0001 25 2"     # entrada (TV / video)
 nombre   = "Samsung"
 corto    = "Sam"
 alternar = "samsung_power"
+encender = "samsung_prender"   # discretos: probados, andan
+apagar   = "samsung_apagar"
 subir    = "samsung_subir"
 bajar    = "samsung_bajar"
 fuente   = "samsung_fuente"
@@ -160,13 +166,10 @@ apagar_tras_pc = 2
 [teles.sony]
 nombre   = "Sony"
 corto    = "Sony"
-alternar = "sony_power"
-encender = "sony_prender"      # discretos: si esta Sony no los entiende, no pasa
-apagar   = "sony_apagar"       # nada (pero el estado queda mal), y van "sony_power"
+alternar = "sony_power"        # sin discretos ni testigo: sin estado (ver arriba)
 subir    = "sony_subir"
 bajar    = "sony_bajar"
 fuente   = "sony_fuente"
-apagar_tras_pc = 2
 
 # ============================================================================
 # Modo base: las teclas de siempre (su nombre, modo_base, está arriba de todo).
@@ -174,7 +177,7 @@ apagar_tras_pc = 2
 #   [ESC] [LIV] [PZA] [LED]
 #   [NOC] [PEL] [TRB] [OFF]
 #   [ L-] [ L+] [ T-] [ T+]
-#   [ PC] [BLQ] [APG] [ - ]     PC prende el PC y los monitores; APG pasa a CAN
+#   [ PC] [BLQ] [APG] [ - ]     PC prende el PC y la Samsung; APG pasa a CAN
 #                               mientras el PC se está apagando
 
 # ---- Fila 1: las luces, iguales en todos los modos ------------------------
@@ -235,11 +238,11 @@ repetir  = true
 
 # ---- Fila 4: el PC. La esquina queda libre: el modo va con ESC + Bloq Num --
 
-# El PC y sus dos pantallas juntos, cada una solo si estaba apagada (ver
-# [teles]). Al apagarse el PC, se apagan solas 2 s después.
+# El PC y su pantalla juntos. Al apagarse el PC, la Samsung se apaga sola 2 s
+# después. La Sony no: no tiene estado (ver [teles]).
 [teclas.12]
 etiqueta = "PC"
-toque    = ["escena encender_pc", "tele samsung encender", "tele sony encender"]
+toque    = ["escena encender_pc", "tele samsung encender"]
 
 [teclas.13]
 etiqueta = "BLQ"

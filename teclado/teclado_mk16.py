@@ -93,7 +93,7 @@ CANAL   = int(os.environ.get("MK16_CANAL", "1"))           # canal RFCOMM del SP
 BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
 USB     = os.environ.get("MK16_USB", "")   # vacío: el CH340 de /dev/serial/by-id, si está
-VERSION = "2026-10-14"
+VERSION = "2026-10-14b"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -319,6 +319,9 @@ def cargar_mapa(ruta):
         if accion and accion[0] == "tele":
             if accion[1] not in teles:
                 raise ValueError(f"{donde}: no hay una tele '{accion[1]}' en [teles]")
+            if accion[2] in ("encender", "apagar") and "encender" not in teles[accion[1]]:
+                raise ValueError(f"{donde}: la tele '{accion[1]}' no sabe si está prendida "
+                                 "(sin testigo ni códigos discretos): usar 'alternar'")
             if accion[2] not in teles[accion[1]]:
                 raise ValueError(f"{donde}: la tele '{accion[1]}' no tiene código para '{accion[2]}'")
         if accion and accion[0] == "modo" and accion[1] not in ("siguiente", "alternar", "volver") \
@@ -347,6 +350,15 @@ def leer_tele(slug, d, ir):
     for que in QUE_TELE:
         if que in tele and tele[que] not in ir:
             raise ValueError(f"{donde}, {que}: no hay un código '{tele[que]}' en [ir]")
+    # Sin testigo y sin códigos discretos no hay cómo saber si está prendida, y
+    # prender o apagar con el botón que alterna serían a ciegas: a una tele
+    # prendida, "prender" la apaga. Esa tele queda sin estado: power, volumen y
+    # fuente, y nada automático.
+    if not tele["testigo"] and tele["encender"] == tele["apagar"] == tele["alternar"]:
+        if tele["apagar_tras_pc"] > 0:
+            raise ValueError(f"{donde}: apagar_tras_pc necesita saber si está prendida "
+                             "(un testigo, o códigos discretos de prender y apagar)")
+        del tele["encender"], tele["apagar"]
     return tele
 
 
@@ -635,7 +647,9 @@ class Puente:
     async def publicar_tele(self):
         if not self.mqtt:
             return
-        for slug in self.cfg["teles"]:
+        for slug, tele in self.cfg["teles"].items():
+            if "encender" not in tele:
+                continue                  # sin estado: no hay nada que publicar
             estado = self.estado_teles.get(slug)
             if self.teles_publicadas.get(slug, "nunca") != estado:
                 self.teles_publicadas[slug] = estado
@@ -746,14 +760,18 @@ class Puente:
         await config("binary_sensor", "enlace", {
             "name": "Enlace", "unique_id": f"{NODO}_enlace", "state_topic": T_STATUS,
             "payload_on": "online", "payload_off": "offline", "device_class": "connectivity"})
-        # Cada tele: un switch con su estado y un botón por orden. Disponibles
-        # solo con el teclado enlazado: sin él no hay quien emita.
+        # Cada tele: un switch con su estado (si lo tiene) y un botón por orden.
+        # Disponibles solo con el teclado enlazado: sin él no hay quien emita.
         await m.publish(f"homeassistant/switch/{NODO}/tele/config", "", retain=True)  # la de antes
         for slug, tele in self.cfg["teles"].items():
             mando = {"command_topic": f"{T_TELE}/{slug}/set", "availability_topic": T_STATUS}
-            await config("switch", f"tele_{slug}", {
-                "name": tele["nombre"], "unique_id": f"{NODO}_tele_{slug}", "icon": "mdi:television",
-                "state_topic": f"{T_TELE}/{slug}", **mando})
+            if "encender" in tele:
+                await config("switch", f"tele_{slug}", {
+                    "name": tele["nombre"], "unique_id": f"{NODO}_tele_{slug}",
+                    "icon": "mdi:television", "state_topic": f"{T_TELE}/{slug}", **mando})
+            else:
+                await m.publish(f"homeassistant/switch/{NODO}/tele_{slug}/config", "", retain=True)
+                await m.publish(f"{T_TELE}/{slug}", "", retain=True)
             for que, nombre, icono in BOTONES_TELE:
                 if que in tele:
                     await config("button", f"tele_{slug}_{que}", {
@@ -1159,6 +1177,8 @@ class Puente:
         por el puente. Sin esto, apagarla con el control dejaba al puente
         creyéndola prendida, y el próximo "apagar" la prendía."""
         for slug, tele in self.cfg["teles"].items():
+            if "encender" not in tele:
+                continue                  # sin estado: no hay nada que seguir
             estado = self.estado_teles.get(slug)
             if nombre == tele["alternar"]:
                 if estado is None:

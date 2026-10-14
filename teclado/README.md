@@ -42,9 +42,10 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
   cualquier modo, y en Media **ESC + →**: el snake. Las demás se asignan en
   `[combos]` del `teclado.toml` (o en `[modos.<modo>.combos]`, solo para un
   modo) y, mientras tanto, dicen *Sin combo*.
-- **PC** (en Casa) prende el PC **y los dos monitores**, cada uno solo si
-  estaba apagado. Cuando el PC se apaga, los monitores se apagan solos 2 s
-  después (ver [Las pantallas se apagan con el PC](#las-pantallas-se-apagan-con-el-pc)).
+- **PC** (en Casa) prende el PC **y la Samsung**. Cuando el PC se apaga, la
+  Samsung se apaga sola 2 s después (ver
+  [Las pantallas se apagan con el PC](#las-pantallas-se-apagan-con-el-pc)). La
+  Sony no entra en lo automático: no hay cómo saber si está prendida.
 
 **Media sigue los dibujos de las teclas físicas**: volumen del PC arriba a la
 derecha; silencio, anterior, pausa y siguiente en la segunda fila; la última
@@ -130,8 +131,9 @@ pegarlo al receptor de la tele.
 Los códigos de `[ir]` son los estándar de cada marca: Samsung con dirección
 `0707` (el teclado la muestra corta, `0007`), y Sony con dirección 1, cada
 trama tres veces, como manda el control. Los "solo prender" y "solo apagar"
-de las dos son **discretos**: no están en el control, muchas teles de cada
-marca los entienden, y hay que probarlos con estas (ver abajo).
+son **discretos**: no están en el control y muchas teles de cada marca los
+entienden. Probados el 13-10-2026: **la Samsung sí, la Sony no** (con el
+power sí respondía, así que la señal le llegaba).
 
 **Alcance:** con el S9018 el LED alcanza la Samsung desde el escritorio. La
 Sony está más arriba; si no le llega, un segundo LED IR **en serie** con el
@@ -140,19 +142,23 @@ tocar nada más.
 
 ### Las pantallas se apagan con el PC
 
-Los dos monitores son del PC, y eran lo único que quedaba prendido al
-apagarlo: seguían con "sin señal" hasta que su propio ahorro los apagaba a
-los 15 minutos. El teclado vive al pie de ellos y los apaga **2 segundos
-después de que se apaga el PC**, venga el apagado de donde venga (APG, HA, el
-HomeDeck, la voz o el menú de Windows): todos terminan en el Last Will del
-agente del PC, que el puente escucha. Espera esos 2 s y mira de nuevo antes de
-emitir, así un agente que se reinicia o un corte de red de un segundo no
-apagan nada. Vive en el puente y no en HA (`apagar_tras_pc` de cada tele en
-`[teles]`), así anda con HA caído.
+La Samsung es la pantalla del PC, y era lo único que quedaba prendido al
+apagarlo: seguía con "sin señal" hasta que su propio ahorro la apagaba a los
+15 minutos. El teclado vive al pie de ella y la apaga **2 segundos después de
+que se apaga el PC**, venga el apagado de donde venga (APG, HA, el HomeDeck,
+la voz o el menú de Windows): todos terminan en el Last Will del agente del
+PC, que el puente escucha. Espera esos 2 s y mira de nuevo antes de emitir,
+así un agente que se reinicia o un corte de red de un segundo no la apagan.
+Vive en el puente y no en HA (`apagar_tras_pc` en `[teles.samsung]`), así anda
+con HA caído. Usa su código discreto de apagar, así que acierta aunque el
+puente no sepa cómo estaba.
+
+La Sony no se apaga sola: solo entiende el power, que alterna, y sin saber
+cómo está podría prenderla (ver abajo). Necesita el LED apuntado a ella: con
+uno solo, hoy hay que elegir a cuál apunta.
 
 El teclado cuelga del USB del Mac mini, que no se apaga nunca. Un reinicio del
-PC también apaga los monitores; se prenden con PC o con las teclas TV de
-Control.
+PC también apaga la Samsung; se prende con PC o con su tecla TV de Control.
 
 Las **teclas TV** de Control son el botón POWER del control: cada toque emite,
 sin preguntar el estado; el que la aprieta está mirando la tele. El estado se
@@ -187,15 +193,23 @@ tiempo. **Sin saber cómo está**, el apagado tras el PC no toca una tele cuyo
 apagar alterna: la prendería.
 
 Con códigos **discretos** el estado deja de importar: apagar una tele apagada
-no hace nada, así que se emiten siempre. La Sony ya los tiene puestos
-(`sony_prender` y `sony_apagar`), porque no tiene tira que diga cómo está; si
-esta Sony no los entiende, prender y apagar no hacen nada (pero el estado
-queda creyendo que sí) y van `sony_power` en su lugar. Los de la Samsung
-(`samsung_prender`, `samsung_apagar`) siguen sin probar: se prueban
-publicando su nombre en `labo/nodo/mk16/ir/enviar`.
+no hace nada, así que se emiten siempre. La Samsung los tiene
+(`samsung_prender` y `samsung_apagar`, en `encender` y `apagar`): su prender
+y su apagar aciertan siempre, y el estado que sigue el puente es solo para
+mostrarlo.
 
-En el mapa, las teclas TV se ven en video inverso con su tele prendida. En HA,
-cada tele es un switch y cuatro botones (ver [En Home Assistant](#en-home-assistant)).
+**La Sony queda sin estado.** No tiene tira que diga cómo está y no entiende
+los discretos: "prender" con el power, a una Sony ya prendida, la apaga. Así
+que el puente no lo intenta: la Sony tiene power, volumen y fuente (las
+teclas de Control y sus botones en HA), y nada automático la toca. Es la
+regla para cualquier tele sin testigo ni discretos, y `teclado.toml` no deja
+escribirle un `encender`, un `apagar` o un `apagar_tras_pc`. Para darle
+estado haría falta algo que diga si está prendida, como un enchufe con
+medición de consumo.
+
+En el mapa, la tecla TV de la Samsung se ve en video inverso con la tele
+prendida. En HA, cada tele tiene sus botones, y la Samsung además un switch
+(ver [En Home Assistant](#en-home-assistant)).
 
 ## Por qué directo al Mac mini: el cable y el Bluetooth
 
@@ -295,7 +309,7 @@ El puente publica por MQTT Discovery, sin configurar nada en HA:
 |---|---|
 | `binary_sensor.mk_16_enlace` | *conectado* mientras el teclado está enlazado al servidor |
 | `select.mk_16_modo` | el modo actual; cambiarlo desde HA cambia el teclado |
-| `switch.mk_16_samsung` · `switch.mk_16_sony` | cada tele: prender y apagar, con el estado que sabe el puente (ver [Las teles con estado](#las-teles-con-estado)) |
+| `switch.mk_16_samsung` | la Samsung: prender y apagar, con el estado que sabe el puente (la Sony no tiene: ver [Las teles con estado](#las-teles-con-estado)) |
 | `button.mk_16_samsung_power` · `_subir_volumen` · `_bajar_volumen` · `_fuente` (y los mismos `button.mk_16_sony_...`) | las cuatro teclas de Control de cada tele |
 | `sensor.mk_16_pulsaciones` | el contador histórico del teclado (el de su EEPROM), cada minuto |
 | `sensor.mk_16_lineas_descartadas` | líneas que llegaron dañadas desde que arrancó (diagnóstico) |
@@ -492,9 +506,11 @@ punta.
 
 Ordenadas por lo que rinden contra lo que cuestan.
 
-- **Probar los códigos discretos** de las dos teles (ver
-  [Las teles con estado](#las-teles-con-estado)): con ellos el estado deja de
-  importar y el apagado con el PC acierta siempre.
+- **Más LEDs IR**, para alcanzar las dos teles a la vez: en serie con el que
+  está, por el mismo S9018 (que aguanta 50 mA). Con dos, la resistencia de
+  180 Ω pasa a 150 Ω; con tres, a 120 Ω. Mejor de ángulo ancho (30° o más).
+- **Estado para la Sony**: un enchufe con medición de consumo diría si está
+  prendida, y entonces podría entrar en lo automático como la Samsung.
 - Las líneas perdidas del Bluetooth (~1 aviso cada 9 pulsaciones) ya no pasan
   con el cable. Si el Bluetooth vuelve a ser el enlace de todos los días:
   **mover el HC-06 a los pines 8 y 9** con `AltSoftSerial`, que recibe por
