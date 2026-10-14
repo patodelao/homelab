@@ -37,6 +37,17 @@ COMANDOS (lo nuevo)
   El aviso de GRACIA_S no es decoracion: es la diferencia entre un toque
   accidental en una pantalla tactil y perder lo que estabas haciendo.
 
+PANTALLAS
+  Publica, retenido, que monitores tiene conectados el PC:
+    labo/nodo/pc/pantallas = "GSM5C1A,SAM0AD2"
+  por el codigo de su EDID (fabricante y modelo). Una salida del PC va a un
+  switch HDMI de boton que elige entre la Samsung (SAM0AD2) y la Sony
+  (SNY5803): lo que aparece ahi es la posicion del switch, este la tele
+  prendida o no (Windows lee el EDID igual con la tele en reposo). El puente
+  del teclado lo usa para prender, al arrancar el PC, solo la tele que de
+  verdad va a recibir la imagen. Se mira cada PANTALLAS_S segundos y se
+  publica al cambiar, y siempre antes del "online".
+
 SEGURIDAD
   El topic de ordenes es el unico del home-lab que pide credenciales: el ACL
   del broker (mosquitto/acl) se las niega a los clientes anonimos. Las luces
@@ -64,14 +75,19 @@ Requisitos:  py -m pip install paho-mqtt
 Arranque:    acceso directo en la carpeta de Inicio (ver instalar.ps1)
 """
 import argparse
+import ctypes
+import hashlib
+import hmac
 import json
 import os
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
+from ctypes import wintypes
 
 import paho.mqtt.client as mqtt
 
@@ -86,7 +102,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-10-13"       # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-10-14c"      # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -107,6 +123,27 @@ T_STATE = "labo/nodo/%s/estado" % NODO
 T_CMD   = "labo/nodo/%s/cmd" % NODO
 T_ACK   = "labo/nodo/%s/ack" % NODO
 T_VER   = "labo/nodo/%s/version" % NODO
+T_PANT  = "labo/nodo/%s/pantallas" % NODO
+T_LOCK  = "labo/nodo/%s/bloqueado" % NODO    # ON si la sesion esta bloqueada (retenido)
+T_UNLOCK = "labo/nodo/%s/desbloquear" % NODO  # pedido firmado "<epoch>:<hmac>"
+
+VIGILAR_S   = 2                # cada cuanto se miran pantallas y bloqueo
+UNLOCK_VIGENCIA_S = 30         # antiguedad maxima del pedido de desbloqueo
+UNLOCK_FUTURO_S   = 60         # tolerancia a relojes desfasados
+
+# La misma clave que lee pc/guardia.py para dejar entrar a la sesion. Con ella
+# se firma tambien el desbloqueo, con otro texto ("pc:desbloquear:..."), asi un
+# permiso de entrada capturado no sirve para desbloquear. Sin la clave, el
+# agente anuncia el bloqueo igual pero no desbloquea.
+F_CLAVE  = os.path.join(os.path.dirname(os.path.abspath(__file__)), "permiso.key")
+F_ULTIMO_UNLOCK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "permiso.unlock.ultimo")
+
+# El desbloqueo de verdad lo hace una tarea de Windows que corre como SYSTEM
+# (la crea instalar-inicio.ps1): reconecta la sesion a la consola sin pedir el
+# PIN, igual que el autologon del arranque. El agente, que corre como el
+# usuario y no puede hacerlo, solo deja un evento que dispara esa tarea.
+EVENTO_FUENTE = "HomeLab"
+EVENTO_DESBLOQUEO = 1000
 
 DEVICE = {"identifiers": [UID], "name": NOMBRE}
 
@@ -183,6 +220,10 @@ def publicar_discovery(cli):
         "device_class": "connectivity",
         "device": DEVICE,
     }
+    cli.publish("homeassistant/binary_sensor/%s_bloqueado/config" % UID,
+                json.dumps({"name": "%s bloqueado" % NOMBRE, "unique_id": "%s_bloqueado" % UID,
+                            "state_topic": T_LOCK, "payload_on": "ON", "payload_off": "OFF",
+                            "icon": "mdi:lock", "device": DEVICE}), qos=1, retain=True)
     cli.publish("homeassistant/binary_sensor/%s/config" % UID,
                 json.dumps(presencia), qos=1, retain=True)
 
@@ -234,16 +275,252 @@ def log(*partes):
             pass
 
 
+class _Pantalla(ctypes.Structure):
+    """DISPLAY_DEVICEW de la API de Windows."""
+    _fields_ = [("cb", wintypes.DWORD), ("DeviceName", wintypes.WCHAR * 32),
+                ("DeviceString", wintypes.WCHAR * 128), ("StateFlags", wintypes.DWORD),
+                ("DeviceID", wintypes.WCHAR * 128), ("DeviceKey", wintypes.WCHAR * 128)]
+
+
+def pantallas():
+    """Los monitores conectados, por el codigo de su EDID ("SAM0AD2"), ordenados.
+    EnumDisplayDevices y no WMI ni PowerShell: no lanza procesos, asi que se
+    puede mirar cada pocos segundos. [] fuera de Windows."""
+    try:
+        user32 = ctypes.windll.user32
+    except AttributeError:
+        return []
+    codigos = set()
+    i = 0
+    while True:
+        salida = _Pantalla()
+        salida.cb = ctypes.sizeof(salida)
+        if not user32.EnumDisplayDevicesW(None, i, ctypes.byref(salida), 0):
+            break
+        i += 1
+        j = 0
+        while True:
+            monitor = _Pantalla()
+            monitor.cb = ctypes.sizeof(monitor)
+            if not user32.EnumDisplayDevicesW(salida.DeviceName, j, ctypes.byref(monitor), 0):
+                break
+            j += 1
+            # ACTIVE (1) o ATTACHED (2): conectado, aunque Windows no le
+            # extienda el escritorio. "MONITOR\SAM0AD2\{...}\0003"
+            partes = monitor.DeviceID.split("\\")
+            if monitor.StateFlags & 0x3 and len(partes) > 1:
+                codigos.add(partes[1])
+    return sorted(codigos)
+
+
+_pantallas = {"publicadas": None}
+
+
+def publicar_pantallas(client, forzar=False):
+    actual = ",".join(pantallas())
+    antes = _pantallas["publicadas"]
+    if forzar or actual != antes:
+        if antes is not None and actual != antes:
+            log("pantallas:", actual or "(ninguna)")
+        _pantallas["publicadas"] = actual
+        client.publish(T_PANT, actual, qos=1, retain=True)
+
+
+def vigilar(client):
+    """Hilo aparte: ni el switch HDMI (un boton) ni el bloqueo avisan por si
+    solos, asi que se miran cada VIGILAR_S y se publican al cambiar."""
+    while True:
+        time.sleep(VIGILAR_S)
+        try:
+            publicar_pantallas(client)
+            publicar_bloqueo(client)
+        except Exception as e:            # que un error aca no tumbe al agente
+            log("vigilar: error", repr(e))
+
+
+class _WTSINFOEX_L1(ctypes.Structure):
+    _fields_ = [("SessionId", wintypes.ULONG), ("SessionState", ctypes.c_int),
+                ("SessionFlags", wintypes.LONG), ("WinStationName", wintypes.WCHAR * 33),
+                ("UserName", wintypes.WCHAR * 21), ("DomainName", wintypes.WCHAR * 18),
+                ("LogonTime", ctypes.c_longlong), ("ConnectTime", ctypes.c_longlong),
+                ("DisconnectTime", ctypes.c_longlong), ("LastInputTime", ctypes.c_longlong),
+                ("CurrentTime", ctypes.c_longlong), ("IncomingBytes", wintypes.DWORD),
+                ("OutgoingBytes", wintypes.DWORD), ("IncomingFrames", wintypes.DWORD),
+                ("OutgoingFrames", wintypes.DWORD), ("IncomingCompressedBytes", wintypes.DWORD),
+                ("OutgoingCompressedBytes", wintypes.DWORD)]
+
+
+class _WTSINFOEX(ctypes.Structure):
+    class _U(ctypes.Union):
+        _fields_ = [("L1", _WTSINFOEX_L1)]
+    _fields_ = [("Level", wintypes.DWORD), ("Data", _U)]
+
+
+def estado_sesion():
+    """(bloqueada, sesion): bloqueada True/False/None, y el id de sesion para
+    la tarea de desbloqueo. SessionFlags 0 = bloqueada, 1 = desbloqueada."""
+    try:
+        wts = ctypes.windll.wtsapi32
+    except AttributeError:
+        return None, None
+    buf = ctypes.POINTER(_WTSINFOEX)()
+    n = wintypes.DWORD()
+    # WTS_CURRENT_SERVER(0), WTS_CURRENT_SESSION(-1), WTSSessionInfoEx(25)
+    if not wts.WTSQuerySessionInformationW(0, -1, 25, ctypes.byref(buf), ctypes.byref(n)):
+        return None, None
+    try:
+        ex = buf.contents
+        if ex.Level != 1:
+            return None, ex.Data.L1.SessionId
+        flags = ex.Data.L1.SessionFlags
+        bloqueada = True if flags == 0 else (False if flags == 1 else None)
+        return bloqueada, ex.Data.L1.SessionId
+    finally:
+        wts.WTSFreeMemory(buf)
+
+
+_bloqueo = {"publicado": None}
+
+
+def publicar_bloqueo(client, forzar=False):
+    bloqueada, _ = estado_sesion()
+    if bloqueada is None:
+        return
+    estado = "ON" if bloqueada else "OFF"
+    if forzar or estado != _bloqueo["publicado"]:
+        if _bloqueo["publicado"] is not None and estado != _bloqueo["publicado"]:
+            log("sesion", "bloqueada" if bloqueada else "desbloqueada")
+        _bloqueo["publicado"] = estado
+        client.publish(T_LOCK, estado, qos=1, retain=True)
+
+
+def leer_clave():
+    try:
+        with open(F_CLAVE, encoding="utf-8") as f:
+            clave = f.read().strip()
+    except OSError:
+        return None
+    return clave if len(clave) >= 32 else None
+
+
+def firma_valida(payload, clave, accion):
+    """None si el pedido firmado sirve; si no, el motivo. Mismo esquema que
+    pc/guardia.py, con el texto 'pc:<accion>:<epoch>'."""
+    ts_txt, _, firma = payload.partition(":")
+    try:
+        ts = int(ts_txt)
+    except ValueError:
+        return "mal formado"
+    esperada = hmac.new(clave.encode(), ("pc:%s:%d" % (accion, ts)).encode(),
+                        hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(esperada, firma.lower()):
+        return "firma invalida"
+    ahora = time.time()
+    if ts < ahora - UNLOCK_VIGENCIA_S:
+        return "vencido (%d s)" % (ahora - ts)
+    if ts > ahora + UNLOCK_FUTURO_S:
+        return "del futuro (%d s)" % (ts - ahora)
+    try:
+        with open(F_ULTIMO_UNLOCK, encoding="utf-8") as f:
+            ultimo = f.read().strip()
+        if ultimo.isdigit() and ts <= int(ultimo):
+            return "ya usado"
+    except OSError:
+        pass
+    return None
+
+
+def disparar_desbloqueo(sesion):
+    """Deja un evento que dispara la tarea SYSTEM que reconecta la sesion. El
+    id de sesion va como dato del evento; la tarea lo lee para saber a cual."""
+    try:
+        advapi = ctypes.windll.advapi32
+    except AttributeError:
+        return False
+    # Los tres necesitan argtypes/restype: el HANDLE es de 64 bits y, sin
+    # declararlo, ctypes lo trunca a 32 y revienta ("int too long to convert").
+    # Eso tumbo el agente entero el 14-10-2026 al primer desbloqueo.
+    advapi.RegisterEventSourceW.restype = wintypes.HANDLE
+    advapi.RegisterEventSourceW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    advapi.ReportEventW.restype = wintypes.BOOL
+    advapi.ReportEventW.argtypes = [wintypes.HANDLE, wintypes.WORD, wintypes.WORD, wintypes.DWORD,
+                                    wintypes.LPVOID, wintypes.WORD, wintypes.DWORD,
+                                    ctypes.POINTER(wintypes.LPCWSTR), wintypes.LPVOID]
+    advapi.DeregisterEventSource.restype = wintypes.BOOL
+    advapi.DeregisterEventSource.argtypes = [wintypes.HANDLE]
+    h = advapi.RegisterEventSourceW(None, EVENTO_FUENTE)
+    if not h:
+        return False
+    try:
+        arr = (wintypes.LPCWSTR * 1)(str(sesion))
+        # ReportEventW(h, EVENTLOG_INFORMATION_TYPE=4, categoria, id, sid, nStrings, dataSize, strings, data)
+        return bool(advapi.ReportEventW(h, 4, 0, EVENTO_DESBLOQUEO, None, 1, 0, arr, None))
+    finally:
+        advapi.DeregisterEventSource(h)
+
+
+def al_desbloquear(client, payload):
+    clave = leer_clave()
+    if not clave:
+        log("desbloqueo pedido, pero falta permiso.key: ignoro")
+        return
+    motivo = firma_valida(payload, clave, "desbloquear")
+    if motivo:
+        log("desbloqueo rechazado:", motivo)
+        return
+    bloqueada, sesion = estado_sesion()
+    if not bloqueada:
+        log("desbloqueo: la sesion ya estaba abierta, no hago nada")
+    else:
+        if disparar_desbloqueo(sesion):
+            log("desbloqueo: pedido valido, disparo la tarea (sesion %s)" % sesion)
+        else:
+            log("desbloqueo: no pude dejar el evento para la tarea")
+    # Anotar el ts aunque ya estuviera abierta: un pedido no se reusa.
+    try:
+        with open(F_ULTIMO_UNLOCK, "w", encoding="utf-8") as f:
+            f.write(payload.partition(":")[0])
+    except OSError as e:
+        log("desbloqueo: no pude anotar el pedido:", e)
+    publicar_bloqueo(client)
+
+
 def on_connect(client, userdata, flags, reason_code=0, properties=None):
     # firma compatible con paho 1.x (4 args) y 2.x (5 args)
     log("conectado al broker:", reason_code, "| nodo:", NODO)
     publicar_discovery(client)
+    # Antes del "online": el puente decide que tele prender apenas lo ve.
+    try:
+        publicar_pantallas(client, forzar=True)
+    except Exception as e:
+        log("pantallas: error", repr(e))
+    try:
+        publicar_bloqueo(client, forzar=True)
+    except Exception as e:
+        log("bloqueo: error", repr(e))
     client.publish(T_STATE, "online", qos=1, retain=True)
     client.publish(T_VER, VERSION, qos=1, retain=True)
     client.subscribe(T_CMD, qos=1)
+    client.subscribe(T_UNLOCK, qos=1)
 
 
 def on_message(client, userdata, msg):
+    # Un error aca NO puede tumbar el agente: paho deja que la excepcion suba y
+    # mata loop_forever. El 14-10-2026 un bug en el desbloqueo lo hizo, y el PC
+    # quedo sin agente (el HomeDeck lo veia apagado y mandaba WoL en loop).
+    try:
+        _despachar(client, msg)
+    except Exception:
+        log("on_message se cayo (sigo vivo):\n" + traceback.format_exc())
+
+
+def _despachar(client, msg):
+    if msg.topic == T_UNLOCK:
+        payload = msg.payload.decode(errors="replace").strip()
+        if payload:                       # retenido borrado = ""
+            al_desbloquear(client, payload)
+        return
+
     cmd = msg.payload.decode(errors="replace").strip().lower()
     log("orden recibida:", cmd)
 
@@ -380,6 +657,8 @@ def correr():
     # moria en silencio. Paso el 13-10-2026. Asi, loop_forever reintenta hasta
     # que el broker aparezca.
     cli.connect_async(BROKER, PORT, keepalive=KEEPALIVE)
+    log("pantallas:", ",".join(pantallas()) or "(ninguna)")
+    threading.Thread(target=vigilar, args=(cli,), daemon=True).start()
     cli.loop_forever(retry_first_connection=True)   # reconecta solo
 
 

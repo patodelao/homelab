@@ -60,6 +60,12 @@ Qué hace con eso:
     fuente): el teclado es el puente infrarrojo de HA.
   - Las pantallas se apagan solas 2 s después que el PC: eran lo único que
     quedaba prendido, hasta que su propio ahorro las apagaba a los 15 minutos.
+    Y se prenden cuando el PC aparece, lo haya prendido quien lo haya
+    prendido (el HomeDeck, el teclado, HA, la voz o su propio botón), si el
+    switch HDMI está en ellas: el agente del PC dice qué pantallas ve.
+  - Prender el PC desde el teclado deja, como el HomeDeck, el permiso firmado
+    que pc/guardia.py pide para dejar la sesión abierta: entra al escritorio
+    sin el PIN.
   - Recarga teclado.toml solo al guardarlo: cambiar una tecla no pide
     reiniciar nada ni reflashear el teclado.
 
@@ -68,6 +74,8 @@ Corre con el venv:  /home/macmini/venv/bin/python teclado_mk16.py
 """
 import asyncio
 import glob
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -93,7 +101,8 @@ CANAL   = int(os.environ.get("MK16_CANAL", "1"))           # canal RFCOMM del SP
 BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
 USB     = os.environ.get("MK16_USB", "")   # vacío: el CH340 de /dev/serial/by-id, si está
-VERSION = "2026-10-14b"
+PERMISO = Path(os.environ.get("MK16_PERMISO", Path(__file__).resolve().with_name("permiso-pc.key")))
+VERSION = "2026-10-14g"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -107,6 +116,10 @@ T_SOL       = "labo/estado/sol"              # "arriba" / "abajo", lo publica HA
 T_IR_ENVIAR = f"labo/nodo/{NODO}/ir/enviar"  # nombre de [ir] o "samsung 0707 02"
 T_IR_RECIB  = f"labo/nodo/{NODO}/ir/recibido"  # JSON con lo que llegó al receptor
 T_TELE      = f"labo/nodo/{NODO}/tele"       # /<tele>: ON / OFF / desconocido, retenido
+T_PERMISO   = "labo/nodo/pc/permiso"         # el permiso firmado que lee pc/guardia.py
+T_PANTALLAS = "labo/nodo/pc/pantallas"       # EDID de los monitores que ve el PC: "GSM5C1A,SAM0AD2"
+T_BLOQUEADO = "labo/nodo/pc/bloqueado"       # ON si la sesión del PC está bloqueada
+T_DESBLOQUEAR = "labo/nodo/pc/desbloquear"   # pedido firmado para desbloquearla
                                              # /<tele>/set: ORDENES_TELE, lo manda HA
 
 LATIDO_S    = 5      # el teclado se da por solo a los 15 s sin nada
@@ -120,6 +133,8 @@ PAUSA_S     = 0.03   # entre líneas al teclado: no desbordar su buffer de 64 B
 TRAMA_IR_S  = 0.11   # lo que dura una trama Samsung/NEC con su pausa: el
                      # puente no le habla al teclado mientras emite
 TELE_S      = 30     # al prender con la tira caída, cuánto se espera que vuelva
+APAGAR_TELE_S = 60   # al apagar con la tira arriba, cuánto se espera que se caiga
+INTENTOS_TELE = 3    # con código discreto, cuántas veces se emite si la tira no cambia
 BAUDIOS_USB = 115200
 RESET_USB_S = 2.5    # abrir el puerto reinicia el Uno: bootloader y presentación
 GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
@@ -345,7 +360,9 @@ def leer_tele(slug, d, ir):
             "encender": d.get("encender", d["alternar"]),
             "apagar": d.get("apagar", d["alternar"]),
             "testigo": d.get("testigo"),
-            "apagar_tras_pc": float(d.get("apagar_tras_pc", 0))}
+            "apagar_tras_pc": float(d.get("apagar_tras_pc", 0)),
+            "prender_con_pc": bool(d.get("prender_con_pc", False)),
+            "edid": str(d.get("edid", "")).strip().upper() or None}
     tele.update({que: d[que] for que in ("subir", "bajar", "fuente") if que in d})
     for que in QUE_TELE:
         if que in tele and tele[que] not in ir:
@@ -355,9 +372,9 @@ def leer_tele(slug, d, ir):
     # prendida, "prender" la apaga. Esa tele queda sin estado: power, volumen y
     # fuente, y nada automático.
     if not tele["testigo"] and tele["encender"] == tele["apagar"] == tele["alternar"]:
-        if tele["apagar_tras_pc"] > 0:
-            raise ValueError(f"{donde}: apagar_tras_pc necesita saber si está prendida "
-                             "(un testigo, o códigos discretos de prender y apagar)")
+        if tele["apagar_tras_pc"] > 0 or tele["prender_con_pc"]:
+            raise ValueError(f"{donde}: apagar_tras_pc y prender_con_pc necesitan saber si "
+                             "está prendida (un testigo, o códigos discretos de prender y apagar)")
         del tele["encender"], tele["apagar"]
     return tele
 
@@ -376,6 +393,16 @@ def leer_codigo_ir(texto, donde):
     if not (0 <= direccion <= 0xFFFF and 0 <= comando <= 0xFFFF and 0 <= repeticiones <= 5):
         raise ValueError(f"{donde}: dirección o comando fuera de rango, o más de 5 repeticiones")
     return letra, direccion, comando, repeticiones, bits
+
+
+def firmar(clave, accion, ts):
+    """"<epoch>:<hmac-sha256 hex de 'pc:<accion>:<epoch>'>", con la clave tal
+    como está en el archivo (sus 64 caracteres hex, no los bytes que
+    representan): igual que el HomeDeck (ha_service.c), pc/guardia.py (entrar)
+    y pc_agente.py (desbloquear). El texto cambia por acción, así un permiso de
+    entrada no sirve para desbloquear."""
+    firma = hmac.new(clave.encode(), f"pc:{accion}:{ts}".encode(), hashlib.sha256).hexdigest()
+    return f"{ts}:{firma}"
 
 
 def nombre_protocolo(letra, bits):
@@ -486,6 +513,9 @@ class Puente:
         self.teclas = self.mapa_efectivo()
         self.luces = {}           # slug -> Luz
         self.pc_online = None
+        self.pc_bloqueado = None  # True/False/None: la sesión del PC
+        self.pantallas_pc = None  # set de EDID que ve el PC, None si no se sabe
+        self.t_pantallas = 0.0    # monotonic del último aviso de pantallas
         self.sol = None           # "arriba" / "abajo"; None si HA no lo publicó
         self.objetivo = {}        # slug -> (encendida, brillo, instante): lo último pedido
         self.mqtt = None
@@ -835,6 +865,17 @@ class Puente:
                 await self.terminar_apagado("el PC se apagó")
                 if antes and not msg.retain:
                     self.lanzar(self.apagar_teles_tras_pc())
+            elif antes is False and not msg.retain:
+                # Apareció el agente: el PC se prendió (o volvió tras un corte
+                # de red, y entonces la tele también se había apagado).
+                self.lanzar(self.prender_teles_con_pc())
+        elif topic == T_BLOQUEADO:
+            self.pc_bloqueado = {"ON": True, "OFF": False}.get(payload)
+        elif topic == T_PANTALLAS:
+            nuevas = {e for e in payload.split(",") if e}
+            if nuevas != self.pantallas_pc and self.pantallas_pc is not None:
+                log.info("pantallas del PC: %s", ", ".join(sorted(nuevas)) or "ninguna")
+            self.pantallas_pc, self.t_pantallas = nuevas, time.monotonic()
         elif topic == "labo/nodo/pc/version":
             # El 09-10-2026 el agente que arrancó con Windows resultó ser uno
             # viejo, y las teclas de Media no hacían nada. Que quede en el log.
@@ -904,7 +945,7 @@ class Puente:
                     await self.publicar_discovery()
                     for t in ("labo/actuador/+/state", "labo/actuador/+/avail",
                               "labo/nodo/pc/estado", "labo/nodo/pc/cmd", "labo/nodo/pc/ack",
-                              "labo/nodo/pc/version",
+                              "labo/nodo/pc/version", T_PANTALLAS, T_BLOQUEADO,
                               "labo/nodo/pc/wol", "labo/alerta/#", T_MOSTRAR, T_SOL,
                               T_IR_ENVIAR, f"{T_TELE}/+/set",
                               T_MODO, T_MODO_SET):
@@ -1129,8 +1170,28 @@ class Puente:
                 n += 1
         await self.aviso(f"{n} apagada{'s' if n > 1 else ''}" if n else "Ya apagado")
 
+    async def permiso_pc(self):
+        """Deja retenido el permiso para entrar a la sesión: al arrancar, el
+        guardia del PC lo busca, y sin él bloquea la pantalla y pide el PIN. Lo
+        firma con la misma clave que el HomeDeck (permiso-pc.key, al lado de
+        este archivo, chmod 600), así que solo lo dan el HomeDeck y la tecla
+        PC: la voz, el panel de HA o el botón del PC siguen pidiendo el PIN.
+        Vale 3 minutos y una sola vez, y se publica ANTES del paquete mágico."""
+        try:
+            clave = PERMISO.read_text(encoding="utf-8").strip()
+        except OSError as e:
+            log.info("sin %s (%s): el PC va a pedir el PIN", PERMISO.name, e.strerror)
+            return
+        if len(clave) < 32:
+            log.info("%s está vacío o corto: el PC va a pedir el PIN", PERMISO.name)
+            return
+        await self.publicar(T_PERMISO, firmar(clave, "entrar", int(time.time())), retain=True)
+        log.info("permiso para entrar al PC publicado")
+
     async def accion_escena(self, nombre):
         if nombre == "encender_pc":
+            if self.pc_online is not True:       # ya prendido: no hay sesión que abrir
+                await self.permiso_pc()
             r = await self.pedir("labo/escena/set", nombre, "labo/nodo/pc/wol",
                                  lambda p: p in ("enviado", "ya_encendido"))
             await self.aviso(WOL_PC[r] if r else "HA no resp")
@@ -1158,10 +1219,11 @@ class Puente:
         y que se caiga, que se apagó (minutos tarde, pero es un hecho).
 
         Lo que vale es el CAMBIO, no el nivel: la tira vuelve segundos después
-        de prender la tele, pero tras apagarla con el control sigue con
-        corriente de 7 a 16 minutos (medido el 09-10-2026), y creerle a su
-        nivel hacía que un "apagar" la prendiera. El retenido del arranque
-        solo sirve si no se sabe nada."""
+        de prender la tele, pero tras apagarla con el botón del control sigue
+        con corriente de 7 a 16 minutos (medido el 09-10-2026), y creerle a su
+        nivel hacía que un "apagar" la prendiera. Con el código discreto de
+        apagar, en cambio, se cae en ~30 s (14-10-2026): accion_tele lo usa
+        para confirmar. El retenido del arranque solo sirve si no se sabe nada."""
         for slug, tele in self.cfg["teles"].items():
             if tele["testigo"] != luz:
                 continue
@@ -1201,6 +1263,33 @@ class Puente:
         prendido. Cada una espera lo suyo y mira de nuevo: un agente que se
         reinicia o un corte de red de un segundo no apagan nada."""
         await asyncio.gather(*(self.apagar_tele_tras_pc(s) for s in self.cfg["teles"]))
+
+    async def prender_teles_con_pc(self):
+        """El PC se prendió. Las teles con prender_con_pc se prenden, venga el
+        encendido de donde venga: el HomeDeck y la voz piden el paquete mágico a
+        HA y no pasan por el teclado. Llega cuando aparece el agente, o sea con
+        el escritorio ya cargando: la pantalla no hace falta antes.
+
+        Solo si el switch HDMI está en esa tele: el agente del PC publica qué
+        pantallas ve (su EDID) justo antes de anunciarse, y una tele con `edid`
+        que no aparece ahí no va a recibir imagen. El 14-10-2026 el switch
+        estaba en la Sony, que se prende sola al recibir señal, y además se
+        prendía la Samsung para nada. Un agente viejo no publica pantallas:
+        entonces se prende como antes."""
+        inicio = time.monotonic()
+        while self.t_pantallas < inicio - 10 and time.monotonic() - inicio < 3:
+            await asyncio.sleep(0.2)          # llegan antes del "online"; por si acaso
+        vistas = self.pantallas_pc if self.t_pantallas >= inicio - 10 else None
+        for slug, tele in self.cfg["teles"].items():
+            if not tele["prender_con_pc"]:
+                continue
+            if vistas is not None and tele["edid"] and tele["edid"] not in vistas:
+                log.info("%s: el PC se prendió, pero el switch HDMI está en otra pantalla "
+                         "(el PC ve %s): no la prendo", tele["nombre"],
+                         ", ".join(sorted(vistas)) or "ninguna")
+                continue
+            log.info("%s: el PC se prendió, la prendo", tele["nombre"])
+            await self.accion_tele(slug, "encender")
 
     async def apagar_tele_tras_pc(self, slug):
         tele = self.cfg["teles"][slug]
@@ -1253,37 +1342,87 @@ class Puente:
         if self.estado_teles.get(slug) is quiere and tele[que] == tele["alternar"]:
             await self.aviso(tele["corto"] + (" ya ON" if quiere else " ya OFF"))
             return
-        if not await self.emitir_ir(*self.cfg["ir"][tele[que]]):
-            await self.aviso("Sin enlace")
-            return
-        self.estado_teles[slug] = quiere
-        await self.publicar_tele()
-        await self.quizas_latido()
-        log.info("%s: %s", tele["nombre"], que)
         testigo = self.luces.get(tele["testigo"]) if tele["testigo"] else None
-        if not quiere or not testigo or testigo.online:
-            # Apagar no se puede confirmar a tiempo (la tira tarda minutos), y
-            # prender sin tira, o con la tira ya disponible, tampoco: no hay
-            # cambio que mirar.
-            await self.aviso(tele["corto"] + (" ON" if quiere else " OFF"))
-            return
-
-        # Prender con la tira caída sí se confirma: vuelve en segundos.
-        await self.aviso("Prendiendo")
-        fin = time.monotonic() + TELE_S
-        while time.monotonic() < fin:
-            await asyncio.sleep(1)
-            if testigo.online:
-                log.info("%s: confirmado por la tira", tele["nombre"])
-                await self.aviso(tele["corto"] + " ON")
+        # Con testigo, el resultado se mira en la tira: prender la hace
+        # aparecer en segundos, y el código discreto de apagar la hace caer en
+        # ~30 s (30, 30 y 32 s el 13 y el 14-10-2026). Si la tira ya está como
+        # se pide, no hay cambio que mirar: se emite igual (con un discreto no
+        # hace nada) y listo.
+        confirmar = testigo is not None and testigo.online != quiere
+        # Se reintenta solo con un código discreto: repetir el que alterna
+        # desharía el primero si llegó y la tira todavía no se enteró.
+        intentos = INTENTOS_TELE if confirmar and tele[que] != tele["alternar"] else 1
+        espera = TELE_S if quiere else APAGAR_TELE_S
+        for intento in range(1, intentos + 1):
+            if not await self.emitir_ir(*self.cfg["ir"][tele[que]]):
+                await self.aviso("Sin enlace")
                 return
-        log.info("%s: la tira no volvió en %d s: el infrarrojo no llegó", tele["nombre"], TELE_S)
-        self.estado_teles[slug] = False
+            self.estado_teles[slug] = quiere
+            await self.publicar_tele()
+            await self.quizas_latido()
+            log.info("%s: %s%s", tele["nombre"], que, f" (intento {intento})" if intento > 1 else "")
+            if not confirmar:
+                await self.aviso(tele["corto"] + (" ON" if quiere else " OFF"))
+                return
+            if intento == 1:
+                await self.aviso("Prendiendo" if quiere else "Apagando")
+            r = await self.esperar_testigo(slug, testigo, quiere, espera)
+            if r is None:
+                log.info("%s: otra orden la cambió mientras miraba la tira: no insisto",
+                         tele["nombre"])
+                return
+            if r:
+                log.info("%s: confirmado por la tira", tele["nombre"])
+                await self.aviso(tele["corto"] + (" ON" if quiere else " OFF"))
+                return
+        log.info("%s: la tira no %s en %d s, %d %s: el infrarrojo no llegó (¿el LED apunta "
+                 "a la tele?)", tele["nombre"], "volvió" if quiere else "se cayó", espera,
+                 intentos, "vez" if intentos == 1 else "veces")
+        self.estado_teles[slug] = not quiere
         await self.aviso(tele["corto"] + " ?")
         await self.publicar_tele()
         await self.quizas_latido()
 
+    async def esperar_testigo(self, slug, testigo, quiere, segundos):
+        """True si la tira quedó como la tele que se pidió (disponible =
+        prendida), False si no en esos segundos, y None si mientras tanto la
+        tele cambió por otro lado (el control remoto, otra orden, el PC que
+        vuelve a prender): ahí no hay que insistir."""
+        fin = time.monotonic() + segundos
+        while time.monotonic() < fin:
+            await asyncio.sleep(1)
+            if self.estado_teles.get(slug) is not quiere:
+                return None
+            if testigo.online == quiere:
+                return True
+        return False
+
+    async def desbloquear_pc(self):
+        """Deja el pedido firmado que pc_agente.py valida para reconectar la
+        sesión a la consola, sin el PIN. Misma clave y mismo esquema que el
+        permiso de entrada, con otro texto. No retenido: es una orden de una
+        vez (y el agente igual no acepta un pedido repetido)."""
+        try:
+            clave = PERMISO.read_text(encoding="utf-8").strip()
+        except OSError as e:
+            log.info("sin %s (%s): no puedo desbloquear", PERMISO.name, e.strerror)
+            await self.aviso("Sin clave")
+            return
+        if len(clave) < 32:
+            await self.aviso("Sin clave")
+            return
+        await self.publicar(T_DESBLOQUEAR, firmar(clave, "desbloquear", int(time.time())))
+        log.info("desbloqueo del PC pedido")
+        await self.aviso("PC abrir")
+
     async def accion_pc(self, orden):
+        # BLQ es una sola tecla para las dos cosas: si la sesión está
+        # bloqueada, desbloquea; si no (o no se sabe), bloquea.
+        if orden == "candado":
+            orden = "desbloquear" if self.pc_bloqueado else "bloquear"
+        if orden == "desbloquear":
+            await self.desbloquear_pc()
+            return
         if not self.usuario:
             await self.aviso("Sin clave")     # el ACL no deja a los anónimos
             return

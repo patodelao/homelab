@@ -133,6 +133,11 @@ sony_fuente     = "sony 0001 25 2"     # entrada (TV / video)
 #   subir, bajar, fuente
 #   testigo         una luz de [luces] cuyos cambios de "disponible" siguen a la tele
 #   apagar_tras_pc  la apaga a los tantos segundos de apagarse el PC (0 = no)
+#   prender_con_pc  true: la prende cuando el PC se prende, desde donde sea
+#                   (HomeDeck, teclado, HA, voz o el botón del PC)
+#   edid            el código del monitor (fabricante y modelo) que el PC ve
+#                   cuando el switch HDMI está en esta tele. Con él,
+#                   prender_con_pc solo la prende si el switch está en ella
 #   nombre, corto   en Home Assistant / en los avisos de la pantalla (5 letras)
 #
 # Las teles no avisan si están prendidas. El puente recuerda el último hecho:
@@ -162,6 +167,8 @@ bajar    = "samsung_bajar"
 fuente   = "samsung_fuente"
 testigo  = "led"
 apagar_tras_pc = 2
+prender_con_pc = true
+edid     = "SAM0AD2"           # el switch HDMI está en la Samsung
 
 [teles.sony]
 nombre   = "Sony"
@@ -170,6 +177,7 @@ alternar = "sony_power"        # sin discretos ni testigo: sin estado (ver arrib
 subir    = "sony_subir"
 bajar    = "sony_bajar"
 fuente   = "sony_fuente"
+edid     = "SNY5803"           # el switch HDMI está en la Sony (se prende sola con la señal)
 
 # ============================================================================
 # Modo base: las teclas de siempre (su nombre, modo_base, está arriba de todo).
@@ -177,7 +185,8 @@ fuente   = "sony_fuente"
 #   [ESC] [LIV] [PZA] [LED]
 #   [NOC] [PEL] [TRB] [OFF]
 #   [ L-] [ L+] [ T-] [ T+]
-#   [ PC] [BLQ] [APG] [ - ]     PC prende el PC y la Samsung; APG pasa a CAN
+#   [ PC] [BLQ] [APG] [ - ]     PC prende el PC (y la Samsung, cuando aparece);
+#                               APG pasa a CAN
 #                               mientras el PC se está apagando
 
 # ---- Fila 1: las luces, iguales en todos los modos ------------------------
@@ -238,15 +247,17 @@ repetir  = true
 
 # ---- Fila 4: el PC. La esquina queda libre: el modo va con ESC + Bloq Num --
 
-# El PC y su pantalla juntos. Al apagarse el PC, la Samsung se apaga sola 2 s
-# después. La Sony no: no tiene estado (ver [teles]).
+# Prende el PC. La Samsung no va acá: la prende prender_con_pc cuando el PC
+# aparece, y solo si el switch HDMI está en ella (ver [teles]). Prenderla al
+# toque, como hasta el 14-10-2026, la prendía también con el switch en la
+# Sony, para nada. Al apagarse el PC, la Samsung se apaga sola 2 s después.
 [teclas.12]
 etiqueta = "PC"
-toque    = ["escena encender_pc", "tele samsung encender"]
+toque    = "escena encender_pc"
 
 [teclas.13]
 etiqueta = "BLQ"
-mantener    = "pc bloquear"
+mantener    = "pc candado"       # mantener: bloquea; si ya está bloqueada, desbloquea
 
 # Apagar un PC no puede ser un roce: solo al mantener, y Windows igual da 20 s.
 # Mientras corre esa cuenta, la misma tecla la cancela con un toque: es la que

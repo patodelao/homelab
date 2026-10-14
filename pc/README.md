@@ -23,6 +23,8 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 |---|---|---|
 | `labo/nodo/pc/estado` | → | `online` / `offline`, retenido, con Last Will |
 | `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` · multimedia: `volumen+` · `volumen-` · `silencio` · `play` · `siguiente` · `anterior` · flechas: `arriba` · `abajo` · `izquierda` · `derecha` · letras: `pantalla` (F) · `subtitulos` (C) |
+| `labo/nodo/pc/bloqueado` | → | `ON` si la sesión está bloqueada, `OFF` si no (retenido; `binary_sensor.pc_escritorio_bloqueado`) |
+| `labo/nodo/pc/desbloquear` | ← | pedido **firmado** `<epoch>:<hmac>` para desbloquear (como el permiso de entrada, con el texto `pc:desbloquear:<epoch>`) |
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |
 | `labo/nodo/pc/permiso` | ← | permiso firmado para entrar a la sesión: lo publica el **HomeDeck**, retenido; lo consume `guardia.py` |
 | `labo/nodo/pc/wol` | → | lo publica **HA**, no el agente: `enviado` · `encendido` · `sin_aviso` · `ya_encendido` (ver *Encenderlo*) |
@@ -121,11 +123,12 @@ Encender no sirve de mucho si el PC se queda en la pantalla de login. Desde el
 30-09-2026 el PC **entra solo a la sesión en cada arranque**, y un guardia
 decide en segundos si la deja abierta:
 
-1. Al tocar *Encender PC*, el HomeDeck publica **retenido** en
-   `labo/nodo/pc/permiso` un permiso `<epoch>:<firma>`. La firma es un
-   HMAC-SHA256 de `pc:entrar:<epoch>` con una clave que solo tienen el HomeDeck
-   (`PC_PERMISO_KEY` en `secrets.h`) y el PC (`permiso.key`). Recién después le
-   pide a HA el paquete mágico.
+1. Al tocar *Encender PC* en el HomeDeck, o la tecla **PC** del teclado MK-16,
+   se publica **retenido** en `labo/nodo/pc/permiso` un permiso
+   `<epoch>:<firma>`. La firma es un HMAC-SHA256 de `pc:entrar:<epoch>` con una
+   clave que tienen el HomeDeck (`PC_PERMISO_KEY` en `secrets.h`), el servidor
+   (`~/homelab/permiso-pc.key`, con la que firma el puente del teclado) y el PC
+   (`permiso.key`). Recién después se le pide a HA el paquete mágico.
 2. El PC arranca y entra solo (Winlogon `AutoAdminLogon`, con la contraseña
    guardada como **secreto LSA**, cifrada).
 3. Al empezar la sesión, la tarea *HomeLab - guardia de inicio* corre
@@ -156,7 +159,26 @@ se falsifica con un comando.
   su clave de recuperación queda respaldada en la cuenta USM.
 - **Si cambias la contraseña de la USM**, el inicio automático falla y aparece
   la pantalla de login de siempre. Vuelve a correr el instalador.
-- **El HomeDeck no tiene PIN**: quien lo toque puede entrar al PC.
+- **El HomeDeck no tiene PIN**: quien lo toque puede entrar al PC. Lo mismo
+  la tecla PC del teclado, desde el 14-10-2026.
+- **Las tres copias de la clave tienen que ser la misma.** Del 30-09 al
+  14-10-2026 no lo fueron, y todo encendido desde el HomeDeck terminaba en
+  `BLOQUEA - firma invalida`: el instalador se corrió una vez desde la
+  terminal de la app de Claude, que tiene `%LOCALAPPDATA%` virtualizado (ver
+  arriba), y la clave que creó ahí fue la que se copió al HomeDeck; la de la
+  carpeta real, creada después desde una PowerShell normal, era otra. Para
+  compararlas sin mostrarlas, la huella (los primeros 12 caracteres del
+  SHA-256) tiene que dar lo mismo en el PC y en el servidor:
+
+  ```powershell
+  $c = (Get-Content "$env:LOCALAPPDATA\homelab\permiso.key" -Raw).Trim()
+  $h = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($c))
+  (-join ($h | ForEach-Object { $_.ToString('x2') })).Substring(0,12)
+  ```
+
+  ```bash
+  ssh homelab 'tr -d "\r\n" < ~/homelab/permiso-pc.key | sha256sum | cut -c1-12'
+  ```
 
 ### Instalarlo
 
@@ -191,6 +213,40 @@ no es la del arranque, alguien entró a mano.
 > Microsoft no garantiza el inicio automático con cuentas de Entra ID (las de
 > la universidad). Si no funciona, aparece la pantalla de login de siempre y no
 > se pierde nada.
+
+## Desbloquear la sesión
+
+Bloquear es una orden más (`bloquear`, por `labo/nodo/pc/cmd`): la sesión
+queda en la pantalla del PIN. Desbloquear no puede ser una orden cualquiera
+—sería saltarse el PIN desde el bus—, así que va por el mismo camino firmado
+que el permiso de arranque: solo quien tiene la clave (`permiso.key`: el
+teclado por el puente, y el HomeDeck) puede pedirlo, nunca un cliente con las
+credenciales del broker.
+
+El agente publica si la sesión está bloqueada (`labo/nodo/pc/bloqueado`, lo
+lee de `WTSINFOEX`). Cuando llega un pedido a `labo/nodo/pc/desbloquear`,
+comprueba la firma con `permiso.key`, que sea reciente (30 s) y que no se haya
+usado, y recién ahí actúa. El texto firmado es `pc:desbloquear:<epoch>`, no
+`pc:entrar:...`, así que un permiso de entrada capturado no sirve para
+desbloquear.
+
+El agente corre como el usuario y **no puede reconectar su propia sesión**:
+eso solo lo hace SYSTEM. Entonces deja un evento (fuente `HomeLab`, id 1000)
+con el id de sesión, y la tarea **HomeLab - desbloquear** —que dispara ese
+evento y corre como SYSTEM— reconecta la sesión a la consola, que es lo que la
+abre sin el PIN. Es el mismo truco que usan las herramientas de escritorio
+remoto (`tsdiscon` + `tscon /dest:console`), con unos segundos de espera entre
+medio: reconectar apenas se desconecta choca con la pantalla de login que
+Windows está levantando (error `0xD0000008`, visto el 14-10-2026).
+
+La tarea la crea `instalar-inicio.ps1`, junto con el guardia. `-Deshacer` la
+quita.
+
+**Lo que esto abre, dicho claro:** desbloquear sin el PIN desde el teclado o
+el HomeDeck es la misma concesión que ya hiciste para entrar al escritorio al
+encender. Quien tenga el teclado a mano, o toque el HomeDeck, abre tu sesión.
+La llave está en los tres aparatos (PC, servidor, HomeDeck); quien no la
+tenga, aunque hable con el broker, no puede.
 
 ## El apagado se puede programar
 
@@ -266,6 +322,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
 > "instalado" nunca llegó a la carpeta real, al arrancar Windows corría el del
 > 30-09 (que no entiende las teclas multimedia nuevas), y el log que se leía
 > desde Claude era el de la copia privada.
+
+**Las pantallas** (desde el 2026-10-14): el agente publica retenido en
+`labo/nodo/pc/pantallas` qué monitores tiene conectados, por el código de su
+EDID (`GSM5C1A,SAM0AD2`). Una salida va a un switch HDMI de botón (Samsung o
+Sony), y lo que aparece ahí es su posición, esté la tele prendida o no. El
+puente del teclado lo usa para prender solo la tele que va a recibir la
+imagen. Se mira cada 5 s con `EnumDisplayDevices` (sin lanzar procesos) y se
+anota en `agente.log` cada cambio.
 
 `instalar.ps1` hace el resto: verifica Python (y dice cómo instalarlo si falta),
 instala `paho-mqtt`, copia el agente a `%LOCALAPPDATA%\homelab`, **pregunta las

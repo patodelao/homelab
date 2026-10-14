@@ -9,6 +9,9 @@
 #   2. Activa el inicio automatico (Winlogon\AutoAdminLogon) para este usuario.
 #   3. Registra la tarea "HomeLab - guardia de inicio", que al entrar corre
 #      guardia.py: sin un permiso firmado del HomeDeck, bloquea la sesion.
+#   4. Registra la tarea "HomeLab - desbloquear", que corre como SYSTEM cuando
+#      el agente deja un evento (ya validada la firma) y reconecta la sesion a
+#      la consola sin el PIN, igual que el autologon del arranque.
 #
 # Para volver atras (borra el secreto, apaga el inicio automatico y la tarea):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1 -Deshacer
@@ -23,6 +26,7 @@ param([switch]$Deshacer)
 $ErrorActionPreference = 'Stop'
 $dir   = Join-Path $env:LOCALAPPDATA 'homelab'
 $tarea = 'HomeLab - guardia de inicio'
+$tareaUnlock = 'HomeLab - desbloquear'
 $wl    = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 Start-Transcript -Path (Join-Path $dir 'instalar-inicio.log') -Append | Out-Null
 
@@ -96,7 +100,8 @@ if ($Deshacer) {
     Set-ItemProperty $wl -Name AutoAdminLogon -Value '0'
     Remove-ItemProperty $wl -Name DefaultPassword -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $tarea -Confirm:$false -ErrorAction SilentlyContinue
-    Salir 'Listo: sin contraseña guardada, sin inicio automático y sin guardia.' 0
+    Unregister-ScheduledTask -TaskName $tareaUnlock -Confirm:$false -ErrorAction SilentlyContinue
+    Salir 'Listo: sin contraseña guardada, sin inicio automático y sin guardia ni desbloqueo.' 0
 }
 
 # --- antes de tocar nada ---------------------------------------------------------
@@ -189,5 +194,60 @@ $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoin
 Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $disparo -Principal $quien `
                        -Settings $ajustes -Force | Out-Null
 Write-Host "Tarea '$tarea' registrada."
+
+# --- el desbloqueo ---------------------------------------------------------------
+# El agente corre como el usuario y no puede reconectar su propia sesion; eso
+# solo lo hace SYSTEM. Entonces el agente, ya validada la firma del pedido, deja
+# un evento (fuente HomeLab, id 1000) con el id de sesion, y esta tarea -que
+# dispara ese evento y corre como SYSTEM- la reconecta a la consola, que es lo
+# que la desbloquea sin pedir el PIN. El id de sesion viaja en el evento.
+if (-not [System.Diagnostics.EventLog]::SourceExists('HomeLab')) {
+    New-EventLog -LogName Application -Source 'HomeLab'
+    Write-Host 'Origen de eventos HomeLab registrado.'
+}
+# La espera (ping) va porque reconectar apenas se desconecta la sesion choca con
+# la pantalla de login que Windows esta levantando (error 0xD0000008, visto el
+# 14-10-2026); con unos segundos de aire, entra limpio.
+$xmlUnlock = @'
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>HomeLab: desbloquea la sesion reconectandola a la consola. La dispara un evento del agente, ya validada la firma del pedido.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <EventTrigger>
+      <Enabled>true</Enabled>
+      <Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="Application"&gt;&lt;Select Path="Application"&gt;*[System[Provider[@Name='HomeLab'] and EventID=1000]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+      <ValueQueries>
+        <Value name="sesion">Event/EventData/Data</Value>
+      </ValueQueries>
+    </EventTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <ExecutionTimeLimit>PT1M</ExecutionTimeLimit>
+    <Priority>4</Priority>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>cmd.exe</Command>
+      <Arguments>/c tsdiscon $(sesion) &amp; ping -n 9 127.0.0.1 &gt;nul &amp; tscon $(sesion) /dest:console</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+'@
+Register-ScheduledTask -TaskName $tareaUnlock -Xml $xmlUnlock -Force | Out-Null
+Write-Host "Tarea '$tareaUnlock' registrada."
 
 Salir 'Listo. Pruébalo apagando el PC y encendiéndolo desde el HomeDeck.' 0

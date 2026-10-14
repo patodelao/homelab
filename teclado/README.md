@@ -42,10 +42,20 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
   cualquier modo, y en Media **ESC + →**: el snake. Las demás se asignan en
   `[combos]` del `teclado.toml` (o en `[modos.<modo>.combos]`, solo para un
   modo) y, mientras tanto, dicen *Sin combo*.
-- **PC** (en Casa) prende el PC **y la Samsung**. Cuando el PC se apaga, la
+- **PC** (en Casa) prende el PC (la Samsung se prende cuando aparece; ver
+  abajo), y el PC entra directo al
+  escritorio: igual que el HomeDeck, el puente deja el permiso firmado que el
+  guardia de inicio del PC pide para no bloquear la sesión (ver
+  [`pc/`](../pc/README.md#entrar-a-la-sesión-al-encenderlo-desde-el-homedeck)).
+  Cuando el PC se apaga, la
   Samsung se apaga sola 2 s después (ver
   [Las pantallas se apagan con el PC](#las-pantallas-se-apagan-con-el-pc)). La
   Sony no entra en lo automático: no hay cómo saber si está prendida.
+- **BLQ** (en Casa) bloquea y desbloquea el PC con el mismo gesto (mantener):
+  si la sesión está abierta, la bloquea; si está bloqueada, la abre sin el
+  PIN. El desbloqueo va firmado con la clave del permiso de arranque (ver
+  [`pc/`](../pc/README.md#desbloquear-la-sesión)); solo el teclado y el
+  HomeDeck pueden pedirlo. El puente sabe el estado por `labo/nodo/pc/bloqueado`.
 
 **Media sigue los dibujos de las teclas físicas**: volumen del PC arriba a la
 derecha; silencio, anterior, pausa y siguiente en la segunda fila; la última
@@ -140,7 +150,27 @@ Sony está más arriba; si no le llega, un segundo LED IR **en serie** con el
 primero (misma resistencia, apuntado a la Sony) se reparte los ~35 mA sin
 tocar nada más.
 
-### Las pantallas se apagan con el PC
+### Las pantallas se prenden y se apagan con el PC
+
+**Se prende con el PC**, lo prenda quien lo prenda: el HomeDeck, la tecla PC,
+HA, la voz o el botón del propio PC. Cuando el agente del PC aparece en el
+broker (`labo/nodo/pc/estado` pasa a `online`), el puente le manda a la
+Samsung su código de solo prender (`prender_con_pc` en `[teles.samsung]`). Llega
+con el escritorio ya cargando. Si el PC vuelve tras un corte de red (y la
+Samsung se había apagado por eso), también la vuelve a prender.
+
+**Solo si el switch HDMI está en ella.** Una salida del PC va a un switch de
+botón que elige entre la Samsung y la Sony (la del modo cine). El agente del
+PC publica qué monitores ve, por el código de su EDID
+(`labo/nodo/pc/pantallas`: `SAM0AD2` es la Samsung, `SNY5803` la Sony; el
+otro, `GSM5C1A`, es el LG), y ahí aparece la posición del switch aunque la
+tele esté apagada. Si al arrancar el PC la Samsung no está entre las
+pantallas (`edid` en `[teles.samsung]`), no se prende: el 14-10-2026 el switch
+estaba en la Sony, que se prende sola al recibir señal, y se prendía también
+la Samsung, sin imagen. Un agente anterior al 2026-10-14 no publica las
+pantallas, y entonces se prende como antes.
+
+**Se apaga con el PC:**
 
 La Samsung es la pantalla del PC, y era lo único que quedaba prendido al
 apagarlo: seguía con "sin señal" hasta que su propio ahorro la apagaba a los
@@ -151,7 +181,10 @@ PC, que el puente escucha. Espera esos 2 s y mira de nuevo antes de emitir,
 así un agente que se reinicia o un corte de red de un segundo no la apagan.
 Vive en el puente y no en HA (`apagar_tras_pc` en `[teles.samsung]`), así anda
 con HA caído. Usa su código discreto de apagar, así que acierta aunque el
-puente no sepa cómo estaba.
+puente no sepa cómo estaba, y **lo confirma con la tira**: con ese código se
+cae unos 30 s después (30, 30 y 32 s en los apagados del 13 y el 14-10-2026).
+Si al minuto sigue ahí (el LED apuntaba a la Sony, por ejemplo), vuelve a
+emitir, hasta 3 veces.
 
 La Sony no se apaga sola: solo entiende el power, que alterna, y sin saber
 cómo está podría prenderla (ver abajo). Necesita el LED apuntado a ella: con
@@ -179,18 +212,24 @@ El puente recuerda **el último hecho** que sabe de cada tele:
   puente da vuelta el estado de esa tele.
 - **Los cambios de la tira LED** (solo la Samsung), que se alimenta de su USB: que
   aparezca prueba que la tele se prendió (segundos después); que se caiga,
-  que se apagó. Pero **tras apagarla, la tira sigue con corriente de 7 a 16
-  minutos** (medido el 09-10-2026), así que su nivel no sirve: la primera
-  versión le creía a la tira a los 45 s, la daba por prendida, y el siguiente
-  "apagar" la prendía. Por eso cuentan sus cambios, no su nivel.
+  que se apagó. Pero **tras apagarla con el botón del control, la tira sigue
+  con corriente de 7 a 16 minutos** (medido el 09-10-2026), así que su nivel
+  no sirve: la primera versión le creía a la tira a los 45 s, la daba por
+  prendida, y el siguiente "apagar" la prendía. Por eso cuentan sus cambios,
+  no su nivel. Con el código **discreto** de apagar, en cambio, se cae en
+  ~30 s, y eso sí sirve para confirmar.
 
 Con eso, si el código de prender es el que alterna, `tele samsung encender`
 solo emite si está apagada, `apagar` solo si está prendida, y si ya está como
-se pidió avisa *Sam ya ON* / *Sam ya OFF*. Al prender con la tira caída, el
-aviso confirma de verdad (*Prendiendo* → *Sam ON* cuando vuelve, o *Sam ?* si
-en 30 s no volvió: el infrarrojo no llegó). Apagar no se puede confirmar a
-tiempo. **Sin saber cómo está**, el apagado tras el PC no toca una tele cuyo
-apagar alterna: la prendería.
+se pidió avisa *Sam ya ON* / *Sam ya OFF*. **Prender y apagar se confirman
+con la tira** cuando tiene que cambiar: *Prendiendo* → *Sam ON* cuando
+aparece (espera 30 s), *Apagando* → *Sam OFF* cuando se cae (espera 60 s).
+Si no cambió, con un código discreto vuelve a emitir, hasta 3 veces, y al
+final avisa *Sam ?* (el infrarrojo no llegó: ¿el LED apunta a la tele?). Con
+el código que alterna no reintenta: repetirlo desharía el primero. Si en
+medio la tele cambia por otro lado (el control remoto, otra orden, el PC que
+vuelve a prender), deja de insistir. **Sin saber cómo está**, el apagado tras
+el PC no toca una tele cuyo apagar alterna: la prendería.
 
 Con códigos **discretos** el estado deja de importar: apagar una tele apagada
 no hace nada, así que se emiten siempre. La Samsung los tiene
