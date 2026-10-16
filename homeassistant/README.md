@@ -147,8 +147,8 @@ Detalles que no se ven en el YAML:
   consultan, porque apagar nunca molesta. Prenderlo no enciende la luz en el
   acto: cuenta desde el próximo atardecer o la próxima llegada.
 
-  Existe porque la presencia no estaba frenando nada (ver *Lo que todavía
-  conviene arreglar*): sin sensor de movimiento, es la forma de que la pieza no
+  Existe porque la presencia no estaba frenando nada (ver *Por qué nunca daba
+  `not_home`*): sin sensor de movimiento, es la forma de que la pieza no
   se ilumine con el depa vacío. No lleva `initial:`, así HA recuerda el último
   valor tras un reinicio.
 
@@ -178,14 +178,16 @@ ubicación del celular**; el WiFi es sólo una red de seguridad.
 state: >
   {% set donde = states('person.patricio') %}
   {% set wifi = states('sensor.celu_alonso_wi_fi_connection') | replace('"', '') %}
-  {{ donde in ['home', 'depa']
+  {{ donde == 'home'
      or (donde != 'not_home' and wifi.startswith('MOVISTAR-31A')) }}
 ```
 
-`depa` y `home` son la misma casa: la zona `depa` quedó creada a mano cuando la
-zona Home de HA todavía apuntaba a otra ciudad. El router publica **dos redes**
-(2,4 GHz y 5 GHz) con el mismo nombre base y el celular salta de una a otra,
-así que el WiFi se compara **por prefijo**.
+Sólo cuenta `home`. Hasta el 16-10-2026 también contaba la zona `depa`, que era
+la misma casa (quedó creada a mano cuando la zona Home de HA todavía apuntaba a
+otra ciudad); ese día se borró y Home quedó con **70 m** de radio.
+
+El router publica **dos redes** (2,4 GHz y 5 GHz) con el mismo nombre base y el
+celular salta de una a otra, así que el WiFi se compara **por prefijo**.
 
 ### Por qué el WiFi no puede votar solo (23-09-2026)
 
@@ -213,33 +215,69 @@ sostener la presencia por su cuenta.
 Un PC encendido no es una persona. Se sale del depa, el PC queda prendido, y la
 casa cree que hay alguien — justo el error que esta señal existe para evitar.
 Estaba ahí como parche de cuando el GPS era poco confiable; hoy
-`device_tracker.celular` se actualiza cientos de veces por día y el parche
-costaba más de lo que cubría.
+`device_tracker.celular` se actualiza cientos de veces por día (en la casa;
+afuera no llega, ver más abajo) y el parche costaba más de lo que cubría.
 
 Para volver atrás, agregar `or is_state('binary_sensor.pc_escritorio', 'on')`.
 El precio de no tenerlo: si estás en casa con el celular apagado o sin batería,
 la casa te da por ausente.
 
-### Lo que todavía conviene arreglar (en la interfaz de HA)
+### Por qué nunca daba `not_home` (16-10-2026)
 
-**Dos zonas superpuestas.** `depa` y `Home` están a **5 metros** una de otra,
-las dos con **100 m de radio**. El celular queda dentro de ambas y HA elige una
-u otra: 320 cambios de estado en tres días que no significan nada.
-
-Y 100 m es generoso: con la precisión típica del GPS, salir a la esquina o
-estar en la calle de abajo sigue contando como estar en casa. Por eso
-`person.patricio` casi no reporta `not_home` en salidas cortas.
-
-Lo razonable es **borrar la zona `depa`** (Home ya apunta al lugar correcto) y
-bajarle el radio a Home a unos 60-70 m. Va en *Ajustes → Áreas y zonas*. Si se
-borra `depa`, la plantilla sigue funcionando: `home` ya está en la lista.
-
-**Al 16-10-2026 esto ya no es teórico**: en 14 días `person.patricio` no
-reportó `not_home` ni una vez (≈700 cambios, todos `home` o `depa`), y
-`binary_sensor.alguien_en_casa` estuvo en `on` todo el tiempo. O sea, la
-condición "solo si hay alguien en casa" de las luces **no frenó nada**: la luz
-de la pieza se prendía con el depa vacío. De ahí el interruptor de *Encendido
+En 14 días `person.patricio` no reportó `not_home` ni una vez y
+`binary_sensor.alguien_en_casa` estuvo en `on` todo el tiempo. La condición
+"solo si hay alguien en casa" de las luces **no frenó nada**: la luz de la
+pieza se prendía con el depa vacío. De ahí el interruptor de *Encendido
 automático*.
+
+Se sospechaba de las zonas, pero el historial (06 al 16-10) dice otra cosa:
+**el celular no llega a HA cuando sale de la casa.**
+
+- De 1.286 posiciones de `device_tracker.celular`, la más lejana está a
+  **70 m** del centro de Home. Ni una de afuera.
+- En las salidas se corta **todo** lo del celular, no sólo la ubicación. El
+  07-10, de 13:48 a 23:38, no llegó nada (ni batería ni WiFi), y la batería
+  volvió en 27 % desde 52 %: el celular estaba en uso, sus datos no llegaban.
+- El sensor de WiFi nunca alcanza a avisar la desconexión: lo primero que manda
+  al volver ya es `MOVISTAR-31A`. Probablemente ese es también el origen del
+  "pestillo" de más arriba.
+- La URL externa de HA es la de Tailscale, y en `tailscale status` el celular
+  figura **offline desde el 20-09**.
+
+Sin datos nuevos, HA se queda con la última ubicación conocida, que siempre es
+la casa.
+
+**Las zonas eran otro problema, más chico.** `depa` estaba a 5 m de Home, las
+dos con 100 m de radio: el celular quedaba dentro de ambas y el estado saltaba
+entre `home` y `depa` (≈1.100 y ≈200 veces en 10 días) sin significar nada. El
+16-10 se borró `depa` y Home bajó a **70 m**.
+
+HA cuenta al celular dentro de la zona si *distancia − precisión < radio*. Con
+el historial a mano, ninguna de las 1.286 posiciones tomadas en la casa habría
+quedado fuera ni con 50 m. Al revés también juega: más de la mitad de las
+veces el celular reporta 100 m de precisión, y con eso hasta ~170 m del centro
+sigue siendo "en casa".
+
+Se editó con HA detenido: `.storage/zone`, `.storage/core.config` y la entrada
+`zone.portales` de `.storage/core.entity_registry`. Los originales quedaron en
+el servidor como `*.antes-zonas-20261016`.
+
+### Lo que todavía conviene arreglar
+
+**Tailscale en el celular.** Es lo que de verdad destraba la presencia, y se
+hace en el teléfono:
+
+1. Tailscale conectado y como *VPN siempre activa* (Ajustes de Android → VPN).
+2. MIUI: Tailscale y Home Assistant sin restricciones de batería y con inicio
+   automático. MIUI cierra apps en segundo plano; un hueco de 7 h de la noche
+   del 07-10, con el celular en la casa, apunta a eso.
+3. En la app de HA: URL externa `http://homelab.tail32055c.ts.net:8123`, las dos
+   redes `MOVISTAR-31A` como WiFi de la casa y la ubicación en *Permitir todo
+   el tiempo*.
+
+Para comprobarlo: salir de la casa y ver que `sensor.celu_alonso_wi_fi_connection`
+pase a `<not connected>` y `person.patricio` a `not_home`. Recién ahí la
+presencia vuelve a servir de freno para las luces.
 
 **Entidades fantasma del celular.** Quedaron `sensor.celular_*` (batería, WiFi,
 cargador) sin actualizarse desde el 20-09: son del nombre anterior del

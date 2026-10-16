@@ -27,9 +27,13 @@ scene: !include scenes.yaml
 # "Hay alguien en casa": lo usan las automatizaciones que no deben encender
 # luces en un depa vacio.
 #
-# MANDA LA UBICACION DEL CELULAR (person.patricio). Cuenta tanto 'home' como la
-# zona 'depa', que es el mismo lugar: quedo creada a mano cuando la zona Home
-# de HA todavia apuntaba a otra ciudad.
+# MANDA LA UBICACION DEL CELULAR (person.patricio). Solo cuenta 'home': la zona
+# 'depa', que era el mismo lugar 5 m al lado, se borro el 16-10-2026 y la zona
+# Home quedo con 70 m de radio (ver homeassistant/README.md).
+#
+# OJO: esto solo baja a 'not_home' si el celular puede hablar con HA desde
+# afuera, por Tailscale. Si no llega nada, person.patricio se queda con la
+# ultima ubicacion conocida, que siempre es la casa.
 #
 # El WiFi es solo una RED DE SEGURIDAD, y con una condicion importante: vale
 # mientras el GPS no este diciendo activamente que no estas. Sirve para el caso
@@ -87,7 +91,7 @@ template:
         state: >
           {% set donde = states('person.patricio') %}
           {% set wifi = states('sensor.celu_alonso_wi_fi_connection') | replace('"', '') %}
-          {{ donde in ['home', 'depa']
+          {{ donde == 'home'
              or (donde != 'not_home' and wifi.startswith('MOVISTAR-31A')) }}
 
   # --- El PC de escritorio como un interruptor -------------------------------
