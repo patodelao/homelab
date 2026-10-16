@@ -437,6 +437,13 @@ Los botones se marcan no disponibles cuando el PC está apagado.
 Para encenderlo está `script.encender_pc`, que no es parte del discovery: vive
 en [`homeassistant/scripts.yaml`](../homeassistant/scripts.yaml).
 
+En el panel los dos van juntos en `switch.pc_escritorio`, una plantilla de
+[`configuration.yaml`](../homeassistant/configuration.yaml): prender corre
+`script.encender_pc` y apagar aprieta `button.pieza_pc_escritorio_apagar`. Los
+`entity_id` de los botones llevan `pieza_` adelante (el dispositivo está en el
+área Pieza), al revés que `binary_sensor.pc_escritorio`. Si se renombra el
+dispositivo en la interfaz, HA los renombra y hay que corregir la plantilla.
+
 ## Seguridad
 
 `labo/nodo/pc/cmd` es **el único topic del home-lab que pide credenciales**. El

@@ -226,6 +226,11 @@
     a los diez minutos, porque el unico momento en que se miraba ya habia
     pasado. Ahora tambien se dispara al llegar, y la condicion del sol se
     encarga de que no haga nada de dia.
+
+    Desde el 16-10-2026 manda ademas el interruptor del panel
+    (input_boolean.pieza_luz_automatica): apagado, esto no enciende nada.
+    Prenderlo no enciende la luz en el acto; cuenta desde el proximo
+    atardecer o la proxima llegada.
   triggers:
   - trigger: sun
     event: sunset
@@ -245,6 +250,12 @@
     after_offset: '01:00:00'
   - condition: state
     entity_id: binary_sensor.alguien_en_casa
+    state: 'on'
+  # El interruptor del panel. Va como condicion y no apagando la
+  # automatizacion: asi el modo se lee y se cambia desde la tarjeta de la
+  # pieza, y la automatizacion sigue entera para cuando haya sensor.
+  - condition: state
+    entity_id: input_boolean.pieza_luz_automatica
     state: 'on'
   actions:
   - action: light.turn_on

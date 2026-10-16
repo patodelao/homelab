@@ -18,7 +18,7 @@ Todos son **copias de lo que corre en el servidor**, en
 
 | Archivo | Qué es |
 |---|---|
-| `configuration.yaml` | La base: `binary_sensor.alguien_en_casa`, `sensor.rampa_tira_led`, las frases del asistente, Wake-on-LAN y el baneo por intentos fallidos. |
+| `configuration.yaml` | La base: `binary_sensor.alguien_en_casa`, `sensor.rampa_tira_led`, `switch.pc_escritorio`, el interruptor `input_boolean.pieza_luz_automatica`, las frases del asistente, Wake-on-LAN y el baneo por intentos fallidos. |
 | `automations.yaml` | Copia de las automatizaciones (abajo se explican una por una). |
 | `scripts.yaml` | Las tres escenas (buenas noches, modo peli, modo escritorio), la sirena y el saludo de la tira, y `encender_pc` (Wake-on-LAN, ver [`pc/README.md`](../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)). |
 | `custom_sentences/es/` | Las frases propias que entiende el asistente de voz. |
@@ -37,10 +37,11 @@ igual o HA no arranca. Las escenas de esta casa son scripts.
 
 Dos vistas, con el formato de **secciones** de HA:
 
-- **Casa** — *Living* (ampolleta), *Pieza* (luz de techo y tira LED), *Estado de
-  la casa* (presencia, clima), *Escenas* y *PC escritorio* (su estado y el botón
-  para encenderlo). Cada tarjeta trae el control directo: brillo, temperatura de
-  color, encendido.
+- **Casa** — *Living* (ampolleta), *Pieza* (luz de techo, su *Encendido
+  automático* y tira LED), *Estado de la casa* (presencia, clima), *Escenas* y
+  *PC escritorio* (un interruptor para prenderlo y apagarlo, y *Cancelar
+  apagado*). Cada tarjeta trae el control directo: brillo, temperatura de color,
+  encendido.
 - **Sistema** — salud del servidor (temperatura, CPU, disco, encendido + gráfico
   de 24 h), batería del celular y el listado de automatizaciones para poder
   apagar cualquiera con un clic.
@@ -51,7 +52,7 @@ Dos vistas, con el formato de **secciones** de HA:
 |---|---|---|
 | `living_ampolleta_noche_on` | atardecer + 20 min (nunca antes de las 19:00) · o cuando llega alguien · o cuando la ampolleta recupera WiFi, hasta las 23:00 | Enciende la ampolleta del living **al mínimo y bien cálida** (brillo 1, 2000 K), **solo si hay alguien en casa**. Insiste hasta 6 veces. |
 | `living_ampolleta_noche_off` | 23:00 | La apaga. Insiste 20 minutos, por si en ese momento está sin WiFi. |
-| `pieza_luz_atardecer` | atardecer + 1 h · o cuando llega alguien | Enciende la luz de techo de la pieza, **solo si hay alguien en casa**. |
+| `pieza_luz_atardecer` | atardecer + 1 h · o cuando llega alguien | Enciende la luz de techo de la pieza, **solo si hay alguien en casa** y si está activo *Encendido automático* (`input_boolean.pieza_luz_automatica`, en la tarjeta de la pieza). |
 | `pieza_luz_apagar_2am` | 02:00 | La apaga (por si me quedé dormido con la luz prendida). |
 | `pieza_luz_timer_2h` | lleva 2 h encendida, entre las 02:00 y el mediodía | La apaga. Es el caso "la volví a encender porque sigo despierto". |
 | `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible*, **fuera** de la rampa del atardecer | **De día** hace un barrido de brillo y se apaga sola. **De noche** (ya pasada la rampa) se queda en blanco al máximo. |
@@ -139,6 +140,24 @@ Detalles que no se ven en el YAML:
   la rampa. El acuerdo es el propio sensor: mientras vale más que 0 manda la
   rampa, y fuera de esa ventana vale 0 y el monitor manda como siempre.
 
+- **El encendido automático de la pieza es un interruptor, no la
+  automatización apagada.** `pieza_luz_atardecer` mira
+  `input_boolean.pieza_luz_automatica` como una condición más. Apagado, la luz
+  se prende solo a mano; el apagado de las 02:00 y el timer de 2 h no lo
+  consultan, porque apagar nunca molesta. Prenderlo no enciende la luz en el
+  acto: cuenta desde el próximo atardecer o la próxima llegada.
+
+  Existe porque la presencia no estaba frenando nada (ver *Lo que todavía
+  conviene arreglar*): sin sensor de movimiento, es la forma de que la pieza no
+  se ilumine con el depa vacío. No lleva `initial:`, así HA recuerda el último
+  valor tras un reinicio.
+
+- **`switch.pc_escritorio` no agrega lógica**: es una plantilla que junta lo que
+  ya había. Su estado es `binary_sensor.pc_escritorio`, prender corre
+  `script.encender_pc` y apagar aprieta `button.pieza_pc_escritorio_apagar` (el
+  del agente, con sus 20 s y la sirena). Al prenderlo vuelve a *apagado* hasta
+  que el agente aparece, ~1 min: muestra lo que pasa, no lo que se pidió.
+
 - **La tira LED no tiene sensor de "monitor encendido"**: se alimenta del USB del
   monitor, así que cuando el monitor se apaga la tira queda sin corriente y el
   puente Bluetooth la marca *no disponible*. Volver de *no disponible* **es** la
@@ -214,6 +233,13 @@ estar en la calle de abajo sigue contando como estar en casa. Por eso
 Lo razonable es **borrar la zona `depa`** (Home ya apunta al lugar correcto) y
 bajarle el radio a Home a unos 60-70 m. Va en *Ajustes → Áreas y zonas*. Si se
 borra `depa`, la plantilla sigue funcionando: `home` ya está en la lista.
+
+**Al 16-10-2026 esto ya no es teórico**: en 14 días `person.patricio` no
+reportó `not_home` ni una vez (≈700 cambios, todos `home` o `depa`), y
+`binary_sensor.alguien_en_casa` estuvo en `on` todo el tiempo. O sea, la
+condición "solo si hay alguien en casa" de las luces **no frenó nada**: la luz
+de la pieza se prendía con el depa vacío. De ahí el interruptor de *Encendido
+automático*.
 
 **Entidades fantasma del celular.** Quedaron `sensor.celular_*` (batería, WiFi,
 cargador) sin actualizarse desde el 20-09: son del nombre anterior del

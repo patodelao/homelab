@@ -90,6 +90,54 @@ template:
           {{ donde in ['home', 'depa']
              or (donde != 'not_home' and wifi.startswith('MOVISTAR-31A')) }}
 
+  # --- El PC de escritorio como un interruptor -------------------------------
+  # Un solo control en el panel para prender y apagar. No inventa nada: el
+  # estado es el del agente (binary_sensor.pc_escritorio), prender es
+  # script.encender_pc (Wake-on-LAN) y apagar es apretar el boton que el propio
+  # agente publica por discovery, con sus 20 s de gracia y su sirena.
+  #
+  # Se aprieta el BOTON y no se publica el "apagar" a mano: asi el boton deja
+  # rastro de cuando se apreto, que es lo primero que se mira cuando el PC se
+  # apaga sin que nadie lo haya pedido (ver RETOMAR-EN-EL-PC.md).
+  #
+  # Sin modo optimista, a proposito: al prenderlo el interruptor vuelve a
+  # "apagado" hasta que el agente aparece (~1 min). Muestra lo que pasa, no lo
+  # que se pidio. Tocarlo otra vez mientras tanto no hace nada: el script es
+  # mode single.
+  - switch:
+      - name: "PC escritorio"
+        unique_id: labo_pc_escritorio_interruptor
+        icon: mdi:desktop-tower-monitor
+        state: "{{ is_state('binary_sensor.pc_escritorio', 'on') }}"
+        turn_on:
+          - action: script.turn_on
+            target:
+              entity_id: script.encender_pc
+        turn_off:
+          - action: button.press
+            target:
+              entity_id: button.pieza_pc_escritorio_apagar
+
+# Interruptores del panel que deciden si una automatizacion actua.
+#
+# pieza_luz_automatica: si la luz de techo de la pieza se enciende sola al
+# atardecer (automation pieza_luz_atardecer). Apagado, solo se enciende a mano;
+# el apagado de las 02:00 y el timer de 2 h corren igual, porque apagar nunca
+# molesta.
+#
+# Existe porque la presencia no alcanza: al 16-10-2026, en 14 dias
+# person.patricio no reporto 'not_home' NI UNA VEZ (las zonas de 100 m, ver
+# homeassistant/README.md), asi que "solo si hay alguien en casa" nunca freno
+# nada y la luz se prendia con el depa vacio. Mientras no haya un sensor de
+# movimiento, esto es lo que manda.
+#
+# Sin "initial:" a proposito: con initial, cada reinicio de HA lo pisaria; sin
+# el, HA recuerda el ultimo valor. Al crearse por primera vez arranca apagado.
+input_boolean:
+  pieza_luz_automatica:
+    name: Luz pieza automática
+    icon: mdi:weather-sunset-down
+
 # Encender el PC de escritorio con un paquete magico (script.encender_pc).
 # Sin este bloque no existe la accion wake_on_lan.send_magic_packet.
 #
