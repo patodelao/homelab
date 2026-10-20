@@ -20,6 +20,7 @@ El DP del rele se ve en el mapping de devices.json (codigo "switch_1").
 import json
 import logging
 import os
+import queue
 import time
 
 import paho.mqtt.client as mqtt
@@ -115,7 +116,14 @@ class Switch:
             try:
                 d = tinytuya.OutletDevice(DEV_ID, self.ip, LOCAL_KEY)
                 d.set_version(VERSION)
-                d.set_socketPersistent(True)
+                # Una conexion por consulta, y no un socket persistente. Con el
+                # socket abierto, el interruptor empuja su estado cada vez que
+                # cambia (la pared, o despues de una orden), y tinytuya devuelve
+                # el PRIMER mensaje que encuentra en el socket, no la respuesta
+                # a la pregunta. Cada empujon que nadie leia dejaba las lecturas
+                # una vuelta mas atrasadas: el poll informaba el estado de hace
+                # varios segundos y pisaba el que acababa de pedir HA.
+                d.set_socketPersistent(False)
                 self.dev = d
                 log.info("interruptor Tuya listo (%s, v%s, DP %s)", self.ip, VERSION, DP)
             except Exception as e:
@@ -180,12 +188,16 @@ def main():
         publicado["avail"] = None
         ultimo["pub"] = 0          # y que el heartbeat reponga el estado
 
+    # Las ordenes de HA llegan en el hilo de red de paho, pero las ejecuta el
+    # bucle principal. Antes se escribian ahi mismo, en paralelo con el poll:
+    # una lectura que habia salido ANTES de la orden volvia DESPUES, con el
+    # estado viejo, y apagaba en HA la luz que se acababa de encender.
+    ordenes = queue.Queue()
+
     def on_message(c, userdata, msg):
         cmd = msg.payload.decode(errors="replace").strip().upper()
-        if cmd not in ("ON", "OFF"):
-            return
-        if sw.write(cmd == "ON"):
-            publicar(c, cmd == "ON")      # feedback inmediato; el poll confirma
+        if cmd in ("ON", "OFF"):
+            ordenes.put(cmd == "ON")
 
     # paho 2.x pide declarar la API de callbacks; la 1.x no la conoce.
     try:
@@ -199,6 +211,17 @@ def main():
     cli.loop_start()
 
     while True:
+        # Esperar la orden ES la pausa del poll: si llega una, se atiende al
+        # toque, y la lectura de abajo ya sale despues de escribir.
+        try:
+            pedido = ordenes.get(timeout=POLL_S)
+        except queue.Empty:
+            pedido = None
+        if pedido is not None:
+            log.info("HA pide %s", "ON" if pedido else "OFF")
+            if sw.write(pedido):
+                publicar(cli, pedido)     # feedback inmediato; la lectura confirma
+
         on = sw.read()
         avail = "online" if on is not None else "offline"
         if avail != publicado["avail"]:
@@ -209,7 +232,6 @@ def main():
             if on != ultimo["on"]:
                 log.info("rele -> %s", "ON" if on else "OFF")
             publicar(cli, on)
-        time.sleep(POLL_S)
 
 
 if __name__ == "__main__":

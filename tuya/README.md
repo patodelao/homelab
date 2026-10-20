@@ -81,6 +81,31 @@ para que la vuelta siguiente lo repita. Vale para cualquier puente con Last
 Will: **reconectar no es volver al estado anterior**, porque el broker habló en
 tu nombre mientras no estabas.
 
+### El interruptor de la pieza se desmentía solo
+
+**20-10-2026.** Tocar la luz de techo en el panel la encendía de verdad, el
+botón se ponía en *On*… y a los segundos volvía a *Off* con la luz prendida.
+En el log del puente se veía como `rele -> OFF` repetido varias veces seguidas:
+cada orden de HA era contradicha por la lectura siguiente. Había dos fallas
+juntas:
+
+- **Dos hilos sobre el mismo aparato.** La orden se escribía en el hilo de red
+  de MQTT, en paralelo con el poll. Una lectura que había salido *antes* de la
+  orden volvía *después*, con el estado viejo, y lo publicaba encima.
+- **El socket persistente atrasaba las lecturas.** Con el socket abierto, el
+  interruptor empuja su estado cada vez que cambia (la pared, o al obedecer una
+  orden), y tinytuya devuelve **el primer mensaje que haya en el socket**, no la
+  respuesta a lo que se preguntó. Cada empujón que nadie leía dejaba el poll
+  una vuelta más atrasado: informaba el estado de hace varios segundos.
+
+El arreglo: las órdenes pasan por una cola y las ejecuta el bucle principal
+(nunca hay dos conversaciones con el aparato a la vez, y la lectura sale
+después de escribir), y el interruptor va **sin socket persistente**, una
+conexión por consulta. Con v3.3 eso no cuesta nada: no hay negociación de
+clave de sesión. El log ahora dice también `HA pide ON/OFF`, para distinguir
+las órdenes de lo que lee el poll. La ampolleta (`tuya_bulb.py`) todavía tiene
+la misma estructura.
+
 
 - **La versión del protocolo cambia por dispositivo**: la ampolleta es **3.5** y el
   interruptor **3.3**. No asumir: `tinytuya scan` la informa.
