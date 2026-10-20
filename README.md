@@ -18,7 +18,7 @@ Assistant** y un **broker MQTT**, y los dispositivos de la casa controlados
 | Ampolleta A60 Westinghouse | living | WiFi, Tuya local (v3.5) | `light.ampolleta` | [`tuya/`](tuya) |
 | Interruptor de la luz de arriba | pieza | WiFi, Tuya local (v3.3) | `light.luz_pieza` | [`tuya/`](tuya) |
 | Tira LED ELK-BLEDOM | escritorio | Bluetooth desde el servidor | `light.tira_led` | [`led/`](led) |
-| Nodo relé ESP-01S | *(sin instalar)* | WiFi, MQTT | `light.rele` | [`nodos/esp01_relay/`](nodos/esp01_relay) |
+| Lámpara de escritorio (relé ESP-01S) | escritorio | WiFi, MQTT | `light.lampara_escritorio` | [`nodos/esp01_relay/`](nodos/esp01_relay) |
 | **HomeDeck** (control de escritorio) | escritorio | WiFi, MQTT | nodo `homedeck` | [`nodos/homedeck/`](nodos/homedeck) |
 | **MK-16** (teclado de 16 teclas) | escritorio | Bluetooth clásico desde el servidor | dispositivo `MK-16` | [`teclado/`](teclado) |
 
@@ -65,6 +65,7 @@ llamarse *"DHCP estático"*, *"Reserva de IP"* o *"IP fija por MAC"*:
 | Interruptor pieza | `d0:82:eb:6a:8e:99` | `192.168.1.102` |
 | Ampolleta living | `8e:2d:21:e1:44:71` | `192.168.1.106` |
 | HomeDeck (reloj) | `e4:b0:63:a7:e7:40` | `192.168.1.60` — **fija en el firmware** (`wifi_manager.c`), no depende del router |
+| Relé de la lámpara (ESP-01S) | `50:02:91:de:c8:ec` | `192.168.1.61` — **fija en el firmware** (`include/red_casa.h`), no depende del router |
 
 Al sumar un dispositivo nuevo, agregar su fila acá (el ayudante `nuevo_tuya.py`
 informa la IP y la MAC).

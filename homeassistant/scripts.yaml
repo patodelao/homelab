@@ -15,6 +15,7 @@ buenas_noches:
           - light.ampolleta
           - light.luz_pieza
           - light.tira_led
+          - light.lampara_escritorio
 
 modo_peli:
   alias: Modo peli
@@ -24,7 +25,9 @@ modo_peli:
     - action: light.turn_off
       continue_on_error: true
       target:
-        entity_id: light.luz_pieza
+        entity_id:
+          - light.luz_pieza
+          - light.lampara_escritorio
     - action: light.turn_on
       continue_on_error: true
       target:
@@ -48,7 +51,9 @@ modo_escritorio:
     - action: light.turn_on
       continue_on_error: true
       target:
-        entity_id: light.luz_pieza
+        entity_id:
+          - light.luz_pieza
+          - light.lampara_escritorio
 
 # --- Sirena: el PC esta por apagarse ----------------------------------------
 # Rojo parpadeando en la tira mientras corre la cuenta regresiva de Windows.

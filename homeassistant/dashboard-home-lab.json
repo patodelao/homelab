@@ -75,6 +75,17 @@
             },
             {
               "type": "tile",
+              "entity": "input_boolean.pieza_luz_automatica",
+              "name": "Encendido automático",
+              "features_position": "bottom",
+              "features": [
+                {
+                  "type": "toggle"
+                }
+              ]
+            },
+            {
+              "type": "tile",
               "entity": "light.tira_led",
               "name": "Tira LED",
               "features_position": "bottom",
@@ -89,8 +100,19 @@
               ]
             },
             {
+              "type": "tile",
+              "entity": "light.lampara_escritorio",
+              "name": "Lámpara escritorio",
+              "features_position": "bottom",
+              "features": [
+                {
+                  "type": "toggle"
+                }
+              ]
+            },
+            {
               "type": "markdown",
-              "content": "**Luz de techo:** se enciende 1 h después del atardecer y se apaga a las **02:00**. Si la vuelvo a encender de madrugada, se apaga sola 2 h después.\n\n**Tira LED:** se alimenta del USB del monitor, así que aparece y se enciende **en blanco** cuando prendo el monitor. Si dice *no disponible*, el monitor está apagado."
+              "content": "**Luz de techo:** con *Encendido automático* activo, se enciende 1 h después del atardecer; apagado, solo a mano. Se apaga a las **02:00** siempre, y si la vuelvo a encender de madrugada, se apaga sola 2 h después.\n\n**Tira LED:** se alimenta del USB del monitor, así que aparece y se enciende **en blanco** cuando prendo el monitor. Si dice *no disponible*, el monitor está apagado.\n\n**Lámpara escritorio:** va por el relé WiFi. La apagan *Buenas noches* y *Modo peli*, y la prende *Modo escritorio*."
             }
           ]
         },
@@ -193,26 +215,32 @@
             },
             {
               "type": "tile",
-              "entity": "binary_sensor.pc_escritorio",
+              "entity": "switch.pc_escritorio",
               "name": "PC escritorio",
-              "color": "green"
+              "color": "green",
+              "features_position": "bottom",
+              "features": [
+                {
+                  "type": "toggle"
+                }
+              ]
             },
             {
               "type": "tile",
-              "entity": "script.encender_pc",
-              "name": "Encender PC",
-              "icon": "mdi:power",
+              "entity": "button.pieza_pc_escritorio_cancelar_apagado",
+              "name": "Cancelar apagado",
+              "icon": "mdi:cancel",
               "tap_action": {
                 "action": "perform-action",
-                "perform_action": "script.turn_on",
+                "perform_action": "button.press",
                 "target": {
-                  "entity_id": "script.encender_pc"
+                  "entity_id": "button.pieza_pc_escritorio_cancelar_apagado"
                 }
               }
             },
             {
               "type": "markdown",
-              "content": "**Encender** manda un paquete Wake-on-LAN y espera hasta 3 min a que el PC avise.\n\nEl PC recién aparece como encendido **al iniciar sesión**: si queda en la pantalla de login, prendió igual.\n\nPor voz: **\"prende el PC\"**."
+              "content": "**Encender** manda un paquete Wake-on-LAN; el interruptor se pone verde recién cuando el PC avisa (~1 min, **al iniciar sesión**).\n\n**Apagar** da **20 s** de aviso: Windows muestra su cartel y la tira LED parpadea en rojo. *Cancelar apagado* lo frena.\n\nPor voz: **\"prende el PC\"**."
             }
           ]
         }

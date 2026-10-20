@@ -8,7 +8,7 @@ sería entretenido de armar.
 
 | Equipo | Radio | Estado |
 |---|---|---|
-| ESP-01S + módulo relé | WiFi (sin BT) | firmware listo en [`esp01_relay/`](esp01_relay), sin instalar |
+| ESP-01S + módulo relé | WiFi (sin BT) | ocupado: maneja la [lámpara del escritorio](esp01_relay) |
 | NodeMCU ESP8266 (el viejo nodo *pieza*) | WiFi (sin BT) | libre; sus sensores se fueron a otro proyecto |
 | esp32cam | WiFi + **BT/BLE** | libre; la cámara ya no se usa |
 | ESP32-S3 Waveshare | WiFi + **BT/BLE** | ocupado: es el [HomeDeck](homedeck) |
@@ -70,10 +70,10 @@ Por eso este es el tercero de la lista y no el primero.
   tiene señal floja. Un ESP8266 repitiendo WiFi es lento, inestable y agrega un
   punto de falla más en el medio del camino. Si la ampolleta no llega, la
   solución es acercar el punto de acceso o cambiar la ampolleta de tomacorriente.
-- **Poner el relé ESP-01S "porque está"**. Un relé necesita una carga que
-  justifique cortarle la corriente; hoy las tres luces ya se manejan solas. Vale
-  la pena guardarlo para cuando aparezca algo que de verdad haya que cortar (un
-  ventilador, una bomba, una estufa).
+- **Otro ESP8266 en la red tal cual viene.** El router (Mitrastar WiFi 6) y el
+  ESP8266 en 802.11n no se entienden: el relé perdía la mitad de los paquetes
+  con señal excelente. Cualquier ESP8266 nuevo tiene que arrancar en 802.11g y
+  con la potencia bajada, como [`esp01_relay/`](esp01_relay/README.md#wifi-con-el-router-wifi-6).
 - **Volver a colgar sensores del velador.** Se fueron a otro proyecto; el
   sistema no los echa de menos y volver a instalarlos solo suma cosas que
   mantener.

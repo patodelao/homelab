@@ -33,7 +33,8 @@ Tres capas, de menos a mas trabajo:
 
 1. **Alias en las entidades** (*Ajustes -> Dispositivos -> entidad -> Alias*).
    Las luces tienen: "luz del living", "luz de techo", "luz de arriba", "tira
-   led", "luces del escritorio". Es lo primero que hay que tocar cuando una
+   led", "luces del escritorio", "lámpara", "lámpara del escritorio" (también
+   sin tilde, por si el reconocimiento la omite). Es lo primero que hay que tocar cuando una
    orden no sale: casi siempre es el nombre, no el asistente.
 2. **Frases propias** en [`../homeassistant/custom_sentences/es/casa.yaml`](../homeassistant/custom_sentences/es/casa.yaml).
    HA en espanol solo entiende "enciende" y "apaga"; ahi se agregan las formas
@@ -44,9 +45,9 @@ Tres capas, de menos a mas trabajo:
 
 | Frase | Que hace |
 |---|---|
-| "buenas noches" · "me voy a dormir" · "apaga todo" | apaga las tres luces |
-| "modo peli" · "vamos a ver una peli" | apaga el techo y deja la tira tenue y calida |
-| "modo escritorio" · "me pongo a trabajar" | tira LED en blanco al maximo + luz de techo |
+| "buenas noches" · "me voy a dormir" · "apaga todo" | apaga las cuatro luces |
+| "modo peli" · "vamos a ver una peli" | apaga el techo y la lampara, y deja la tira tenue y calida |
+| "modo escritorio" · "me pongo a trabajar" | tira LED en blanco al maximo + luz de techo + lampara |
 
 Las escenas tambien son botones en el panel (vista *Casa*, seccion *Escenas*).
 

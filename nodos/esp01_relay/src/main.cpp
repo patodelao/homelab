@@ -9,6 +9,7 @@
 //   labo/nodo/<NODE_ID>/ip      -> IP del nodo (para el OTA)         [retain]
 //   labo/nodo/<NODE_ID>/cmd     <- "reset" / "estado"
 //   labo/sensor/<NODE_ID>/rssi|uptime|heap  -> telemetria de salud  [retain]
+//   labo/config/<NODE_ID>/tx_dbm <- potencia WiFi en dBm             [retain]
 //   homeassistant/light/<HA_UID>/config     -> discovery para HA    [retain]
 //
 // Se resincroniza solo: si HA rearranca (publica homeassistant/status = online),
@@ -20,7 +21,8 @@
 //
 // Broker: la Mosquitto del servidor del home-lab (Mac mini, 192.168.1.104),
 // anonima en la LAN. HA corre en esa misma maquina, asi que el nodo se
-// autoanuncia a HA publicando su discovery en homeassistant/.
+// autoanuncia a HA publicando su discovery en homeassistant/. La IP del broker
+// y la fija del nodo (.61) viven en include/red_casa.h.
 //
 // Hardware: en el modulo rele para ESP-01S el rele cuelga de GPIO0 (via un
 // transistor). GPIO0 es TAMBIEN el pin de boot -> hay un "click" inevitable al
@@ -33,6 +35,7 @@
 #include <ESP8266WiFi.h>
 #include <ArduinoOTA.h>
 #include <PubSubClient.h>
+#include "red_casa.h"
 
 // --- Config: EDITAR ANTES DE FLASHEAR --------------------------------------
 //
@@ -51,7 +54,8 @@
 // Identificador del nodo (sin espacios ni '/'). Define topics, hostname y OTA.
 #define NODE_ID   "rele"
 // Nombre lindo que se ve en Home Assistant (podes renombrarlo despues en HA).
-#define HA_NAME   "Rele"
+// De el sale el entity_id: light.lampara_escritorio.
+#define HA_NAME   "Lámpara escritorio"
 // unique_id / identifiers en HA. Estable: NO lo cambies una vez creado.
 #define HA_UID    "labo_rele"
 
@@ -69,8 +73,9 @@
 // --- Hardware --------------------------------------------------------------
 // El rele cuelga de GPIO0 en el modulo para ESP-01S.
 #define RELE_PIN  0
-// Nivel activo del rele. Si al mandar "ON" el rele queda al REVES de lo que dice
-// el Serial, invierte estos dos (RELE_ON = LOW, RELE_OFF = HIGH) y reflashea.
+// Nivel activo del rele. La prueba (pio run -e prueba) lo dice antes de
+// instalar; si aun asi al mandar "ON" el rele queda al REVES de lo que dice el
+// Serial, invierte estos dos (RELE_ON = LOW, RELE_OFF = HIGH) y reflashea.
 #define RELE_ON   HIGH
 #define RELE_OFF  LOW
 
@@ -78,11 +83,9 @@
 #define LED_PIN   2
 
 // --- MQTT ------------------------------------------------------------------
-// Broker: Mosquitto del servidor (Mac mini), anonima en la LAN (ver cabecera).
-// La IP va fija en el firmware, asi que el servidor necesita su reserva DHCP en
-// el router (ver servidor/README.md). Si el nodo no conecta, revisa eso primero.
-#define MQTT_BROKER "192.168.1.104"
-#define MQTT_PORT   1883
+// Broker (MQTT_BROKER / MQTT_PORT): en include/red_casa.h. Anonimo: alcanza para
+// la luz, pero la ACL del broker le niega a los anonimos labo/nodo/+/cmd, asi
+// que el "reset" remoto solo llega si se definen MQTT_USER/MQTT_PASS.
 #ifndef MQTT_USER
 #define MQTT_USER NULL     // anonimo
 #endif
@@ -100,6 +103,14 @@
 #define TOPIC_HEAP   "labo/sensor/" NODE_ID "/heap"
 #define TOPIC_DISC   "homeassistant/light/" HA_UID "/config"
 #define TOPIC_HA     "homeassistant/status"   // HA avisa "online"/"offline" al (re)arrancar
+#define TOPIC_TX     "labo/config/" NODE_ID "/tx_dbm"   // potencia WiFi, retenido (ver abajo)
+
+// Potencia de transmision del WiFi, en dBm (el ESP8266 admite 0 a 20,5). A tope,
+// pegado al router (-39 dBm), el router no le entendia bien. Barrido medido en
+// la placa del rele (20-10-2026, 150 pings c/u): 8 y 11 dBm -> 0 % de perdida,
+// 14 -> 0,7 %, 17 -> 12 %, 20,5 -> 63 %. Se ajusta sin flashear con un retenido
+// en TOPIC_TX; borrarlo vuelve a este valor.
+static const float TX_DBM_DEFAULT = 11.0f;
 
 // Config de MQTT Discovery para HA (luz on/off). name:null -> la entidad hereda
 // el nombre del device y NO se duplica el id (leccion del sensor del PC). Es todo
@@ -108,6 +119,7 @@ static const char DISCOVERY[] =
   "{"
     "\"name\":null,"
     "\"unique_id\":\"" HA_UID "\","
+    "\"icon\":\"mdi:desk-lamp\","
     "\"command_topic\":\"" TOPIC_SET "\","
     "\"state_topic\":\"" TOPIC_STATE "\","
     "\"payload_on\":\"ON\",\"payload_off\":\"OFF\","
@@ -212,6 +224,14 @@ static void on_mqtt(char *topic, byte *payload, unsigned int len) {
     return;
   }
 
+  if (strcmp(topic, TOPIC_TX) == 0) {
+    float dbm = n ? atof(b) : TX_DBM_DEFAULT;    // retenido borrado: el default
+    if (dbm < 0.0f || dbm > 20.5f) return;
+    WiFi.setOutputPower(dbm);
+    Serial.printf("WiFi: potencia %.1f dBm\n", dbm);
+    return;
+  }
+
   if (strcmp(topic, TOPIC_CMD) == 0) {
     Serial.printf("CMD: %s\n", b);
     if (!strcmp(b, "reset") || !strcmp(b, "reiniciar")) {
@@ -230,9 +250,22 @@ static void wifiIniciar() {
   WiFi.mode(WIFI_STA);
   WiFi.persistent(false);
   WiFi.setAutoReconnect(true);
+  // Sin ahorro de energia: con el modem sleep por defecto el radio duerme entre
+  // beacons y lo que llega espera ahi. Medido con la prueba (20-10-2026): el OTA
+  // contestaba con 2,5 s de atraso o nunca, y una orden de HA tardaria lo mismo.
+  // Va enchufado a la corriente, asi que dormir no ahorra nada que importe.
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  // Solo 802.11g: el router de la casa (Mitrastar GPT-2742GX4X5, WiFi 6) y el
+  // ESP8266 negociando 802.11n no se entienden: con -35 dBm perdia la mitad de
+  // los paquetes, tardaba ~30 s en "ver" la red al arrancar y el broker lo
+  // cortaba por keepalive cada 23 s (20-10-2026). Con el router viejo andaba.
+  // Para un rele, la velocidad de 11g sobra.
+  WiFi.setPhyMode(WIFI_PHY_MODE_11G);
+  WiFi.setOutputPower(TX_DBM_DEFAULT);   // hasta que llegue el retenido de TOPIC_TX
   WiFi.hostname(NODE_ID);
+  bool fija = ipFijaSiEsLaCasa(WIFI_SSID);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.printf("WiFi: conectando a \"%s\"...\n", WIFI_SSID);
+  Serial.printf("WiFi: conectando a \"%s\" con %s...\n", WIFI_SSID, fija ? "IP fija " STATIC_IP : "DHCP");
 }
 
 static void wifiMantener() {
@@ -264,6 +297,7 @@ static void mqttAlConectar() {
   mqtt.subscribe(TOPIC_SET);
   mqtt.subscribe(TOPIC_CMD);
   mqtt.subscribe(TOPIC_HA);       // para resincronizar si HA rearranca
+  mqtt.subscribe(TOPIC_TX);       // potencia WiFi (retenido)
 }
 
 static void mqttMantener() {
