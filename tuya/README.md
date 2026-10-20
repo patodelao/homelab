@@ -103,8 +103,21 @@ El arreglo: las órdenes pasan por una cola y las ejecuta el bucle principal
 después de escribir), y el interruptor va **sin socket persistente**, una
 conexión por consulta. Con v3.3 eso no cuesta nada: no hay negociación de
 clave de sesión. El log ahora dice también `HA pide ON/OFF`, para distinguir
-las órdenes de lo que lee el poll. La ampolleta (`tuya_bulb.py`) todavía tiene
-la misma estructura.
+las órdenes de lo que lee el poll.
+
+La ampolleta (`tuya_bulb.py`) tenía la misma estructura y recibió el mismo
+arreglo, con dos detalles propios:
+
+- Es **v3.5**, así que cada conexión nueva negocia una clave de sesión. Son dos
+  mensajes cortos más cada 8 s en la LAN; se prefirió eso a mantener el socket y
+  vaciarlo antes de cada consulta, que depende de jugar con los timeouts de
+  tinytuya por dentro. Las órdenes que llegan juntas (una escena, el deslizador
+  del brillo) se funden y se escriben **una sola vez**.
+- Al probarla apareció otro error, más viejo: la escala del brillo y de la
+  temperatura **se adivinaba por el número** (hasta 255 se tomaba como la escala
+  vieja, 0-255). Un brillo de 157 sobre 1000 (16 %) se leía como 157 sobre 255
+  (62 %), y un blanco cálido de 2200 K volvía a HA como 3300 K. Ahora la escala
+  la dice el DP: `22`/`23` van hasta 1000, y `3`/`4` hasta 255.
 
 
 - **La versión del protocolo cambia por dispositivo**: la ampolleta es **3.5** y el

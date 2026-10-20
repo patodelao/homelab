@@ -25,7 +25,7 @@ import colorsys
 import json
 import logging
 import os
-import time
+import queue
 
 import paho.mqtt.client as mqtt
 import tinytuya
@@ -134,7 +134,15 @@ class Bulb:
     def _connect(self):
         d = tinytuya.BulbDevice(DEV_ID, self.ip, LOCAL_KEY)
         d.set_version(VERSION)
-        d.set_socketPersistent(True)     # mantiene el socket abierto
+        # Una conexion por consulta, igual que en tuya_switch.py. Con el socket
+        # abierto, la ampolleta empuja su estado cada vez que cambia, y
+        # tinytuya devuelve el PRIMER mensaje del socket, no la respuesta a la
+        # pregunta: el poll queda leyendo estados viejos. En la v3.5 cada
+        # conexion negocia una clave de sesion (dos mensajes cortos mas), que
+        # cada 8 s en la LAN no se nota. Mantener el socket y vaciarlo antes de
+        # preguntar saldria mas barato, pero depende de jugar con los timeouts
+        # de tinytuya por dentro.
+        d.set_socketPersistent(False)
         self.dev = d
         log.info("ampolleta Tuya conectada (%s, v%s)", self.ip, VERSION)
 
@@ -218,17 +226,20 @@ def dps_to_state(dps):
     elif mode == "white":
         state["color_mode"] = "color_temp"
 
-    bright = dps.get("22", dps.get("3"))
+    # La escala la dice el DP, no el valor: los nuevos (22, 23) van hasta 1000
+    # y los viejos (3, 4) hasta 255. Hasta el 20-10-2026 se adivinaba por el
+    # numero, y en lo bajo fallaba: brillo 157 de 1000 (16 %) se leia como 157
+    # de 255 (62 %), y HA mostraba la ampolleta mucho mas fuerte de lo que
+    # estaba. La orden siguiente que no trajera brillo lo mandaba asi.
+    bright, escala = (dps["22"], 1000) if "22" in dps else (dps.get("3"), 255)
     if isinstance(bright, int):
-        # Tuya usa 10-1000 (v2) o 25-255 (v1); normalizamos al 0-255 de HA.
-        b = round(bright / 1000 * 255) if bright > 255 else bright
-        state["brightness"] = max(1, min(255, b))
+        # Normalizamos al 0-255 de HA.
+        state["brightness"] = max(1, min(255, round(bright / escala * 255)))
 
-    temp = dps.get("23", dps.get("4"))
+    temp, escala = (dps["23"], 1000) if "23" in dps else (dps.get("4"), 255)
     if isinstance(temp, int):
-        # 0 (calido) .. 1000 (frio)  ->  mireds 500..153
-        t = temp / 1000 if temp > 255 else temp / 255
-        state["color_temp"] = round(500 - t * (500 - 153))
+        # 0 (calido) .. escala (frio)  ->  mireds 500..153
+        state["color_temp"] = round(500 - temp / escala * (500 - 153))
 
     raw = dps.get("24", dps.get("5"))
     if isinstance(raw, str) and len(raw) >= 12:
@@ -274,11 +285,23 @@ def main():
         # reconectar se olvida lo ya dicho y se vuelve a decir todo.
         publicado["avail"] = None
 
+    # Las ordenes de HA llegan en el hilo de red de paho, pero las ejecuta el
+    # bucle principal. Antes se aplicaban ahi mismo, en paralelo con el poll:
+    # una lectura que habia salido ANTES de la orden volvia DESPUES y, al pasar
+    # por dps_to_state, pisaba con el estado viejo el que se acababa de pedir.
+    # (Y mientras se hablaba con la ampolleta, el hilo de MQTT quedaba parado.)
+    ordenes = queue.Queue()
+
     def on_message(c, userdata, msg):
         try:
             cmd = json.loads(msg.payload)
         except Exception:
             return
+        if isinstance(cmd, dict):
+            ordenes.put(cmd)
+
+    def fundir(cmd):
+        """Suma una orden de HA al estado deseado (solo trae lo que cambia)."""
         if "state" in cmd:
             state["state"] = "ON" if str(cmd["state"]).upper() == "ON" else "OFF"
         if "brightness" in cmd:
@@ -292,8 +315,6 @@ def main():
         if "color_temp" in cmd:
             state["color_temp"] = int(cmd["color_temp"])
             state["color_mode"] = "color_temp"
-        bulb.apply()
-        c.publish(T_STATE, state_json(), retain=True)
 
     cli.on_connect = on_connect
     cli.on_message = on_message
@@ -301,6 +322,29 @@ def main():
     cli.loop_start()
 
     while True:
+        # Esperar la orden ES la pausa del poll: si llega una, se atiende al
+        # toque, y la lectura de abajo ya sale despues de escribir.
+        try:
+            cmd = ordenes.get(timeout=POLL_S)
+        except queue.Empty:
+            cmd = None
+        if cmd is not None:
+            # Si llegaron varias juntas (una escena, el deslizador del brillo),
+            # se funden y se escribe una sola vez: el resultado es el mismo.
+            pendientes = [cmd]
+            while not ordenes.empty():
+                pendientes.append(ordenes.get_nowait())
+            for p in pendientes:
+                try:
+                    fundir(p)
+                except (TypeError, ValueError):
+                    # Ahora corre en el bucle principal: un valor raro no
+                    # puede tumbar el puente entero.
+                    log.info("orden rara de HA, se ignora: %s", p)
+            log.info("HA pide %s", state_json())
+            if bulb.apply():
+                cli.publish(T_STATE, state_json(), retain=True)
+
         dps = bulb.status()
         avail = "online" if dps else "offline"
         if avail != publicado["avail"]:
@@ -311,7 +355,6 @@ def main():
             # Refleja en HA lo que se haya cambiado desde la app o la pared.
             dps_to_state(dps)
             cli.publish(T_STATE, state_json(), retain=True)
-        time.sleep(POLL_S)
 
 
 if __name__ == "__main__":
