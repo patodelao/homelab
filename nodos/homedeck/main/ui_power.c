@@ -71,14 +71,8 @@ static bool s_mute = false;      /* silencio manual, no persistido */
 static int  s_night_start = 23;
 static int  s_night_end = 7;
 
-/* Última lectura del acelerómetro, para medir el cambio entre muestras. */
-static float s_pax = 0, s_pay = 0, s_paz = 0;
-static bool  s_have_prev = false;
-
-/* Línea base de rotación: el reposo del giroscopio no es 0 sino su sesgo. Se
- * sigue lentamente para poder exigir umbrales chicos sin falsos despertares. */
-static float s_gyro_base = 0.0f;
-static bool  s_have_base = false;
+/* El detector que despierta la pantalla. */
+static ui_power_mov_t s_mov;
 
 /* --------------------------------- NVS ---------------------------------- */
 
@@ -150,8 +144,7 @@ static void screen_sleep(void)
 {
     if (s_asleep) return;
     s_asleep = true;
-    s_have_prev = false;        /* la referencia de movimiento arranca limpia */
-    s_have_base = false;
+    ui_power_mov_reset(&s_mov); /* la referencia de movimiento arranca limpia */
     bsp_backlight_set(0);
     ESP_LOGI(TAG, "Pantalla apagada");
 }
@@ -179,9 +172,16 @@ void ui_power_inhibit(bool on)
 
 /* -------------------------------- Movimiento ---------------------------- */
 
-static bool motion_detected(void)
+void ui_power_mov_reset(ui_power_mov_t *m)
 {
-    if (!qmi8658_available()) return false;
+    m->hay_previa = false;
+    m->hay_base = false;
+}
+
+float ui_power_mov_nivel(ui_power_mov_t *m, ui_power_sens_t s)
+{
+    if (!qmi8658_available() || s < 0 || s >= UI_POWER_SENS_COUNT) return 0;
+    float nivel = 0;
 
     /* El giroscopio es lo más sensible a que alguien toque el equipo: una
      * rotación mínima se ve acá antes que en la gravedad. Se compara contra la
@@ -190,30 +190,32 @@ static bool motion_detected(void)
     if (qmi8658_read_gyro(&gx, &gy, &gz) == ESP_OK) {
         float rot = fabsf(gx) + fabsf(gy) + fabsf(gz);
 
-        if (!s_have_base) {                 /* primera muestra tras dormirse */
-            s_gyro_base = rot;
-            s_have_base = true;
-        } else if (rot - s_gyro_base > SENS[s_sens].gyro_dps) {
-            return true;
+        if (!m->hay_base) {                 /* primera muestra tras dormirse */
+            m->base = rot;
+            m->hay_base = true;
         } else {
+            nivel = (rot - m->base) / SENS[s].gyro_dps;
             /* Seguimiento lento: solo se adapta cuando está quieto, así una
              * vibración sostenida no termina "normalizándose". */
-            s_gyro_base += 0.05f * (rot - s_gyro_base);
+            if (nivel <= 1.0f) m->base += 0.05f * (rot - m->base);
         }
     }
 
     float ax, ay, az;
-    if (qmi8658_read_accel(&ax, &ay, &az) != ESP_OK) return false;
-
-    if (!s_have_prev) {         /* primera muestra: solo tomar referencia */
-        s_pax = ax; s_pay = ay; s_paz = az;
-        s_have_prev = true;
-        return false;
+    if (qmi8658_read_accel(&ax, &ay, &az) == ESP_OK) {
+        if (m->hay_previa) {                /* la primera solo es referencia */
+            float d = fabsf(ax - m->ax) + fabsf(ay - m->ay) + fabsf(az - m->az);
+            if (d / SENS[s].accel_g > nivel) nivel = d / SENS[s].accel_g;
+        }
+        m->ax = ax; m->ay = ay; m->az = az;
+        m->hay_previa = true;
     }
+    return nivel < 0 ? 0 : nivel;
+}
 
-    float d = fabsf(ax - s_pax) + fabsf(ay - s_pay) + fabsf(az - s_paz);
-    s_pax = ax; s_pay = ay; s_paz = az;
-    return d > SENS[s_sens].accel_g;
+static bool motion_detected(void)
+{
+    return ui_power_mov_nivel(&s_mov, (ui_power_sens_t)s_sens) > 1.0f;
 }
 
 /* --------------------------------- Tick --------------------------------- */
@@ -269,8 +271,7 @@ int ui_power_get_brightness(void) { return s_brightness; }
 void ui_power_set_motion_wake(bool on)
 {
     s_motion_wake = on;
-    s_have_prev = false;
-    s_have_base = false;
+    ui_power_mov_reset(&s_mov);
     settings_save();
 }
 
@@ -280,8 +281,7 @@ void ui_power_set_sensitivity(ui_power_sens_t s)
 {
     if (s < 0 || s >= UI_POWER_SENS_COUNT) return;
     s_sens = (int)s;
-    s_have_prev = false;
-    s_have_base = false;
+    ui_power_mov_reset(&s_mov);
     settings_save();
 }
 

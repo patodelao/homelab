@@ -21,8 +21,8 @@ que no quedó nada de eso: seis herramientas y listo.
 | **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Ver abajo. |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
 | **Servidor** | Salud del Mac mini: temperatura, CPU, disco y encendido, con los mismos umbrales que usa el monitor para alertar. |
-| **Ajustes** | Pantalla (brillo, apagado por inactividad, orientación, despertar al mover), modo noche, red y datos del equipo. Ver abajo. |
-| **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Red*. |
+| **Ajustes** | Pantalla (brillo, apagado, orientación, modo noche), Movimiento (despertar al mover, con la sensibilidad a prueba en vivo), Conexiones (mapa de enlaces, Wi-Fi) y Sistema (memoria, información, reiniciar). Ver abajo. |
+| **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Conexiones*. |
 
 En reposo aparece la pantalla de inicio: hora grande, el anillo de luces en el
 borde y una línea con el estado de la casa. **Un toque** vuelve al menú;
@@ -161,7 +161,7 @@ corriendo, la red, el tiempo encendido, el chip y la memoria (interna y PSRAM
 por separado) — útil para confirmar que el firmware nuevo quedó activo sin
 abrir el monitor serie.
 
-Dos cosas deliberadas:
+Tres cosas deliberadas:
 
 - **Arranca con la red, ANTES que MQTT y sin depender de él.** Si el OTA
   estuviera detrás del broker, un firmware que rompa el cliente MQTT dejaría al
@@ -182,6 +182,35 @@ La clave (`homedeck-ota`) está fija en `ota_server.c` y no pretende ser un
 secreto criptográfico: solo evita reflashear el equipo equivocado con un curl
 distraído. El servidor escucha únicamente en la LAN, la misma frontera que ya
 tiene el broker MQTT.
+
+### Ver y tocar la pantalla desde la computadora
+
+Para revisar un diseño sin tener el reloj enfrente, con la misma clave:
+
+```bash
+curl -o pantalla.bmp "http://192.168.1.60/captura?key=homedeck-ota"
+```
+
+```bash
+curl -X POST "http://192.168.1.60/toque?key=homedeck-ota&x=120&y=120"
+```
+
+- **`GET /captura`** devuelve un BMP de 240×240 de lo que está en pantalla.
+  Sale de una copia de cada envío al panel, guardada en la PSRAM (115 kB). La
+  copia no existe hasta la primera captura, y cada captura obliga a redibujar
+  todo. La imagen sale **como en el vidrio**: con la interfaz girada 180°, sale
+  dada vuelta.
+- **`POST /toque`** simula un dedo: `x,y` es un toque de 90 ms; con
+  `&x2=..&y2=..&ms=..` es un arrastre en línea recta, que sirve para el scroll
+  o, rápido hacia la derecha, para el gesto de volver. Las coordenadas también
+  son del vidrio.
+
+> **Un toque simulado es un toque de verdad.** Así se estrenaron Ajustes el
+> 28-10-2026, y en el camino un arrastre cayó en *Escenas*, activó *Modo
+> trabajo* y prendió tres luces. Otro cayó en la pantalla de reposo justo
+> cuando el menú se durmió (20 s sin tocar), y como era largo, fue el "apagar
+> todo". Antes de cada toque hay que capturar, y hay que actuar antes de que la
+> pantalla cambie sola. Lejos de *Luces*, *Escenas*, *PC* y del reposo.
 
 ## Memoria: 2 MB de PSRAM
 
@@ -306,11 +335,21 @@ pensada para una pantalla redonda:
   en vez de ciclar a ciegas con cada toque. El brillo abre un **arco a pantalla
   completa**, que es el control natural de un display redondo.
 
-Secciones: *Pantalla* (brillo, apagar, orientación, al mover, sensibilidad), *Modo noche*
-(no molestar y su franja), *Red* (Wi-Fi y escáner) y *Equipo* (versión, ranura
-OTA, encendido, red con señal en dBm **y en palabras**, IP, broker, memoria) más
-*Reiniciar*, ahora con confirmación: en una lista que se recorre con el dedo, un
-toque de más no puede costar un reinicio.
+Desde el 28-10-2026 son cuatro secciones, una por cada cosa que tiene el
+reloj. Lo que se mira en vivo se dibuja con anillos, como el resto del reloj:
+
+| Sección | Filas |
+|---|---|
+| *Pantalla* | Brillo (arco), Apagar, Orientación (giroscopio, abajo), **Modo noche**: el switch y la franja en una sola página, con dos rodillos de horas que dan la vuelta, como la franja, que puede cruzar la medianoche. Antes eran dos listas de 24 filas. |
+| *Movimiento* | Al mover (switch) y **Sensibilidad, probándola**: el detector de `ui_power` corre en vivo, con la misma cuenta que despierta la pantalla apagada (`ui_power_mov_nivel`), y un anillo marca el movimiento contra el umbral de la sensibilidad elegida. El umbral es la raya de arriba. Se golpea el escritorio, se ve si alcanza, y se cambia ahí mismo. |
+| *Conexiones* | **Estado**, un mapa: el reloj y la lámpara a los lados del router, el servidor (broker) arriba, y abajo el camino directo por ESP-NOW, que rodea al router. Cada enlace sale verde, rojo, ámbar (conectando) o gris (no se sabe, porque está detrás de un corte). Al tocar un nodo se ve su detalle (IP, dBm en palabras, broker, dBm del directo). Después vienen Wi-Fi (con el SSID) y Redes. |
+| *Sistema* | **Memoria**, en tres anillos: RAM interna, PSRAM y firmware contra su ranura. Cada uno se llena con lo usado, el centro dice lo que queda, y al tocarlo pasa al siguiente. Después **Información** (versión, ranura, encendido, por qué arrancó, IP, chip, ESP-IDF) y *Reiniciar*, con confirmación: en una lista que se recorre con el dedo, un toque de más no puede costar un reinicio. |
+
+Los valores de la lista se refrescan cada segundo, pero solo se redibuja lo que
+cambió (`label_poner`, `color_poner`). Las subpáginas que se mueven solas
+(orientación, sensibilidad, mapa, memoria) llevan su timer en `page_vivir`.
+`page_close` lo suelta junto con la página. Las que se miran sin tocar, como
+mover o girar el reloj, además impiden que la pantalla se apague.
 
 > **Un bug que venía de antes:** el slider de brillo llamaba a
 > `bsp_backlight_set()` directo, saltándose a `ui_power`, que es quien guarda el
@@ -318,7 +357,7 @@ toque de más no puede costar un reinicio.
 > en el siguiente apagado. Ahora pasa por `ui_power_set_brightness()`.
 
 La tool **Wi-Fi sigue saliendo en el menú principal** además de estar en
-*Ajustes → Red*. Que esté en los dos lados es a propósito: es la única vía de
+*Ajustes → Conexiones*. Que esté en los dos lados es a propósito: es la única vía de
 cambiar de red sin reflashear, y una vía de recuperación no se esconde un nivel
 más adentro para que el menú quede prolijo.
 

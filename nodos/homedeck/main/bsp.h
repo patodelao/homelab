@@ -55,6 +55,20 @@ int bsp_backlight_get(void);
 bool bsp_lvgl_lock(int timeout_ms);
 void bsp_lvgl_unlock(void);
 
+/* --- Para probar la interfaz sin tenerla en la mano (ver ota_server.c) --- */
+
+/* Lo que muestra la pantalla, tal como se mandó al panel: BSP_LCD_H_RES x
+ * BSP_LCD_V_RES pixeles RGB565 con los bytes cambiados (LV_COLOR_16_SWAP) y ya
+ * girado si la interfaz está girada. La primera vez reserva la copia en la
+ * PSRAM; cada vez fuerza a redibujar todo y espera ~300 ms. NO llamar con el
+ * lock de LVGL tomado. */
+bool bsp_captura(lv_color_t *dst);
+
+/* Un dedo apretado 'ms' milisegundos que va de (x1,y1) a (x2,y2) en línea
+ * recta, en coordenadas del vidrio. Mismo punto = un toque; distinto = un
+ * arrastre (scroll, o el gesto de volver si es rápido hacia la derecha). */
+void bsp_toque_simulado(int x1, int y1, int x2, int y2, int ms);
+
 #ifdef __cplusplus
 }
 #endif

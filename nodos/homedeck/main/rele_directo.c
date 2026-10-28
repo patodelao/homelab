@@ -359,6 +359,20 @@ void rele_directo_pedir(bool on) { encolar(EV_ORDEN, on); }
 
 void rele_directo_reafirmar(void) { encolar(EV_REAFIRMAR, false); }
 
+void rele_directo_resumen(rele_directo_resumen_t *r)
+{
+    uint32_t v = s_visto;
+    r->vivo = rele_directo_vivo();
+    r->hace_s = v ? (int)((ms() - v) / 1000) : -1;
+#ifdef RELE_DIRECTO_CLAVE
+    r->hay_clave = true;
+    r->rssi = s_rssi;
+#else
+    r->hay_clave = false;
+    r->rssi = 0;
+#endif
+}
+
 int rele_directo_diagnostico(char *buf, size_t len)
 {
 #ifndef RELE_DIRECTO_CLAVE

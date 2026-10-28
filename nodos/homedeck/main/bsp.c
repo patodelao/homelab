@@ -5,6 +5,8 @@
  */
 #include "bsp.h"
 
+#include <string.h>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -74,10 +76,41 @@ static bool notify_lvgl_flush_ready(esp_lcd_panel_io_handle_t io,
     return false;
 }
 
+/* Copia de lo que se mandó al panel, para GET /captura. No existe hasta la
+ * primera captura: antes de eso no cuesta ni memoria ni tiempo. */
+static lv_color_t *s_espejo;
+
 static void lvgl_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_map)
 {
     esp_lcd_panel_handle_t panel = (esp_lcd_panel_handle_t)drv->user_data;
+    if (s_espejo) {
+        int w = area->x2 - area->x1 + 1;
+        for (int y = area->y1; y <= area->y2; y++) {
+            memcpy(&s_espejo[y * BSP_LCD_H_RES + area->x1],
+                   &color_map[(y - area->y1) * w], w * sizeof(lv_color_t));
+        }
+    }
     esp_lcd_panel_draw_bitmap(panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, color_map);
+}
+
+bool bsp_captura(lv_color_t *dst)
+{
+    if (!bsp_lvgl_lock(1000)) return false;
+    if (!s_espejo) {
+        s_espejo = heap_caps_calloc(BSP_LCD_H_RES * BSP_LCD_V_RES, sizeof(lv_color_t),
+                                    MALLOC_CAP_SPIRAM);
+    }
+    if (s_espejo) lv_obj_invalidate(lv_scr_act());   /* lo de arriba también entra */
+    bsp_lvgl_unlock();
+    if (!s_espejo) return false;
+
+    /* Un cuadro completo son ~50 ms de SPI; esto deja que la tarea de LVGL lo
+     * dibuje entero antes de copiarlo. */
+    vTaskDelay(pdMS_TO_TICKS(300));
+    if (!bsp_lvgl_lock(1000)) return false;
+    memcpy(dst, s_espejo, BSP_LCD_H_RES * BSP_LCD_V_RES * sizeof(lv_color_t));
+    bsp_lvgl_unlock();
+    return true;
 }
 
 /* ------------------------- Callbacks del touch ------------------------- */
@@ -88,11 +121,38 @@ static void touch_isr_cb(esp_lcd_touch_handle_t tp)
     if (hp) portYIELD_FROM_ISR();
 }
 
+/* Un toque simulado (POST /toque): se lee como si fuera el dedo, apretado
+ * durante s_sim_total lecturas y yendo en línea recta de un punto al otro. Se
+ * escribe con el lock de LVGL, y la lectura corre adentro de LVGL con el lock:
+ * no se pisan. */
+static int s_sim_n, s_sim_total;
+static int16_t s_sim_x1, s_sim_y1, s_sim_x2, s_sim_y2;
+
+void bsp_toque_simulado(int x1, int y1, int x2, int y2, int ms)
+{
+    if (!bsp_lvgl_lock(1000)) return;
+    s_sim_x1 = x1; s_sim_y1 = y1;
+    s_sim_x2 = x2; s_sim_y2 = y2;
+    s_sim_total = ms / LV_INDEV_DEF_READ_PERIOD;
+    if (s_sim_total < 2) s_sim_total = 2;
+    s_sim_n = s_sim_total;
+    bsp_lvgl_unlock();
+}
+
 static void lvgl_touch_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
     /* Hay un toque en curso: mientras dure, seguimos sondeando para capturar
      * el movimiento y el "release" final. */
     static bool active = false;
+
+    if (s_sim_n > 0) {
+        int k = s_sim_total - s_sim_n--;
+        int d = s_sim_total - 1;
+        data->point.x = s_sim_x1 + (s_sim_x2 - s_sim_x1) * k / d;
+        data->point.y = s_sim_y1 + (s_sim_y2 - s_sim_y1) * k / d;
+        data->state = LV_INDEV_STATE_PRESSED;
+        return;
+    }
 
     uint16_t x[1] = {0}, y[1] = {0};
     uint8_t cnt = 0;

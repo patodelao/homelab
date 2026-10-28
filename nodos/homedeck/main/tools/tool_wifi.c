@@ -141,7 +141,7 @@ const tool_t tool_wifi = {
     .hidden = false,   /* en el HomeDeck sale en el menu: es la unica via de
                         * cambiar de red sin reflashear, y cuando hace falta
                         * suele ser con el reloj a medio andar. Desde el
-                        * 21-09-2026 tambien se llega desde Ajustes > Red; que
+                        * 21-09-2026 tambien se llega desde Ajustes > Conexiones; que
                         * este en los dos lados es a proposito: una via de
                         * recuperacion no se esconde un nivel mas adentro para
                         * que el menu quede prolijo. */

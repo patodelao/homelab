@@ -62,6 +62,22 @@ void ui_power_set_sensitivity(ui_power_sens_t s);
 ui_power_sens_t ui_power_get_sensitivity(void);
 const char *ui_power_sens_name(ui_power_sens_t s);
 
+/* El detector de movimiento, para mirarlo funcionar: Ajustes > Sensibilidad lo
+ * corre en vivo con la misma cuenta que despierta la pantalla, así que lo que
+ * se ve ahí es lo que pasa con la pantalla apagada. Muestrear cada 100 ms, como
+ * el tick: el cambio de aceleración se mide entre una muestra y la siguiente. */
+typedef struct {
+    float ax, ay, az;     /* última aceleración */
+    float base;           /* reposo del giroscopio: su sesgo, no cero */
+    bool hay_previa, hay_base;
+} ui_power_mov_t;
+
+void ui_power_mov_reset(ui_power_mov_t *m);
+
+/* Movimiento medido contra el umbral de la sensibilidad 's': 1.0 es el umbral,
+ * más que eso despierta la pantalla. 0 sin IMU. */
+float ui_power_mov_nivel(ui_power_mov_t *m, ui_power_sens_t s);
+
 /* Segundos de inactividad hasta apagar la pantalla. 0 = no apagar nunca. */
 void ui_power_set_sleep_s(int seconds);
 int  ui_power_get_sleep_s(void);

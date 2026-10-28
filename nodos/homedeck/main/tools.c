@@ -11,7 +11,7 @@ extern const tool_t tool_luces;     /* control de las luces        */
 extern const tool_t tool_escenas;   /* escenas de Home Assistant   */
 extern const tool_t tool_servidor;  /* salud del Mac mini          */
 extern const tool_t tool_pc;        /* apagar el PC de escritorio  */
-extern const tool_t tool_ajustes;   /* pantalla, noche, red, equipo */
+extern const tool_t tool_ajustes;   /* pantalla, movimiento, red, sistema */
 extern const tool_t tool_wifi;      /* elegir red WiFi             */
 extern const tool_t tool_wifiscan;  /* escaner, se abre desde Red  */
 

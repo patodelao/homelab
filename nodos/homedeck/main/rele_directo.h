@@ -53,6 +53,16 @@ bool rele_directo_vivo(void);
  * y la luz no cambia. */
 void rele_directo_reafirmar(void);
 
+/* Lo justo para mostrarlo en pantalla (Ajustes > Enlaces). */
+typedef struct {
+    bool hay_clave;    /* sin RELE_DIRECTO_CLAVE el camino no existe */
+    bool vivo;
+    int hace_s;        /* desde la última respuesta; -1 si nunca contestó */
+    int rssi;          /* de esa respuesta, en dBm */
+} rele_directo_resumen_t;
+
+void rele_directo_resumen(rele_directo_resumen_t *r);
+
 /* JSON con lo que se sabe del camino, para GET /directo. */
 int rele_directo_diagnostico(char *buf, size_t len);
 

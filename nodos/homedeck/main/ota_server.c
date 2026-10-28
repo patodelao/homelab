@@ -4,6 +4,7 @@
 #include "ota_server.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_app_desc.h"
@@ -22,6 +23,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "bsp.h"
 #include "qmi8658.h"
 #include "rele_directo.h"
 #include "ui_notify.h"
@@ -72,9 +74,9 @@ static esp_err_t raiz_get(httpd_req_t *req)
     ip_actual(ip, sizeof(ip));
     wifi_manager_get_ssid(ssid, sizeof(ssid));
 
-    /* La PSRAM que trae el chip adentro se lee de los eFuse, aunque el
-     * firmware no la use (sdkconfig hoy no la habilita). esp_chip_info no
-     * sirve para esto: en el S3 nunca marca CHIP_FEATURE_EMB_PSRAM. */
+    /* La PSRAM que trae el chip adentro se lee de los eFuse: dice lo que hay
+     * aunque no haya arrancado (la fila "memoria" dice si arrancó). esp_chip_info
+     * no sirve para esto: en el S3 nunca marca CHIP_FEATURE_EMB_PSRAM. */
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     uint32_t flash = 0;
@@ -175,6 +177,86 @@ static esp_err_t directo_get(httpd_req_t *req)
     return httpd_resp_send(req, json, n);
 }
 
+/* GET /captura?key=...: la pantalla, en BMP. Para revisar un diseño (o sacar
+ * una foto para el README) sin tener el reloj enfrente. Con la clave del OTA:
+ * dice lo que hay en pantalla, y eso puede ser la clave del WiFi (tool QR). */
+static esp_err_t captura_get(httpd_req_t *req)
+{
+    if (!clave_ok(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "clave incorrecta");
+        return ESP_FAIL;
+    }
+    const int W = BSP_LCD_H_RES, H = BSP_LCD_V_RES;
+    lv_color_t *px = heap_caps_malloc(W * H * sizeof(lv_color_t), MALLOC_CAP_SPIRAM);
+    if (!px || !bsp_captura(px)) {
+        free(px);
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "sin memoria para la copia");
+        return ESP_FAIL;
+    }
+
+    /* BMP de 16 bits (RGB565 con mascaras), de arriba hacia abajo (alto
+     * negativo). 240 px * 2 bytes ya es multiplo de 4: las filas no llevan
+     * relleno. */
+    uint8_t cab[66] = { 'B', 'M' };
+    uint32_t datos = W * H * 2;
+    #define LE32(o, v) do { uint32_t _v = (v); cab[o] = _v; cab[o + 1] = _v >> 8; \
+                            cab[o + 2] = _v >> 16; cab[o + 3] = _v >> 24; } while (0)
+    LE32(2, sizeof(cab) + datos);
+    LE32(10, sizeof(cab));
+    LE32(14, 40);
+    LE32(18, W);
+    LE32(22, (uint32_t)-H);
+    cab[26] = 1;                  /* planos */
+    cab[28] = 16;                 /* bits por pixel */
+    cab[30] = 3;                  /* BI_BITFIELDS */
+    LE32(34, datos);
+    LE32(54, 0xF800);             /* rojo */
+    LE32(58, 0x07E0);             /* verde */
+    LE32(62, 0x001F);             /* azul */
+    #undef LE32
+
+    httpd_resp_set_type(req, "image/bmp");
+    esp_err_t err = httpd_resp_send_chunk(req, (const char *)cab, sizeof(cab));
+    uint8_t fila[BSP_LCD_H_RES * 2];
+    for (int y = 0; y < H && err == ESP_OK; y++) {
+        /* En memoria van como al panel, el byte alto primero; BMP los quiere al
+         * reves. */
+        const uint8_t *src = (const uint8_t *)&px[y * W];
+        for (int i = 0; i < W * 2; i += 2) { fila[i] = src[i + 1]; fila[i + 1] = src[i]; }
+        err = httpd_resp_send_chunk(req, (const char *)fila, sizeof(fila));
+    }
+    free(px);
+    if (err == ESP_OK) err = httpd_resp_send_chunk(req, NULL, 0);
+    return err;
+}
+
+/* POST /toque?key=...&x=..&y=..[&x2=..&y2=..][&ms=..]: un dedo simulado (ver
+ * bsp_toque_simulado). Con /captura alcanza para recorrer la interfaz desde la
+ * computadora. Sin x2/y2 es un toque de 90 ms en (x,y). */
+static esp_err_t toque_post(httpd_req_t *req)
+{
+    if (!clave_ok(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "clave incorrecta");
+        return ESP_FAIL;
+    }
+    char query[96], v[8];
+    httpd_req_get_url_query_str(req, query, sizeof(query));
+    int x = -1, y = -1, x2, y2, ms = 90;
+    if (httpd_query_key_value(query, "x", v, sizeof(v)) == ESP_OK) x = atoi(v);
+    if (httpd_query_key_value(query, "y", v, sizeof(v)) == ESP_OK) y = atoi(v);
+    if (x < 0 || y < 0 || x >= BSP_LCD_H_RES || y >= BSP_LCD_V_RES) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "falta x,y dentro de la pantalla");
+        return ESP_FAIL;
+    }
+    x2 = x; y2 = y;
+    if (httpd_query_key_value(query, "x2", v, sizeof(v)) == ESP_OK) x2 = atoi(v);
+    if (httpd_query_key_value(query, "y2", v, sizeof(v)) == ESP_OK) y2 = atoi(v);
+    if (httpd_query_key_value(query, "ms", v, sizeof(v)) == ESP_OK) ms = atoi(v);
+    if (ms > 3000) ms = 3000;
+    bsp_toque_simulado(x, y, x2, y2, ms);
+    return httpd_resp_sendstr(req, "ok\n");
+}
+
 static void reiniciar_task(void *arg)
 {
     (void)arg;
@@ -266,10 +348,14 @@ void ota_server_start(void)
     httpd_uri_t upd  = { .uri = "/update", .method = HTTP_POST, .handler = update_post };
     httpd_uri_t imu  = { .uri = "/imu", .method = HTTP_GET, .handler = imu_get };
     httpd_uri_t dir  = { .uri = "/directo", .method = HTTP_GET, .handler = directo_get };
+    httpd_uri_t cap  = { .uri = "/captura", .method = HTTP_GET, .handler = captura_get };
+    httpd_uri_t toq  = { .uri = "/toque", .method = HTTP_POST, .handler = toque_post };
     httpd_register_uri_handler(s_server, &raiz);
     httpd_register_uri_handler(s_server, &upd);
     httpd_register_uri_handler(s_server, &imu);
     httpd_register_uri_handler(s_server, &dir);
+    httpd_register_uri_handler(s_server, &cap);
+    httpd_register_uri_handler(s_server, &toq);
 
     ESP_LOGI(TAG, "OTA escuchando en el puerto 80 (POST /update?key=...)");
 }
