@@ -281,10 +281,10 @@ void ui_home_show(void)
         /* La cara al centro y la hora arriba, mas chica. El icono del WiFi no
          * hace falta: sin red, la cara lo dice ("?"). */
         s_icono_wifi = NULL;
-        s_fecha = etiqueta(UI_FONT_TEXT, UI_TITLE, -98);    /* mie, sab */
-        s_hora = etiqueta(&lv_font_montserrat_28, UI_TEXT, -74);
-        mascota_crear(s_scr, -2);
-        s_resumen = etiqueta(UI_FONT_TEXT, UI_MUTED, 60);   /* sin conexion */
+        s_fecha = etiqueta(UI_FONT_TEXT, UI_TITLE, -101);   /* mie, sab */
+        s_hora = etiqueta(&lv_font_montserrat_28, UI_TEXT, -78);
+        mascota_crear(s_scr, -6);
+        s_resumen = etiqueta(UI_FONT_TEXT, UI_MUTED, 54);   /* sin conexion */
     } else {
         s_icono_wifi = lv_label_create(s_scr);
         lv_label_set_text(s_icono_wifi, LV_SYMBOL_WIFI);
@@ -296,7 +296,9 @@ void ui_home_show(void)
         s_resumen = etiqueta(UI_FONT_TEXT, UI_MUTED, 56);
     }
 
-    s_pista = etiqueta(&lv_font_montserrat_14, UI_DIM, s_con_mascota ? 81 : 78);
+    /* Con la mascota, la pista va donde el circulo todavia es ancho: mas
+     * abajo, "manten para apagar" se monta en el anillo. */
+    s_pista = etiqueta(&lv_font_montserrat_14, UI_DIM, s_con_mascota ? 72 : 78);
     lv_label_set_text(s_pista, "manten para apagar");
     lv_obj_add_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
 

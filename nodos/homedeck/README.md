@@ -220,7 +220,8 @@ curl -X POST "http://192.168.1.60/toque?key=homedeck-ota&x=120&y=120"
 - **`POST /mascota?gesto=nombre`** le pone una cara 4 s: `neutra`, `contenta`,
   `feliz`, `sorpresa`, `curiosa`, `mareada`, `sueno`, `dormida`, `preocupada`,
   `perdida` o `alerta`. Así se ve cada una sin esperar a que el servidor
-  caliente o se corte la red.
+  caliente o se corte la red. Con `&piel=sushi|rana_sushi|capibara|apagada` cambia
+  de mascota, como en Ajustes, y queda guardado.
 
 > **Un toque simulado es un toque de verdad.** Así se estrenaron Ajustes el
 > 28-10-2026, y en el camino un arrastre cayó en *Escenas*, activó *Modo
@@ -410,10 +411,52 @@ también se pueden tocar.
 
 ## La mascota
 
-La pantalla de reposo tiene una cara (`mascota.c`): la pantalla redonda es su
-cabeza. Tiene ojos con pupila y brillo, boca, cejas, rubor, una gota de sudor y
-un cartelito (`z`, `?`, `!`). Se apaga en *Ajustes → Pantalla → Mascota*, y el
-reposo vuelve a la hora grande de antes.
+La pantalla de reposo tiene una mascota (`mascota.c`), y hay tres para elegir
+en *Ajustes → Pantalla → Mascota*, todas kawaii y con contorno grueso:
+
+| Mascota | |
+|---|---|
+| **Sushi** | un nigiri de salmón, con vetas de grasa y una tira de nori que lo cruza como un cinturón; la cara va en el arroz |
+| **Rana sushi** | una rana echada sobre el nigiri, abrazándolo con los bracitos; la tira de nori pasa por debajo de ella |
+| **Capibara** | un capibara con una mandarina en la cabeza: cabeza cuadrada, nariz ancha y oscura, orejitas en las esquinas. Sin hocico claro alrededor de la nariz, porque con eso parecía un oso |
+
+También se puede elegir *Apagada*, y el reposo vuelve a la hora grande de
+antes. El selector muestra la mascota de verdad, viva (parpadea y reacciona),
+con flechas a los costados: lo que se ve es lo que queda, sin botón de "elegir".
+
+**Cuerpo en imagen, cara dibujada.** Cada mascota es un *cuerpo*, una imagen
+dentro del firmware, más dónde va la cara y de qué tamaño (`PIELES` en
+`mascota.c`). La cara no está en la imagen: la dibuja `mascota.c` encima con
+objetos de LVGL. Por eso las tres tienen todos los gestos sin dibujar cada uno.
+Lo que cambia por mascota: la posición de ojos, boca y mejillas, la escala (la
+rana sushi tiene la cara a 55 %), si los ojos llevan brillo (el sushi sí; la
+rana y el capibara son puntos lisos, como en el dibujo que sirvió de
+referencia), el color de las mejillas y cuánto se corren los ojos al mirar.
+
+**De dónde salen los cuerpos:**
+
+1. Se dibujan en `arte/<nombre>.svg`, de 200 × 136, que es la caja de la
+   mascota. El contorno se hace con cada forma dos veces: primero agrandada en
+   el color del borde y después su relleno. Así, donde se juntan las
+   protuberancias de la rana o las orejas del capibara con la cabeza, el borde
+   queda continuo.
+2. `python arte/a_lvgl.py` (con el Python de Inkscape, que trae Pillow) los
+   pasa a PNG con Inkscape (en `arte/png/`) y de ahí a
+   `main/mascotas/cuerpo_<nombre>.c`. Cada uno es un `lv_img_dsc_t` RGB565 con
+   opacidad y los bytes cambiados, como espera LVGL con `LV_COLOR_16_SWAP`; el
+   `.c` lo verifica al compilar.
+3. Una mascota nueva es un SVG, una fila en `PIELES` y su `.c` en
+   `CMakeLists.txt`.
+
+Cada cuerpo pesa 80 kB en flash: los tres sumaron 245 kB, y el firmware quedó
+en 1,72 MB de una ranura de 3 MB. Se pensó en guardarlos en el servidor y
+bajarlos al elegir, y se descartó: con tres mascotas, dentro del firmware es más
+simple y no depende de nada.
+
+Historia: el 28-10-2026 la mascota fue primero una cara de ojos grandes,
+después un nigiri dibujado con formas de LVGL, y al final tres con imágenes,
+que permiten el contorno del estilo kawaii. La tercera fue una rana sola, que
+ese mismo día se cambió por el capibara.
 
 Tiene un **ánimo**, que sale de la casa y de la hora y se recalcula cada
 segundo:
@@ -432,7 +475,7 @@ Encima del ánimo van las **reacciones**, que duran unos segundos:
 | Pasa | Reacciona |
 |---|---|
 | se enciende la pantalla, o la levantan tras 20 s quieta | saluda: se sorprende y se alegra, o sonríe con los ojos. Si dormía, abre los ojos un momento y sigue durmiendo |
-| la sacuden o la giran | se marea: las pupilas dan vueltas, cada una para su lado |
+| la sacuden o la giran | se marea: ojos en espiral (`@ @`) y se tambalea de lado a lado |
 | la inclinan | mira hacia donde se la inclina, y vuelve al centro en ~3 s. La referencia la sigue, así que sirve acostada o en la mano |
 | una caricia (pasar el dedo) | ojos `^ ^`, rubor |
 | llega un aviso | lo mira, porque aparece arriba. Si es crítico, alarma con `!` |
@@ -444,10 +487,18 @@ respira (1 px arriba y abajo cada 4 s; dormida, más hondo).
 
 Cómo está hecha:
 
-- **Objetos de LVGL chicos**, sin imágenes: cada gesto redibuja solo la cara,
-  nunca la pantalla entera. Las partes cambian de golpe al cambiar de gesto. Lo
-  continuo (el tamaño del ojo, su apertura, la mirada) se acerca a su objetivo
-  un tramo por cuadro, a 30 cuadros por segundo, y de ahí sale que nada salte.
+- **La cara son objetos de LVGL chicos** encima del cuerpo: cada gesto redibuja
+  solo la mascota, nunca la pantalla entera. Las partes cambian de golpe al
+  cambiar de gesto. Lo continuo (el tamaño del ojo, su apertura, la mirada) se
+  acerca a su objetivo un tramo por cuadro, a 30 cuadros por segundo, y de ahí
+  sale que nada salte. Los ojos kawaii no tienen pupila, así que mirar es correr
+  el ojo entero: 5 px en el sushi, 3 en el capibara y 2 en la rana sushi, que
+  tiene los ojos en las protuberancias.
+- **La composición está medida**: la hora y la fecha suben y la mascota también
+  (`mascota_crear(s_scr, -6)`), para que *"manten para apagar"* quede donde el
+  círculo todavía es ancho; más abajo, se monta sobre el anillo de luces. Los
+  tres dibujos caben entre la hora y esa línea. La rana sushi tuvo que achicarse
+  en vertical: la primera versión tapaba el texto.
 - **Con la pantalla apagada no hace nada**, ni lee el IMU: nadie la ve. Y la
   pantalla se apaga sola a los pocos segundos, así que casi siempre se la ve
   justo al encenderse. Por eso lo primero que hace es saludar.

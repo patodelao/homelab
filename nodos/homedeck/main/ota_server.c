@@ -3,6 +3,7 @@
  */
 #include "ota_server.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <strings.h>
@@ -286,25 +287,52 @@ static esp_err_t toque_post(httpd_req_t *req)
     return httpd_resp_sendstr(req, "ok\n");
 }
 
-/* POST /mascota?key=...&gesto=nombre: le pone ese gesto 4 s (ver mascota.h),
- * para ver cada cara sin esperar a que el servidor caliente o se corte la red.
- * La mascota tiene que estar a la vista: antes, POST /abrir?tool=reposo. */
+/* La piel por su nombre, como sale en Ajustes pero sin mayusculas y con "_"
+ * por los espacios ("rana_sushi"). -1 si no hay. */
+static int piel_por_nombre(const char *n)
+{
+    for (int i = 0; i <= mascota_pieles(); i++) {
+        const char *p = mascota_piel_nombre(i);
+        size_t k = 0;
+        while (p[k] && n[k] && tolower((unsigned char)p[k]) == (n[k] == '_' ? ' ' : tolower((unsigned char)n[k]))) k++;
+        if (!p[k] && !n[k]) return i;
+    }
+    return -1;
+}
+
+/* POST /mascota?key=...&gesto=nombre&piel=nombre: le pone ese gesto 4 s (ver
+ * mascota.h), para ver cada cara sin esperar a que el servidor caliente o se
+ * corte la red; y/o cambia de mascota (sushi, rana_sushi, capibara, apagada), como
+ * en Ajustes: queda guardado. Para el gesto, la mascota tiene que estar a la
+ * vista: antes, POST /abrir?tool=reposo. */
 static esp_err_t mascota_post(httpd_req_t *req)
 {
     if (!clave_ok(req)) {
         httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "clave incorrecta");
         return ESP_FAIL;
     }
-    char query[96], gesto[16] = "";
+    char query[96], gesto[16] = "", piel[16] = "";
     if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
         httpd_query_key_value(query, "gesto", gesto, sizeof(gesto));
+        httpd_query_key_value(query, "piel", piel, sizeof(piel));
+    }
+    int nueva = piel[0] ? piel_por_nombre(piel) : -1;
+    if (piel[0] && nueva < 0) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no hay esa mascota");
+        return ESP_FAIL;
     }
     if (!bsp_lvgl_lock(1000)) {
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "LVGL ocupado");
         return ESP_FAIL;
     }
     ui_power_wake();
-    bool ok = mascota_actuar(gesto);
+    bool ok = true;
+    if (nueva >= 0) {
+        mascota_set_piel(nueva);
+        /* Si el reposo esta a la vista, se rearma con la nueva. */
+        if (ui_home_active()) { ui_home_hide(); ui_home_show(); }
+    }
+    if (gesto[0]) ok = mascota_actuar(gesto);
     bsp_lvgl_unlock();
     if (!ok) {
         httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no hay ese gesto, o la mascota no esta a la vista");

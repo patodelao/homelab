@@ -91,6 +91,8 @@ static lv_obj_t *s_val_mem = NULL;
 static lv_obj_t *s_val_info = NULL;
 static lv_obj_t *s_bright_arc_lbl = NULL;
 static lv_obj_t *s_noche_horas = NULL;   /* los rodillos, para atenuarlos */
+static lv_obj_t *s_val_masc = NULL;
+static bool s_masc_viva;                  /* la subpagina de la mascota la armo */
 
 /* ------------------------------ Utilidades ------------------------------- */
 
@@ -199,6 +201,7 @@ static void refresh_values(void)
         strncat(b, " libres", sizeof(b) - strlen(b) - 1);
         label_poner(s_val_mem, b);
     }
+    if (s_val_masc) label_poner(s_val_masc, mascota_piel_nombre(mascota_piel()));
 }
 
 static void list_timer_cb(lv_timer_t *t) { (void)t; refresh_values(); }
@@ -246,6 +249,7 @@ static void page_close(void)
 {
     if (s_page_timer) { lv_timer_del(s_page_timer); s_page_timer = NULL; }
     if (s_page_inhibe) { ui_power_inhibit(false); s_page_inhibe = false; }
+    if (s_masc_viva) { mascota_destruir(); s_masc_viva = false; }
     if (s_page) { lv_obj_del(s_page); s_page = NULL; }
     s_bright_arc_lbl = NULL;
     s_noche_horas = NULL;
@@ -1255,6 +1259,73 @@ static void page_memoria(lv_event_t *e)
     page_vivir(mem_tick_cb, 1000, false);
 }
 
+/* --- Subpagina: elegir la mascota -----------------------------------------
+ *
+ * La mascota de verdad, viva -parpadea, mira, reacciona si se mueve el reloj-
+ * y flechas a los costados para pasar a la siguiente. Lo que se ve es lo que
+ * queda: no hay "elegir", se guarda al cambiar. Como en el reposo, que no esta
+ * a la vista mientras se mira Ajustes, asi que la mascota es una sola. */
+
+static lv_obj_t *s_masc_nombre, *s_masc_vacia, *s_masc_flecha[2];
+
+static void masc_mostrar(void)
+{
+    int p = mascota_piel();
+    if (s_masc_viva) { mascota_destruir(); s_masc_viva = false; }
+    if (p) {
+        mascota_crear(s_page, -12);
+        s_masc_viva = true;
+        /* La caja de la mascota es casi tan ancha como la pantalla: las
+         * flechas van encima (la caja no toma toques, pero se dibuja). */
+        lv_obj_move_foreground(s_masc_flecha[0]);
+        lv_obj_move_foreground(s_masc_flecha[1]);
+    }
+    if (p) lv_obj_add_flag(s_masc_vacia, LV_OBJ_FLAG_HIDDEN);
+    else   lv_obj_clear_flag(s_masc_vacia, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(s_masc_nombre, mascota_piel_nombre(p));
+}
+
+static void masc_flecha_cb(lv_event_t *e)
+{
+    int n = mascota_pieles() + 1;   /* con "Apagada" */
+    int d = (int)(intptr_t)lv_event_get_user_data(e);
+    mascota_set_piel((mascota_piel() + d + n) % n);
+    masc_mostrar();
+}
+
+static lv_obj_t *masc_flecha(lv_obj_t *p, int lado)
+{
+    lv_obj_t *b = lv_btn_create(p);
+    lv_obj_set_size(b, 36, 36);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(UI_BTN), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(UI_BTN_PRESS), LV_STATE_PRESSED);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_align(b, LV_ALIGN_CENTER, lado * 100, -12);
+    lv_obj_add_event_cb(b, masc_flecha_cb, LV_EVENT_CLICKED, (void *)(intptr_t)lado);
+    lv_obj_t *l = lv_label_create(b);
+    lv_label_set_text(l, lado < 0 ? LV_SYMBOL_LEFT : LV_SYMBOL_RIGHT);
+    lv_obj_center(l);
+    return b;
+}
+
+static void page_mascota(lv_event_t *e)
+{
+    (void)e;
+    lv_obj_t *p = page_create(NULL);
+
+    s_masc_vacia = etiqueta(p, UI_FONT_TEXT, UI_DIM, "el reposo con\nla hora grande");
+    lv_obj_set_style_text_align(s_masc_vacia, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_masc_vacia, LV_ALIGN_CENTER, 0, -14);
+
+    s_masc_nombre = etiqueta(p, UI_FONT_TEXT, UI_TEXT, "");
+    lv_obj_align(s_masc_nombre, LV_ALIGN_CENTER, 0, 62);
+
+    s_masc_flecha[0] = masc_flecha(p, -1);
+    s_masc_flecha[1] = masc_flecha(p, 1);
+    masc_mostrar();
+}
+
 /* --- Subpagina: datos del equipo ----------------------------------------- */
 
 static void info_linea(lv_obj_t *list, const char *nombre, const char *valor)
@@ -1373,13 +1444,6 @@ static void page_reiniciar(lv_event_t *e)
 }
 
 /* -------------------------------- Callbacks ------------------------------ */
-
-/* La mascota se dibuja en el reposo, que no esta abierto mientras se mira
- * esta lista: el cambio se ve la proxima vez que aparezca. */
-static void mascota_sw_cb(lv_event_t *e)
-{
-    mascota_set_activa(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
-}
 
 static void motion_sw_cb(lv_event_t *e)
 {
@@ -1512,8 +1576,8 @@ static void ajustes_open(lv_obj_t *parent)
     c = card_create(LV_SYMBOL_BELL, 0x6C7BD8, "Modo noche", true, page_noche, NULL);
     s_val_night = card_value(c);
 
-    c = card_create(LV_SYMBOL_IMAGE, 0xFF7A9A, "Mascota", false, NULL, NULL);
-    card_switch(c, mascota_activa(), mascota_sw_cb);
+    c = card_create(LV_SYMBOL_IMAGE, 0x9DBE7C, "Mascota", true, page_mascota, NULL);
+    s_val_masc = card_value(c);
 
     header_create("Movimiento");
 
@@ -1561,7 +1625,7 @@ static void ajustes_close(void)
     s_list = NULL;
     s_val_bright = s_val_sleep = s_val_sens = s_motion_sw = NULL;
     s_val_night = s_val_rot = NULL;
-    s_val_estado = s_val_red = s_val_mem = s_val_info = NULL;
+    s_val_estado = s_val_red = s_val_mem = s_val_info = s_val_masc = NULL;
     s_bright_arc_lbl = NULL;
     s_opt_apply = NULL;
 }

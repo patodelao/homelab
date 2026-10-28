@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rana echada sobre un nigiri de salmon, abrazandolo. Solo el cuerpo: la
+     cara la dibuja mascota.c encima. Caja de 200x136; el centro (100,68) es el
+     centro de la mascota. De atras hacia adelante: arroz, salmon, la tira de
+     nori, la rana (que tapa el principio de la tira) y sus bracitos, colgando
+     sobre el salmon. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="136" viewBox="0 0 200 136">
+  <!-- arroz -->
+  <rect x="31" y="78" width="138" height="40" rx="20" fill="#2A201C"/>
+  <rect x="34" y="81" width="132" height="34" rx="17" fill="#FFF7EC"/>
+  <rect x="44" y="104" width="8" height="4" rx="2" fill="#EFE3CF"/>
+  <rect x="146" y="102" width="8" height="4" rx="2" fill="#EFE3CF"/>
+  <!-- salmon -->
+  <rect x="21" y="62" width="158" height="36" rx="18" fill="#2A201C"/>
+  <rect x="24" y="65" width="152" height="30" rx="15" fill="#FF8A5C"/>
+  <g stroke="#FFD2BE" stroke-width="4" stroke-linecap="round">
+    <line x1="42" y1="70" x2="36" y2="89"/>
+    <line x1="166" y1="70" x2="160" y2="89"/>
+    <line x1="84" y1="84" x2="81" y2="91"/>
+    <line x1="122" y1="84" x2="119" y2="91"/>
+  </g>
+  <!-- nori -->
+  <rect x="86" y="60" width="28" height="60" rx="7" fill="#2A201C"/>
+  <rect x="89" y="63" width="22" height="54" rx="5" fill="#1E3B2C"/>
+  <rect x="94" y="80" width="3" height="32" rx="1.5" fill="#356B4E"/>
+  <!-- la rana: contorno y despues relleno -->
+  <circle cx="77" cy="28" r="18" fill="#2A201C"/>
+  <circle cx="123" cy="28" r="18" fill="#2A201C"/>
+  <ellipse cx="100" cy="52" rx="49" ry="30" fill="#2A201C"/>
+  <circle cx="77" cy="28" r="15" fill="#9DBE7C"/>
+  <circle cx="123" cy="28" r="15" fill="#9DBE7C"/>
+  <ellipse cx="100" cy="52" rx="46" ry="27" fill="#9DBE7C"/>
+  <!-- bracitos sobre el salmon -->
+  <ellipse cx="66" cy="79" rx="15" ry="10" fill="#2A201C"/>
+  <ellipse cx="134" cy="79" rx="15" ry="10" fill="#2A201C"/>
+  <ellipse cx="66" cy="79" rx="12" ry="7" fill="#9DBE7C"/>
+  <ellipse cx="134" cy="79" rx="12" ry="7" fill="#9DBE7C"/>
+</svg>
