@@ -29,9 +29,11 @@
 #include "ui_menu.h"
 #include "ui_notify.h"
 #include "ui_power.h"
+#include "ui_rotacion.h"
 #include "ui_theme.h"
 #include "wifi_manager.h"
 #include "mqtt_hub.h"
+#include "qmi8658.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -65,6 +67,7 @@ static lv_obj_t *s_val_sens = NULL;
 static lv_obj_t *s_motion_sw = NULL;
 static lv_obj_t *s_val_night = NULL;
 static lv_obj_t *s_night_sw = NULL;
+static lv_obj_t *s_val_rot = NULL;
 static lv_obj_t *s_bright_arc_lbl = NULL;
 
 /* ---------------------------- Textos de valor ---------------------------- */
@@ -82,6 +85,12 @@ static void refresh_values(void)
     if (s_val_bright) lv_label_set_text_fmt(s_val_bright, "%d %%", ui_power_get_brightness());
     if (s_val_sleep)  { fmt_sleep(ui_power_get_sleep_s(), b, sizeof(b)); lv_label_set_text(s_val_sleep, b); }
     if (s_val_sens)   lv_label_set_text(s_val_sens, ui_power_sens_name(ui_power_get_sensitivity()));
+    /* "grados" y no "°": el valor va en montserrat 14, que no trae el signo. */
+    if (s_val_rot) {
+        int g = ui_rotacion_get();
+        if (g) lv_label_set_text_fmt(s_val_rot, "%d grados", g);
+        else   lv_label_set_text(s_val_rot, "Normal");
+    }
 
     if (s_val_sens) {
         /* Sin despertar por movimiento, la sensibilidad no aplica. */
@@ -136,8 +145,11 @@ static void list_scroll_cb(lv_event_t *e)
 
 /* ------------------------------ Subpaginas ------------------------------- */
 
+static void ori_soltar(void);
+
 static void page_close(void)
 {
+    ori_soltar();      /* si la abierta era la orientacion, su timer se va */
     if (s_page) { lv_obj_del(s_page); s_page = NULL; }
     s_bright_arc_lbl = NULL;
     refresh_values();
@@ -157,7 +169,9 @@ static void page_back_cb(lv_event_t *e) { (void)e; page_close(); }
  * arco enorme con el porcentaje en el medio: un encabezado ahi solo chocaria
  * con el borde del arco).
  */
-static lv_obj_t *page_create(const char *title)
+/* El overlay a secas, sin titulo ni volver: para la pagina que necesita el
+ * borde entero (la orientacion), y la base de todas las demas. */
+static lv_obj_t *page_base(void)
 {
     if (s_page) page_close();
 
@@ -168,6 +182,12 @@ static lv_obj_t *page_create(const char *title)
     lv_obj_set_style_bg_color(s_page, lv_color_hex(UI_BG), 0);
     lv_obj_set_style_bg_opa(s_page, LV_OPA_COVER, 0);
     lv_obj_clear_flag(s_page, LV_OBJ_FLAG_SCROLLABLE);
+    return s_page;
+}
+
+static lv_obj_t *page_create(const char *title)
+{
+    page_base();
 
     if (title) {
         lv_obj_t *t = lv_label_create(s_page);
@@ -236,6 +256,276 @@ static void page_brightness(lv_event_t *e)
     lv_obj_set_style_text_color(s_bright_arc_lbl, lv_color_hex(UI_TEXT), 0);
     lv_label_set_text_fmt(s_bright_arc_lbl, "%d%%", ui_power_get_brightness());
     lv_obj_align(s_bright_arc_lbl, LV_ALIGN_CENTER, 0, -14);
+}
+
+/* --- Subpagina: orientacion (el giroscopio) -------------------------------
+ *
+ * Se gira el reloj y la burbuja del anillo sigue apuntando hacia arriba, como
+ * la aguja de una brujula: la marca que le queda debajo es el giro que
+ * necesita la interfaz para quedar derecha. "Fijar" lo aplica, redondeado a la
+ * marca mas cercana. Las marcas tambien se pueden tocar.
+ *
+ * Giroscopio y no gravedad: el reloj vive acostado en el escritorio, y
+ * acostado la gravedad cae derecho a traves de la pantalla y no dice hacia que
+ * lado mira. La velocidad de giro alrededor del eje de la pantalla si lo dice,
+ * este parado o acostado: se integra mientras la pagina esta abierta,
+ * partiendo del giro que ya tiene la interfaz.
+ *
+ * Las marcas van fijas al VIDRIO (sin girar: 0 arriba, 90 a la derecha) y se
+ * dibujan restando el giro puesto. Por eso la marca de arriba es siempre la
+ * que esta puesta, y al girar el reloj la que sube a lo mas alto es la nueva.
+ */
+
+#define ORI_R_ANILLO   108     /* radio del anillo, de los puntos y de la burbuja */
+#define ORI_R_MARCA     84     /* radio de las etiquetas 0/90/180/270 */
+#define ORI_MUESTRA_MS  20     /* 50 Hz: la burbuja se mueve suave */
+#define ORI_ZONA_MUERTA 1.5f   /* dps: menos que esto es ruido del sensor, no giro */
+#define ORI_SESGO_N     16     /* muestras para medir el sesgo al abrir (~0,3 s) */
+
+/* El eje Z del QMI8658 apunta HACIA ADENTRO de la pantalla: acostado boca
+ * arriba el acelerometro marca az = -1 g (medido por GET /imu el 27-10-2026).
+ * Por la regla de la mano derecha, entonces, gz > 0 es un giro horario visto
+ * de frente. Si la burbuja acompañara al giro en vez de quedarse arriba, es
+ * este signo. */
+#define ORI_SIGNO_GZ    1.0f
+
+static lv_timer_t *s_ori_timer;
+static lv_obj_t *s_ori_burbuja, *s_ori_num, *s_ori_grado;
+static lv_obj_t *s_ori_marca[4], *s_ori_punto[4];
+static float s_ori_theta;          /* giro que necesita la interfaz, en grados */
+static int64_t s_ori_t_us;
+static float s_ori_sesgo, s_ori_suma, s_ori_min, s_ori_max;
+static int s_ori_sesgo_n;
+static int s_ori_marca_vista, s_ori_num_visto;
+static lv_coord_t s_ori_bx, s_ori_by;
+
+static void ori_soltar(void)
+{
+    if (!s_ori_timer) return;
+    lv_timer_del(s_ori_timer);
+    s_ori_timer = NULL;
+    ui_power_inhibit(false);           /* en par con el de page_orientacion */
+    s_ori_burbuja = s_ori_num = s_ori_grado = NULL;
+    for (int k = 0; k < 4; k++) s_ori_marca[k] = s_ori_punto[k] = NULL;
+}
+
+/* Ubica un objeto sobre un circulo: 'grados' en el marco de la interfaz,
+ * medidos en sentido horario desde arriba. */
+static void ori_polar(lv_obj_t *o, int radio, float grados)
+{
+    float a = grados * (float)M_PI / 180.0f;
+    lv_obj_align(o, LV_ALIGN_CENTER, (lv_coord_t)lroundf(radio * sinf(a)),
+                 (lv_coord_t)lroundf(-radio * cosf(a)));
+}
+
+static lv_obj_t *ori_punto(lv_obj_t *p, float grados, int d, uint32_t color)
+{
+    lv_obj_t *o = lv_obj_create(p);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, d, d);
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    ori_polar(o, ORI_R_ANILLO, grados);
+    return o;
+}
+
+static int ori_marca_de(float theta)
+{
+    return ((int)lroundf(theta) + 45) / 90 % 4;
+}
+
+/* Corre a 50 Hz, asi que solo toca lo que cambio: mover la burbuja o
+ * reescribir el numero invalida su area aunque quede igual. */
+static void ori_pintar(void)
+{
+    if (!s_ori_burbuja) return;
+    s_ori_theta = fmodf(s_ori_theta, 360.0f);
+    if (s_ori_theta < 0) s_ori_theta += 360.0f;
+
+    float a = (s_ori_theta - ui_rotacion_get()) * (float)M_PI / 180.0f;
+    lv_coord_t bx = (lv_coord_t)lroundf(ORI_R_ANILLO * sinf(a));
+    lv_coord_t by = (lv_coord_t)lroundf(-ORI_R_ANILLO * cosf(a));
+    if (bx != s_ori_bx || by != s_ori_by) {
+        s_ori_bx = bx;
+        s_ori_by = by;
+        lv_obj_align(s_ori_burbuja, LV_ALIGN_CENTER, bx, by);
+    }
+
+    int num = (int)lroundf(s_ori_theta) % 360;
+    if (num != s_ori_num_visto) {
+        s_ori_num_visto = num;
+        lv_label_set_text_fmt(s_ori_num, "%d", num);
+        /* El signo va aparte, en la fuente de 16: la montserrat de 48 no lo
+         * trae. Se vuelve a pegar al numero cada vez que este cambia de ancho. */
+        lv_obj_update_layout(s_ori_num);
+        lv_obj_align_to(s_ori_grado, s_ori_num, LV_ALIGN_OUT_RIGHT_TOP, 2, 6);
+    }
+
+    int marca = ori_marca_de(s_ori_theta);
+    if (marca != s_ori_marca_vista) {
+        s_ori_marca_vista = marca;
+        for (int k = 0; k < 4; k++) {
+            lv_obj_t *l = lv_obj_get_child(s_ori_marca[k], 0);
+            lv_obj_set_style_text_color(l, lv_color_hex(k == marca ? UI_TEXT : UI_MUTED), 0);
+            lv_obj_set_style_bg_color(s_ori_punto[k],
+                lv_color_hex(k == marca ? UI_WARN : UI_MUTED), 0);
+        }
+    }
+}
+
+static void ori_tick_cb(lv_timer_t *t)
+{
+    (void)t;
+    int64_t ahora = esp_timer_get_time();
+    float dt = (float)(ahora - s_ori_t_us) / 1e6f;
+    s_ori_t_us = ahora;
+    if (dt > 0.2f) dt = 0.2f;          /* un tiron de LVGL no es un giro */
+
+    float gx, gy, gz;
+    if (!qmi8658_available() || qmi8658_read_gyro(&gx, &gy, &gz) != ESP_OK) return;
+
+    if (s_ori_sesgo_n < ORI_SESGO_N) {
+        /* Primero el sesgo: con el reloj quieto, el giroscopio no marca cero
+         * sino unos pocos dps, y eso integrado hace caminar la burbuja sola.
+         * Recien se toma si las muestras estuvieron parejas: si el reloj ya
+         * venia girando, se usa cero y que lo cubra la zona muerta. */
+        if (s_ori_sesgo_n == 0) s_ori_min = s_ori_max = gz;
+        if (gz < s_ori_min) s_ori_min = gz;
+        if (gz > s_ori_max) s_ori_max = gz;
+        s_ori_suma += gz;
+        if (++s_ori_sesgo_n == ORI_SESGO_N && s_ori_max - s_ori_min < 3.0f) {
+            s_ori_sesgo = s_ori_suma / ORI_SESGO_N;
+        }
+        return;
+    }
+
+    /* El reloj gira en un sentido y la interfaz tiene que girar en el otro
+     * para quedar derecha: de ahi la resta. */
+    float w = gz - s_ori_sesgo;
+    if (fabsf(w) > ORI_ZONA_MUERTA) {
+        s_ori_theta -= ORI_SIGNO_GZ * w * dt;
+        ori_pintar();
+    }
+}
+
+static void ori_marca_cb(lv_event_t *e)
+{
+    s_ori_theta = (float)((int)(intptr_t)lv_event_get_user_data(e) * 90);
+    ori_pintar();
+}
+
+static void ori_fijar_cb(lv_event_t *e)
+{
+    (void)e;
+    int g = ori_marca_de(s_ori_theta) * 90;
+    page_close();
+    ui_rotacion_set(g);
+    refresh_values();
+}
+
+static lv_obj_t *ori_boton(lv_obj_t *p, const char *txt, uint32_t color, int w,
+                           int dx, lv_event_cb_t cb)
+{
+    lv_obj_t *b = lv_btn_create(p);
+    lv_obj_set_size(b, w, 38);
+    lv_obj_align(b, LV_ALIGN_CENTER, dx, 46);
+    lv_obj_set_style_radius(b, 19, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(color), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *l = lv_label_create(b);
+    lv_label_set_text(l, txt);
+    lv_obj_center(l);
+    return l;
+}
+
+static void page_orientacion(lv_event_t *e)
+{
+    (void)e;
+    lv_obj_t *p = page_base();
+    int r0 = ui_rotacion_get();
+
+    lv_obj_t *anillo = lv_arc_create(p);
+    lv_obj_set_size(anillo, 2 * ORI_R_ANILLO + 4, 2 * ORI_R_ANILLO + 4);
+    lv_obj_center(anillo);
+    lv_arc_set_bg_angles(anillo, 0, 360);
+    lv_obj_remove_style(anillo, NULL, LV_PART_KNOB);
+    lv_obj_remove_style(anillo, NULL, LV_PART_INDICATOR);
+    lv_obj_clear_flag(anillo, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_arc_width(anillo, 4, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(anillo, lv_color_hex(UI_LINE), LV_PART_MAIN);
+
+    /* Un punto cada 30°, mas grandes en las cuatro marcas, y la etiqueta de
+     * cada marca hacia adentro. Todo en angulos del vidrio menos el giro
+     * puesto (ver arriba). */
+    for (int i = 0; i < 12; i++) {
+        if (i % 3) ori_punto(p, i * 30 - r0, 6, UI_LINE);
+    }
+    for (int k = 0; k < 4; k++) {
+        s_ori_punto[k] = ori_punto(p, k * 90 - r0, 12, UI_MUTED);
+
+        lv_obj_t *m = lv_obj_create(p);
+        lv_obj_remove_style_all(m);
+        lv_obj_set_size(m, 56, 36);       /* blanco comodo para el dedo */
+        lv_obj_clear_flag(m, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_event_cb(m, ori_marca_cb, LV_EVENT_CLICKED, (void *)(intptr_t)k);
+        ori_polar(m, ORI_R_MARCA, k * 90 - r0);
+        lv_obj_t *l = lv_label_create(m);
+        lv_obj_set_style_text_font(l, UI_FONT_TEXT, 0);    /* el signo de grado */
+        lv_label_set_text_fmt(l, "%d°", k * 90);
+        lv_obj_center(l);
+        s_ori_marca[k] = m;
+    }
+
+    lv_obj_t *pista = lv_label_create(p);
+    lv_obj_set_style_text_font(pista, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(pista, lv_color_hex(UI_DIM), 0);
+    lv_label_set_text(pista, qmi8658_available() ? "gira el reloj" : "toca una marca");
+    lv_obj_align(pista, LV_ALIGN_CENTER, 0, -44);
+
+    s_ori_num = lv_label_create(p);
+    lv_obj_set_style_text_font(s_ori_num, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(s_ori_num, lv_color_hex(UI_TEXT), 0);
+    lv_label_set_text(s_ori_num, "0");
+    lv_obj_align(s_ori_num, LV_ALIGN_CENTER, -4, -4);
+
+    s_ori_grado = lv_label_create(p);
+    lv_obj_set_style_text_font(s_ori_grado, UI_FONT_TEXT, 0);
+    lv_obj_set_style_text_color(s_ori_grado, lv_color_hex(UI_TEXT), 0);
+    lv_label_set_text(s_ori_grado, "°");
+
+    /* Volver y Fijar al centro y no abajo, como en las otras paginas: abajo
+     * esta la marca de 180°. */
+    ori_boton(p, LV_SYMBOL_LEFT, UI_BTN, 60, -38, page_back_cb);
+    lv_obj_t *fl = ori_boton(p, "Fijar", UI_ACCENT, 76, 34, ori_fijar_cb);
+    lv_obj_set_style_text_font(fl, UI_FONT_TEXT, 0);
+
+    /* La burbuja va ultima, para quedar encima del anillo. El borde del color
+     * del fondo la despega de la linea. */
+    s_ori_burbuja = lv_obj_create(p);
+    lv_obj_remove_style_all(s_ori_burbuja);
+    lv_obj_set_size(s_ori_burbuja, 20, 20);
+    lv_obj_set_style_radius(s_ori_burbuja, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s_ori_burbuja, lv_color_hex(UI_WARN), 0);
+    lv_obj_set_style_bg_opa(s_ori_burbuja, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_ori_burbuja, 3, 0);
+    lv_obj_set_style_border_color(s_ori_burbuja, lv_color_hex(UI_BG), 0);
+    lv_obj_clear_flag(s_ori_burbuja, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+
+    s_ori_theta = (float)r0;
+    s_ori_sesgo = s_ori_suma = 0;
+    s_ori_sesgo_n = 0;
+    s_ori_marca_vista = s_ori_num_visto = -1;
+    s_ori_bx = s_ori_by = LV_COORD_MIN;
+    ori_pintar();
+
+    /* Girar el reloj no es tocarlo: sin esto la pantalla se apagaria en medio
+     * de la vuelta. */
+    ui_power_inhibit(true);
+    s_ori_t_us = esp_timer_get_time();
+    s_ori_timer = lv_timer_create(ori_tick_cb, ORI_MUESTRA_MS, NULL);
 }
 
 /* --- Subpaginas de opciones (una lista con check en la elegida) ----------- */
@@ -603,6 +893,9 @@ static void ajustes_open(lv_obj_t *parent)
     c = card_create(LV_SYMBOL_POWER, UI_INFO, "Apagar", true, page_sleep, NULL);
     s_val_sleep = card_value(c);
 
+    c = card_create(LV_SYMBOL_LOOP, 0x1ABC9C, "Orientación", true, page_orientacion, NULL);
+    s_val_rot = card_value(c);
+
     /* Fila con switch: el toggle vive en la fila, no abre subpagina. */
     c = card_create(LV_SYMBOL_REFRESH, UI_OK, "Al mover", false, NULL, NULL);
     s_motion_sw = card_switch(c, ui_power_get_motion_wake(), motion_sw_cb);
@@ -640,7 +933,7 @@ static void ajustes_close(void)
     page_close();
     s_list = NULL;
     s_val_bright = s_val_sleep = s_val_sens = s_motion_sw = NULL;
-    s_val_night = s_night_sw = NULL;
+    s_val_night = s_night_sw = s_val_rot = NULL;
     s_bright_arc_lbl = NULL;
     s_opt_apply = NULL;
 }

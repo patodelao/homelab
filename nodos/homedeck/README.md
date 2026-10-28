@@ -21,7 +21,7 @@ que no quedó nada de eso: seis herramientas y listo.
 | **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Ver abajo. |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
 | **Servidor** | Salud del Mac mini: temperatura, CPU, disco y encendido, con los mismos umbrales que usa el monitor para alertar. |
-| **Ajustes** | Pantalla (brillo, apagado por inactividad, despertar al mover), modo noche, red y datos del equipo. Ver abajo. |
+| **Ajustes** | Pantalla (brillo, apagado por inactividad, orientación, despertar al mover), modo noche, red y datos del equipo. Ver abajo. |
 | **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Red*. |
 
 En reposo aparece la pantalla de inicio: hora grande, el anillo de luces en el
@@ -234,7 +234,7 @@ pensada para una pantalla redonda:
   en vez de ciclar a ciegas con cada toque. El brillo abre un **arco a pantalla
   completa**, que es el control natural de un display redondo.
 
-Secciones: *Pantalla* (brillo, apagar, al mover, sensibilidad), *Modo noche*
+Secciones: *Pantalla* (brillo, apagar, orientación, al mover, sensibilidad), *Modo noche*
 (no molestar y su franja), *Red* (Wi-Fi y escáner) y *Equipo* (versión, ranura
 OTA, encendido, red con señal en dBm **y en palabras**, IP, broker, memoria) más
 *Reiniciar*, ahora con confirmación: en una lista que se recorre con el dedo, un
@@ -249,6 +249,36 @@ La tool **Wi-Fi sigue saliendo en el menú principal** además de estar en
 *Ajustes → Red*. Que esté en los dos lados es a propósito: es la única vía de
 cambiar de red sin reflashear, y una vía de recuperación no se esconde un nivel
 más adentro para que el menú quede prolijo.
+
+## Girar la interfaz: *Ajustes → Orientación*
+
+El reloj se puede apoyar de cualquier lado (según dónde quede el enchufe,
+conviene que el cable salga por otro costado), así que la interfaz entera se
+gira de a 90°: 0, 90, 180 o 270, en sentido horario. Queda guardado en NVS.
+
+Se elige con un **giroscopio**: un anillo con las marcas 0°, 90°, 180° y 270° y
+una burbuja que apunta siempre hacia arriba. Se gira el reloj, la burbuja se
+queda arriba como la aguja de una brújula, y la marca que le queda debajo es el
+giro que necesita la interfaz; **Fijar** aplica la más cercana. Las marcas
+también se pueden tocar.
+
+- **Giroscopio y no gravedad**, porque el reloj vive acostado: acostado, la
+  gravedad cae derecho a través de la pantalla y no dice hacia qué lado mira.
+  Se integra la velocidad de giro alrededor del eje de la pantalla, que sirve
+  parado o acostado, partiendo del giro que ya tiene la interfaz. Al abrir se
+  mide el sesgo del sensor (~0,3 s quieto).
+- **El signo del eje Z** salió de medir: acostado boca arriba el acelerómetro
+  marca `az = -1 g`, o sea que Z apunta hacia adentro de la pantalla y `gz > 0`
+  es un giro horario visto de frente. `GET http://192.168.1.60/imu` devuelve la
+  aceleración cruda en g, para revisarlo sin monitor serie.
+- **Por software** (`sw_rotate` de LVGL) y no con el MADCTL del GC9A01: LVGL
+  gira con la misma cuenta lo que dibuja y lo que lee del touch, así que un
+  toque siempre cae donde se ve el botón. Sin giro no cuesta nada; a 90/270 cada
+  franja se rota y se manda en serie.
+- **Red de seguridad:** el giro guardado se aplica en cada arranque, así que si
+  el arranque anterior terminó en pánico o watchdog, este sale derecho (sin
+  borrar lo guardado). Si dibujar girado colgara el reloj, no quedaría en un
+  bucle de reinicios sin forma de llegar a Ajustes.
 
 ## El anillo de la pantalla de reposo
 

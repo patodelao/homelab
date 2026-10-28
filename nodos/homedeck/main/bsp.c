@@ -315,6 +315,14 @@ void bsp_init(void)
     disp_drv.flush_cb = lvgl_flush_cb;
     disp_drv.draw_buf = &draw_buf;
     disp_drv.user_data = panel;
+    /* La interfaz se puede girar (ui_rotacion). Por software y no con el
+     * MADCTL del GC9A01: asi LVGL gira con la misma cuenta lo que dibuja y lo
+     * que lee del touch (lv_indev.c), y un toque cae siempre donde se ve el
+     * boton. Por hardware habria que acertar a mano la combinacion de espejos
+     * de cada angulo para la pantalla Y para el touch, sin poder verificarlas
+     * sin mirar. Sin giro no cuesta nada; girada 90/270, cada franja se rota y
+     * se manda en serie. */
+    disp_drv.sw_rotate = 1;
     lv_disp_t *disp = lv_disp_drv_register(&disp_drv);
 
     const esp_timer_create_args_t tick_args = {.callback = &lvgl_tick_cb, .name = "lvgl_tick"};

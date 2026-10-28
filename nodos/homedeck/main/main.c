@@ -26,6 +26,7 @@
 #include "ui_menu.h"
 #include "ui_notify.h"
 #include "ui_power.h"
+#include "ui_rotacion.h"
 #include "wifi_manager.h"
 
 static const char *TAG = "homedeck";
@@ -90,6 +91,7 @@ void app_main(void)
     if (bsp_lvgl_lock(-1)) {
         lv_obj_set_style_bg_color(lv_scr_act(), lv_color_hex(0x000814), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(lv_scr_act(), LV_OPA_COVER, LV_PART_MAIN);
+        ui_rotacion_init();                 /* el giro guardado, antes de dibujar */
         ui_notify_init();                   /* avisos flotantes            */
         ui_power_init();                    /* apagar pantalla + gesto     */
         create_main_menu();

@@ -16,6 +16,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "qmi8658.h"
 #include "ui_notify.h"
 #include "wifi_manager.h"
 
@@ -89,6 +90,22 @@ static esp_err_t raiz_get(httpd_req_t *req)
 
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     return httpd_resp_send(req, html, n);
+}
+
+/* GET /imu: la aceleracion cruda del QMI8658, en g. Existe para diagnosticar la
+ * orientacion sin monitor serie: con el reloj parado, el eje que marca ~1 g es
+ * el que apunta hacia arriba. El IMU tiene su propio lock en el bus, asi que
+ * leerlo desde la tarea del servidor no se pisa con el touch. */
+static esp_err_t imu_get(httpd_req_t *req)
+{
+    float ax = 0, ay = 0, az = 0;
+    bool ok = qmi8658_available() && qmi8658_read_accel(&ax, &ay, &az) == ESP_OK;
+    char json[96];
+    int n = snprintf(json, sizeof(json),
+                     "{\"ok\":%s,\"ax\":%.3f,\"ay\":%.3f,\"az\":%.3f}\n",
+                     ok ? "true" : "false", ax, ay, az);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, json, n);
 }
 
 static void reiniciar_task(void *arg)
@@ -180,8 +197,10 @@ void ota_server_start(void)
 
     httpd_uri_t raiz = { .uri = "/", .method = HTTP_GET, .handler = raiz_get };
     httpd_uri_t upd  = { .uri = "/update", .method = HTTP_POST, .handler = update_post };
+    httpd_uri_t imu  = { .uri = "/imu", .method = HTTP_GET, .handler = imu_get };
     httpd_register_uri_handler(s_server, &raiz);
     httpd_register_uri_handler(s_server, &upd);
+    httpd_register_uri_handler(s_server, &imu);
 
     ESP_LOGI(TAG, "OTA escuchando en el puerto 80 (POST /update?key=...)");
 }
