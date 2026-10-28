@@ -37,6 +37,7 @@ idf_component_register(SRCS "main.c"
                             "wifi_manager.c"
                             "mqtt_hub.c"
                             "ha_service.c"
+                            "rele_directo.c"
                             "alert_service.c"
                             "self_node.c"
                             "ota_server.c"
@@ -57,5 +58,7 @@ idf_component_register(SRCS "main.c"
                             "tools/tool_wifi.c"
                             "tools/tool_wifiscan.c"
                             "tools/font_text_16.c"
-                       INCLUDE_DIRS "."
+                       # ../../comun: el formato del camino directo, que
+                       # comparte con el rele (nodos/comun).
+                       INCLUDE_DIRS "." "../../comun"
                        )

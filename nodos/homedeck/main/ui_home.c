@@ -43,21 +43,20 @@ static void apagar_todo_cb(lv_event_t *e)
 {
     (void)e;
 
-    if (!mqtt_hub_connected()) {
-        ui_notify_push("Casa", NOTIFY_WARNING, "Sin conexion MQTT");
-        return;
-    }
-
+    /* Sin broker igual se recorre: la lámpara puede estar al alcance por el
+     * camino directo. */
     int apagadas = 0;
     for (int i = 0; i < HA_LUZ_COUNT; i++) {
         ha_luz_state_t st;
-        if (ha_luz_get((ha_luz_t)i, &st) && st.online && st.on) {
+        if (ha_luz_alcanzable((ha_luz_t)i) && ha_luz_get((ha_luz_t)i, &st) && st.on) {
             ha_luz_set_on((ha_luz_t)i, false);
             apagadas++;
         }
     }
 
-    if (apagadas > 0) {
+    if (apagadas == 0 && !mqtt_hub_connected()) {
+        ui_notify_push("Casa", NOTIFY_WARNING, "Sin conexion MQTT");
+    } else if (apagadas > 0) {
         ui_notify_push("Casa", NOTIFY_SUCCESS,
                        apagadas == 1 ? "Luz apagada" : "Luces apagadas");
     } else {
@@ -107,14 +106,14 @@ static void crear_anillo(lv_obj_t *parent)
 
 static void pintar_anillo(void)
 {
-    bool bus = mqtt_hub_connected();
     for (int i = 0; i < HA_LUZ_COUNT; i++) {
         if (!s_anillo[i]) continue;
         ha_luz_state_t st;
         /* Sin bus o sin el puente, lo que sabemos esta viejo: se apaga el arco
-         * en vez de mentir con el ultimo color conocido. */
+         * en vez de mentir con el ultimo color conocido. La lampara se salva
+         * si contesta por el camino directo. */
         uint32_t color = UI_CARD;
-        if (bus && ha_luz_get((ha_luz_t)i, &st) && st.online)
+        if (ha_luz_alcanzable((ha_luz_t)i) && ha_luz_get((ha_luz_t)i, &st))
             color = st.on ? ui_color_luz((ha_luz_t)i, &st) : UI_LINE;
         lv_obj_set_style_arc_color(s_anillo[i], lv_color_hex(color), LV_PART_MAIN);
     }
@@ -163,8 +162,9 @@ static void pintar_casa(void)
     /* La pista del gesto aparece solo cuando hay algo que apagar: un gesto
      * escondido no lo usa nadie, pero un cartel permanente es ruido. */
     if (s_pista) {
-        if (n > 0 && mqtt_hub_connected()) lv_obj_clear_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
-        else                               lv_obj_add_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
+        /* n cuenta solo las que se alcanzan, asi que vale tambien sin broker. */
+        if (n > 0) lv_obj_clear_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
+        else       lv_obj_add_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
     }
 
     if (s_icono_wifi) {

@@ -17,7 +17,7 @@ que no quedó nada de eso: seis herramientas y listo.
 | | Qué hace |
 |---|---|
 | **Casa** | Resumen: si hay alguien, cuántas luces encendidas, temperatura del servidor, estado del broker. |
-| **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. |
+| **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. La lámpara se maneja **aunque no haya router ni broker** (ver *La lámpara sin router*). |
 | **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Ver abajo. |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
 | **Servidor** | Salud del Mac mini: temperatura, CPU, disco y encendido, con los mismos umbrales que usa el monitor para alertar. |
@@ -70,6 +70,43 @@ Tres razones concretas:
 Las **escenas** sí son de HA (son `script.*`), así que se piden publicando su
 nombre en `labo/escena/set`; la automatización `homedeck_escenas` lo traduce a
 `script.turn_on`. Así una escena se cambia en HA sin reflashear el reloj.
+
+## La lámpara sin router: el camino directo
+
+MQTT depende del router y del Mac mini. Para la lámpara del escritorio hay un
+**segundo camino**: el reloj le habla al relé ESP-01S directo por **ESP-NOW**, la
+radio del WiFi usada de aparato a aparato ([`rele_directo.c`](main/rele_directo.c)).
+Bluetooth no servía: el ESP8266 del relé no tiene, y las luces Tuya solo se
+manejan por WiFi, así que esto alcanza solo a la lámpara.
+
+- **Cada orden sale por los dos caminos a la vez.** Dice "encender" o
+  "apagar", nunca "cambiar", así que llegar dos veces no hace nada. El
+  "enviando" de Luces se cierra con la primera confirmación que llegue.
+- **Cada 15 s el reloj le pregunta al relé cómo está.** Si contestó en los
+  últimos 40 s, la lámpara cuenta como *alcanzable* (`ha_luz_alcanzable()`) y se
+  ve y se toca aunque el broker esté caído. Las demás luces, sin broker, dicen
+  "sin señal" como siempre.
+- **Firmado:** HMAC con `RELE_DIRECTO_CLAVE` de `secrets.h`, la misma
+  `directo_clave` del `secrets.ini` del relé. Sin la clave el camino queda
+  cerrado y la lámpara va solo por MQTT. El formato, y por qué una orden grabada
+  no se puede repetir, está en
+  [`../comun/rele_directo_trama.h`](../comun/rele_directo_trama.h).
+- **Sin router:** ESP-NOW necesita que los dos estén en el mismo canal. El reloj
+  guarda el canal del router en NVS (`cfg/canal`) y, mientras no está asociado,
+  manda en ese canal. El relé, sin red, se queda esperando en el mismo (ver su
+  README).
+- **La batería:** con el WiFi en modem-sleep el reloj casi nunca escucha. Se
+  despierta solo mientras espera una respuesta (unos cientos de ms cada 15 s).
+
+Lo que no salía solo, medido el 28-10-2026, está explicado en el README del relé:
+el reloj manda a **6 Mbps** porque el relé, en 11g, no oye 11b; y el relé
+contesta **por difusión** porque, de a uno, el ESP-IDF 5 descarta sus tramas.
+
+`GET http://192.168.1.60/directo` cuenta cómo anda: si el relé está vivo, la
+**señal** de la última respuesta (`rssi`; −90 dBm ya es el borde), el canal, lo
+enviado y lo respondido, la memoria libre y por qué fue el último reinicio.
+Con `?reafirmar=1` recorre el camino entero **sin cambiar la luz**: pregunta
+cómo está y le manda eso mismo como orden.
 
 ## Compilar
 
@@ -397,3 +434,8 @@ bus de alertas como todos: de eso se trata que el bus sea agnóstico.
   `publicar_sol`). Falta que el firmware lo lea.
 - Mostrar la cuenta regresiva del PC cuando el apagado se dispara desde HA o
   por voz: hoy el reloj sólo lo sabe si la orden salió de él.
+- Probar el camino directo **con la casa caída**. Está probado de punta a punta
+  con todo andando (28-10-2026: consultas, orden firmada, confirmación), y no
+  usa el broker. Falta verlo con el broker apagado (que Luces muestre la
+  lámpara y las demás "sin señal") y con el router apagado (que los dos se
+  queden esperando en el mismo canal).

@@ -12,6 +12,7 @@
 #include "esp_timer.h"
 
 #include "mqtt_hub.h"
+#include "rele_directo.h"
 
 #include <time.h>
 #include "mbedtls/md.h"
@@ -71,6 +72,9 @@ static int64_t s_pc_t_enc;      /* ms: ultimo cambio de s_pc_enc */
 static bool s_pc_bloqueado;
 static bool s_pc_candado_pide;  /* lo pedido: true = bloquear */
 static uint32_t s_pc_candado_vence;
+
+/* La lámpara contesta por el camino directo (ver rele_directo.h). */
+static bool s_lampara_directa;
 
 static void cambio(void) { s_gen++; }
 
@@ -351,8 +355,31 @@ static void on_pc_wol(const char *topic, int topic_len,
     }
 }
 
+/* Lo que cuenta el relé por ESP-NOW. Llega cada 15 s aunque no cambie nada,
+ * así que solo sube la generación si cambió algo que se ve. */
+static void on_directo(rele_directo_aviso_t aviso, bool on)
+{
+    if (aviso == RELE_DIRECTO_SE_PERDIO) {
+        s_lampara_directa = false;
+        cambio();
+        return;
+    }
+    ha_luz_state_t *st = &s_luz[HA_LUZ_LAMPARA];
+    bool hay = !s_lampara_directa || st->on != on;
+    s_lampara_directa = true;
+    st->on = on;
+    /* Igual que el eco por MQTT: la orden se cumplió. */
+    if (aviso == RELE_DIRECTO_CONFIRMA && s_luz_vence[HA_LUZ_LAMPARA]) {
+        s_luz_vence[HA_LUZ_LAMPARA] = 0;
+        hay = true;
+    }
+    if (hay) cambio();
+}
+
 void ha_service_init(void)
 {
+    rele_directo_init(on_directo);
+
     /* Un solo filtro con comodín por familia: el broker manda los retenidos
      * apenas nos suscribimos, así que el estado inicial llega sin pedirlo. */
     mqtt_hub_subscribe("labo/actuador/+/state", on_state, NULL);
@@ -405,11 +432,18 @@ ha_orden_t ha_luz_orden(ha_luz_t luz)
     return espera_estado(&s_luz_vence[luz]);
 }
 
+bool ha_luz_alcanzable(ha_luz_t luz)
+{
+    if (luz >= HA_LUZ_COUNT) return false;
+    if (mqtt_hub_connected() && s_luz[luz].online) return true;
+    return luz == HA_LUZ_LAMPARA && rele_directo_vivo();
+}
+
 int ha_luces_encendidas(void)
 {
     int n = 0;
     for (int i = 0; i < HA_LUZ_COUNT; i++)
-        if (s_luz[i].online && s_luz[i].on) n++;
+        if (ha_luz_alcanzable((ha_luz_t)i) && s_luz[i].on) n++;
     return n;
 }
 
@@ -620,6 +654,10 @@ static void publicar_set(ha_luz_t luz, const char *payload)
 void ha_luz_set_on(ha_luz_t luz, bool on)
 {
     if (luz >= HA_LUZ_COUNT) return;
+    /* La lámpara, además, por el camino directo: si el broker no está, esa
+     * es la que llega. La espera la abre publicar_set igual, y la cierra el
+     * primero de los dos que confirme. */
+    if (luz == HA_LUZ_LAMPARA) rele_directo_pedir(on);
     if (LUCES[luz].json) {
         publicar_set(luz, on ? "{\"state\":\"ON\"}" : "{\"state\":\"OFF\"}");
     } else {

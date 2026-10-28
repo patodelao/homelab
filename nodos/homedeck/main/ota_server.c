@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 
 #include "qmi8658.h"
+#include "rele_directo.h"
 #include "ui_notify.h"
 #include "wifi_manager.h"
 
@@ -104,6 +105,30 @@ static esp_err_t imu_get(httpd_req_t *req)
     int n = snprintf(json, sizeof(json),
                      "{\"ok\":%s,\"ax\":%.3f,\"ay\":%.3f,\"az\":%.3f}\n",
                      ok ? "true" : "false", ax, ay, az);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, json, n);
+}
+
+/* GET /directo: cómo anda el camino directo a la lámpara (rele_directo.h), la
+ * memoria que queda y por qué fue el último reinicio (esp_reset_reason_t).
+ * Con ?reafirmar=1 lo recorre entero sin cambiar la luz: le pregunta al relé
+ * cómo está y le manda eso mismo como orden. */
+static esp_err_t directo_get(httpd_req_t *req)
+{
+    char query[32], v[4];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+        httpd_query_key_value(query, "reafirmar", v, sizeof(v)) == ESP_OK) {
+        rele_directo_reafirmar();
+    }
+    char json[768];
+    int n = snprintf(json, sizeof(json),
+                     "{\"heap\":%lu,\"heap_min\":%lu,\"reinicio\":%d,\"directo\":",
+                     (unsigned long)esp_get_free_heap_size(),
+                     (unsigned long)esp_get_minimum_free_heap_size(),
+                     (int)esp_reset_reason());
+    n += rele_directo_diagnostico(json + n, sizeof(json) - n);
+    if (n > (int)sizeof(json) - 3) n = sizeof(json) - 3;
+    n += snprintf(json + n, sizeof(json) - n, "}\n");
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, json, n);
 }
@@ -198,9 +223,11 @@ void ota_server_start(void)
     httpd_uri_t raiz = { .uri = "/", .method = HTTP_GET, .handler = raiz_get };
     httpd_uri_t upd  = { .uri = "/update", .method = HTTP_POST, .handler = update_post };
     httpd_uri_t imu  = { .uri = "/imu", .method = HTTP_GET, .handler = imu_get };
+    httpd_uri_t dir  = { .uri = "/directo", .method = HTTP_GET, .handler = directo_get };
     httpd_register_uri_handler(s_server, &raiz);
     httpd_register_uri_handler(s_server, &upd);
     httpd_register_uri_handler(s_server, &imu);
+    httpd_register_uri_handler(s_server, &dir);
 
     ESP_LOGI(TAG, "OTA escuchando en el puerto 80 (POST /update?key=...)");
 }

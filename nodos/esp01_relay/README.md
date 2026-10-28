@@ -62,7 +62,59 @@ discovery en `homeassistant/…`. La IP del broker y la del nodo viven en
 | `labo/nodo/rele/cmd` | ← | `reset` / `estado` — **no le llega**: la ACL del broker le niega `labo/nodo/+/cmd` a los anónimos. Para usarlo, definir `MQTT_USER`/`MQTT_PASS` |
 | `labo/config/rele/tx_dbm` | ← | potencia del WiFi en dBm (retenido, ver abajo) |
 | `labo/sensor/rele/rssi\|uptime\|heap` | → | telemetría de salud |
+| `labo/sensor/rele/directo` | → | JSON del camino directo: cuántas tramas le llegaron, cuántas con firma mala, cuántas contestó (ver abajo) |
 | `homeassistant/light/labo_rele/config` | → | discovery para HA (retenido) |
+
+## El camino directo con el HomeDeck (ESP-NOW)
+
+Además de MQTT, el nodo escucha al **HomeDeck directo**, por ESP-NOW: la misma
+radio del WiFi, pero de aparato a aparato, sin router ni broker. Si se cuelga el
+router o se apaga el Mac mini, la lámpara se sigue prendiendo desde el reloj.
+Bluetooth no era opción: el ESP8266 no tiene.
+
+Las tramas van **firmadas** (HMAC-SHA256) con `directo_clave` de `secrets.ini`,
+la misma `RELE_DIRECTO_CLAVE` del `secrets.h` del reloj, y llevan sesión,
+contador y nonce para que una orden grabada no se pueda repetir. El formato y
+las reglas están en [`../comun/rele_directo_trama.h`](../comun/rele_directo_trama.h),
+que comparten los dos firmwares. Sin clave el camino queda cerrado y el nodo
+anda como antes.
+
+Lo que no es obvio, medido el 28-10-2026 con el reloj escuchando el aire:
+
+- **En 11g este ESP8266 no oye 802.11b**, que es lo que ESP-NOW usa por
+  defecto (1 Mbps). El reloj manda a 6 Mbps, la tasa más lenta de 11g, y con eso
+  llega todo.
+- **El relé contesta por difusión**, no al reloj. De a uno, el ESP8266 pone la
+  MAC de destino en la dirección 3 de la trama (donde ESP-NOW lleva
+  `ff:ff:ff:ff:ff:ff`), y el ESP-IDF 5 del reloj la descarta. Las respuestas
+  llegaban, dirigidas a él, y ESP-NOW no las entregaba. La firma y el nonce
+  dicen igual para quién son.
+- Fijar la tasa con `wifi_set_user_fixed_rate` o `wifi_set_user_rate_limit` no
+  cambia la de ESP-NOW. Y el rol (`COMBO`/`CONTROLLER`) da lo mismo.
+
+Sin router, el ESP8266 recorre los 13 canales buscándolo, y ESP-NOW solo
+funciona si los dos están en el **mismo canal**. Por eso:
+
+- el nodo guarda en flash el canal del router (solo cuando cambia);
+- tras 10 s sin red **se queda quieto en ese canal**, y cada 60 s sale 8 s a
+  buscar el router;
+- el reinicio de rescate (15 min sin red) espera a que la lámpara esté
+  **apagada**: reiniciar la apaga, y sin router puede ser justo que la estén
+  usando por este camino;
+- el intento de conectar al broker espera 1,5 s y no 5: con el Mac mini apagado,
+  esos 5 s eran 5 s sin atender al reloj.
+
+Cómo ver si anda:
+
+```bash
+ssh homelab "mosquitto_sub -v -t labo/sensor/rele/directo -C 1"
+curl -s http://192.168.1.60/directo
+```
+
+El primero cuenta lo que le llega al relé; el segundo, lo que ve el reloj (si
+el relé está vivo, la señal de la última respuesta, el canal). Con
+`http://192.168.1.60/directo?reafirmar=1` el reloj recorre el camino entero sin
+cambiar la luz: pregunta cómo está y le manda eso mismo como orden.
 
 ## WiFi con el router WiFi 6
 
@@ -90,6 +142,10 @@ uno, 20-10-2026):
 Quedó en **11 dBm** (retenido en el broker): con eso, una orden de HA se confirma
 en 11–32 ms. Ojo: el binario instalado ese día trae `TX_DBM_DEFAULT = 14` y arranca
 así hasta que le llega el retenido; el fuente ya dice 11 para el próximo flasheo.
+
+> **¿Y el 11n?** El 28-10-2026, en 802.11n pero ya con 11 dBm, 320 pings dieron
+> 0 % de pérdida. Así que lo que rompía el 11n quizá era la potencia de fábrica, y
+> no el 11n. Se quedó en 11g igual: anda, y ESP-NOW ya está resuelto para 11g.
 
 Cambiar la potencia sin flashear (borrar el retenido vuelve al default):
 
@@ -130,8 +186,10 @@ pio device monitor -e prueba
    ```bash
    copy secrets.ini.example secrets.ini
    ```
-   y completa `wifi_ssid` / `wifi_password` / `ota_password`. Los ESP8266 solo
-   ven la red de **2,4 GHz** (`MOVISTAR-31A`).
+   y completa `wifi_ssid` / `wifi_password` / `ota_password`, y `directo_clave`
+   con la misma clave que `RELE_DIRECTO_CLAVE` en el `secrets.h` del HomeDeck
+   (ver *El camino directo*). Los ESP8266 solo ven la red de **2,4 GHz**
+   (`MOVISTAR-31A`).
 
 2. **Modo flasheo**, a mano, porque este adaptador no lo hace solo:
    - ESP-01S **en el adaptador** (no en la placa del relé).
@@ -167,12 +225,13 @@ Gotchas reales (20-10-2026):
 pio run -e rele_ota -t upload
 ```
 
-**No está comprobado con los arreglos de WiFi.** El 20-10-2026, todavía con
-802.11n y el ahorro de energía activado, fallaba siempre: "No Answer" a la
-invitación, y cuando se autenticaba, "Error Uploading" a mitad de la subida. La
-causa era el enlace que perdía paquetes, no el firewall: desde el servidor, por
-cable, fallaba igual. Si algún día hace falta, pruébalo primero; si falla, el cable
-es lo seguro.
+**Anda.** El 28-10-2026 se subió así una docena de veces seguidas, ~11 s cada
+una, sin una falla. El 20-10-2026, todavía con 802.11n, potencia de fábrica y
+ahorro de energía, fallaba siempre ("No Answer", o "Error Uploading" a mitad):
+era el enlace que perdía paquetes.
+
+Cada subida reinicia el nodo, y el reinicio **apaga la lámpara** (arranca en
+OFF, ver `POWER_ON_STATE`), con un parpadeo corto por el "click" de GPIO0.
 
 ## Ajustes
 

@@ -51,7 +51,7 @@ static lv_obj_t *s_baldosas[HA_LUZ_COUNT];
 static lv_obj_t *s_nombres[HA_LUZ_COUNT];
 static lv_obj_t *s_estados[HA_LUZ_COUNT];
 static ha_orden_t s_orden_vista[HA_LUZ_COUNT];
-static bool s_bus_vista;
+static bool s_alcance_vista[HA_LUZ_COUNT];
 static lv_obj_t *s_detalle;            /* overlay del detalle, NULL si cerrado */
 static lv_obj_t *s_det_power, *s_det_power_ic;
 static lv_timer_t *s_timer;
@@ -223,14 +223,16 @@ static void abrir_detalle(ha_luz_t luz)
 
 /* ------------------------------------------------------------------ grilla */
 
-static void pintar_baldosa(ha_luz_t luz, bool bus)
+static void pintar_baldosa(ha_luz_t luz)
 {
     lv_obj_t *b = s_baldosas[luz];
     if (!b) return;
     ha_luz_state_t st;
     ha_luz_get(luz, &st);
     ha_orden_t orden = ha_luz_orden(luz);
+    bool alcanzable = ha_luz_alcanzable(luz);
     s_orden_vista[luz] = orden;
+    s_alcance_vista[luz] = alcanzable;
 
     lv_color_t fondo = lv_color_hex(UI_CARD);
     lv_color_t borde = fondo;
@@ -238,9 +240,10 @@ static void pintar_baldosa(ha_luz_t luz, bool bus)
     uint32_t nombre = UI_TEXT, linea = UI_MUTED;
     char buf[24];
 
-    if (!bus || !st.online) {
-        /* Sin bus o sin el puente, lo que sabemos está viejo: como el arco del
-         * reposo, se apaga en vez de mentir con el último estado conocido. */
+    if (!alcanzable) {
+        /* Sin bus o sin el puente (y la lámpara, tampoco por el camino
+         * directo), lo que sabemos está viejo: como el arco del reposo, se
+         * apaga en vez de mentir con el último estado conocido. */
         snprintf(buf, sizeof(buf), "sin señal");
         nombre = linea = UI_DIM;
     } else {
@@ -287,22 +290,15 @@ static void pintar_baldosa(ha_luz_t luz, bool bus)
 
 static void pintar(void)
 {
-    bool bus = mqtt_hub_connected();
-    s_bus_vista = bus;
-    for (int i = 0; i < HA_LUZ_COUNT; i++) pintar_baldosa((ha_luz_t)i, bus);
+    for (int i = 0; i < HA_LUZ_COUNT; i++) pintar_baldosa((ha_luz_t)i);
 }
 
 static void tocar_cb(lv_event_t *e)
 {
     ha_luz_t luz = (ha_luz_t)(intptr_t)lv_event_get_user_data(e);
-    if (!mqtt_hub_connected()) {
-        ui_notify_push("Luces", NOTIFY_WARNING, "Sin conexión MQTT");
-        return;
-    }
-    ha_luz_state_t st;
-    ha_luz_get(luz, &st);
-    if (!st.online) {
-        ui_notify_push(ha_luz_nombre(luz), NOTIFY_WARNING, "No disponible");
+    if (!ha_luz_alcanzable(luz)) {
+        if (!mqtt_hub_connected()) ui_notify_push("Luces", NOTIFY_WARNING, "Sin conexión MQTT");
+        else                       ui_notify_push(ha_luz_nombre(luz), NOTIFY_WARNING, "No disponible");
         return;
     }
     ha_luz_toggle(luz);
@@ -321,9 +317,10 @@ static void tick_cb(lv_timer_t *t)
      * fase: el plazo vence justamente porque no llegó nada, así que eso no
      * sube la generación. */
     uint32_t g = ha_generacion();
-    bool repintar = (g != s_gen_vista) || (mqtt_hub_connected() != s_bus_vista);
+    bool repintar = (g != s_gen_vista);
     for (int i = 0; i < HA_LUZ_COUNT && !repintar; i++)
-        repintar = (ha_luz_orden((ha_luz_t)i) != s_orden_vista[i]);
+        repintar = (ha_luz_orden((ha_luz_t)i) != s_orden_vista[i]) ||
+                   (ha_luz_alcanzable((ha_luz_t)i) != s_alcance_vista[i]);
     if (!repintar) return;
     s_gen_vista = g;
     pintar();
