@@ -24,10 +24,16 @@
 
 static const char *TAG = "ha";
 
-/* Cada luz: su slug en los topics y qué controles admite. El orden debe
- * coincidir con ha_luz_t. */
+/* Cada luz: dónde vive en el bus y qué controles admite. El orden debe
+ * coincidir con ha_luz_t.
+ *
+ * La base es el topic SIN el sufijo: de ahí cuelgan <base>/state, <base>/set y
+ * la disponibilidad. Las de los puentes del servidor viven en labo/actuador/ y
+ * avisan en /avail; la lámpara va por el relé ESP-01S, que es un nodo propio y
+ * sigue la convención de los nodos (labo/nodo/rele/..., disponibilidad en
+ * /status). Por eso la base va completa y no se arma con un prefijo fijo. */
 typedef struct {
-    const char *slug;
+    const char *base;
     const char *nombre;
     bool json;          /* true: payload JSON (schema json de HA)
                          * false: texto plano "ON"/"OFF" */
@@ -37,12 +43,17 @@ typedef struct {
 } luz_def_t;
 
 static const luz_def_t LUCES[HA_LUZ_COUNT] = {
-    [HA_LUZ_AMPOLLETA] = { "ampolleta", "Ampolleta",     true,  true,  true,  true  },
-    [HA_LUZ_PIEZA]     = { "luz_pieza",  "Luz de techo", false, false, false, false },
-    [HA_LUZ_TIRA]      = { "led",        "Tira LED",     true,  true,  true,  false },
+    [HA_LUZ_AMPOLLETA] = { "labo/actuador/ampolleta", "Ampolleta",    true,  true,  true,  true  },
+    [HA_LUZ_PIEZA]     = { "labo/actuador/luz_pieza", "Luz de techo", false, false, false, false },
+    [HA_LUZ_TIRA]      = { "labo/actuador/led",       "Tira LED",     true,  true,  true,  false },
+    [HA_LUZ_LAMPARA]   = { "labo/nodo/rele",          "Lámpara",      false, false, false, false },
 };
 
 static ha_luz_state_t s_luz[HA_LUZ_COUNT];
+/* ms de la última orden sin eco, 0 = ninguna. Ver "La orden en camino" en el
+ * .h. Es de 32 bits a propósito: la escribe la UI y la borra la tarea de MQTT,
+ * y en el ESP32 un int64 no se escribe de una sola vez. */
+static uint32_t s_luz_t_orden[HA_LUZ_COUNT];
 static ha_servidor_t  s_srv;
 static bool s_presencia;
 static bool s_pc_on;
@@ -73,20 +84,22 @@ static void copiar(char *dst, size_t dst_len, const char *src, int src_len)
     dst[n] = '\0';
 }
 
-/* Devuelve el índice de la luz cuyo slug aparece en el topic, o -1. */
+/* Devuelve el índice de la luz cuyo topic base es el comienzo del topic, o -1.
+ * Se exige la '/' después de la base para que una no se confunda con otra que
+ * empiece igual. */
 static int luz_por_topic(const char *topic)
 {
     for (int i = 0; i < HA_LUZ_COUNT; i++) {
-        char frag[32];
-        snprintf(frag, sizeof(frag), "/%s/", LUCES[i].slug);
-        if (strstr(topic, frag)) return i;
+        size_t n = strlen(LUCES[i].base);
+        if (strncmp(topic, LUCES[i].base, n) == 0 && topic[n] == '/') return i;
     }
     return -1;
 }
 
 /* ------------------------------------------------------------- suscripciones */
 
-/* labo/actuador/<slug>/avail -> "online" / "offline" */
+/* labo/actuador/<slug>/avail  -> "online" / "offline"
+ * labo/nodo/rele/status       -> lo mismo, con Last Will */
 static void on_avail(const char *topic, int topic_len,
                      const char *data, int data_len, void *arg)
 {
@@ -117,6 +130,9 @@ static void on_state(const char *topic, int topic_len,
     int i = luz_por_topic(t);
     if (i < 0) return;
     ha_luz_state_t *st = &s_luz[i];
+
+    /* El eco: el puente ya hizo lo que se le pidió (o lo que pudo). */
+    if (s_luz_t_orden[i]) { s_luz_t_orden[i] = 0; cambio(); }
 
     if (!LUCES[i].json) {
         bool on = (strcmp(d, "ON") == 0);
@@ -290,6 +306,9 @@ void ha_service_init(void)
      * apenas nos suscribimos, así que el estado inicial llega sin pedirlo. */
     mqtt_hub_subscribe("labo/actuador/+/state", on_state, NULL);
     mqtt_hub_subscribe("labo/actuador/+/avail", on_avail, NULL);
+    /* La lámpara del escritorio: el relé es un nodo, no un puente (ver LUCES). */
+    mqtt_hub_subscribe("labo/nodo/rele/state",  on_state, NULL);
+    mqtt_hub_subscribe("labo/nodo/rele/status", on_avail, NULL);
     mqtt_hub_subscribe("labo/sensor/macmini/+", on_sensor, NULL);
     mqtt_hub_subscribe("labo/nodo/macmini/status", on_servidor, NULL);
     mqtt_hub_subscribe("labo/estado/presencia", on_presencia, NULL);
@@ -326,6 +345,19 @@ bool ha_luz_get(ha_luz_t luz, ha_luz_state_t *out)
     if (luz >= HA_LUZ_COUNT || !out) return false;
     *out = s_luz[luz];
     return true;
+}
+
+ha_luz_orden_t ha_luz_orden(ha_luz_t luz)
+{
+    if (luz >= HA_LUZ_COUNT || !s_luz_t_orden[luz]) return HA_LUZ_NADA;
+    /* Como el PC: el vencimiento se evalúa al consultar, porque lo que vence
+     * es justamente que no llegó nada. La resta en 32 bits aguanta la vuelta
+     * del contador. */
+    uint32_t pasado = (uint32_t)ahora_ms() - s_luz_t_orden[luz];
+    if (pasado <= HA_LUZ_ACK_TIMEOUT_MS) return HA_LUZ_ENVIANDO;
+    if (pasado <= HA_LUZ_ACK_TIMEOUT_MS + HA_LUZ_FALLO_MS) return HA_LUZ_SIN_RESPUESTA;
+    s_luz_t_orden[luz] = 0;
+    return HA_LUZ_NADA;
 }
 
 int ha_luces_encendidas(void)
@@ -494,9 +526,13 @@ uint32_t ha_generacion(void) { return s_gen; }
 static void publicar_set(ha_luz_t luz, const char *payload)
 {
     char topic[64];
-    snprintf(topic, sizeof(topic), "labo/actuador/%s/set", LUCES[luz].slug);
+    snprintf(topic, sizeof(topic), "%s/set", LUCES[luz].base);
     mqtt_hub_publish(topic, payload, 0, false);
-    ESP_LOGI(TAG, "%s <- %s", LUCES[luz].slug, payload);
+    ESP_LOGI(TAG, "%s <- %s", topic, payload);
+
+    uint32_t t = (uint32_t)ahora_ms();
+    s_luz_t_orden[luz] = t ? t : 1;      /* 0 significa "ninguna" */
+    cambio();
 }
 
 void ha_luz_set_on(ha_luz_t luz, bool on)
@@ -512,6 +548,8 @@ void ha_luz_set_on(ha_luz_t luz, bool on)
 void ha_luz_toggle(ha_luz_t luz)
 {
     if (luz >= HA_LUZ_COUNT) return;
+    /* Se invierte el estado CONFIRMADO, no el pedido: tocar de nuevo mientras
+     * dice "enviando" reintenta la misma orden en vez de deshacerla. */
     ha_luz_set_on(luz, !s_luz[luz].on);
 }
 

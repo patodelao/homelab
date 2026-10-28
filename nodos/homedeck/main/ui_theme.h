@@ -14,6 +14,8 @@
 
 #include "lvgl.h"
 
+#include "ha_service.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -39,6 +41,12 @@ extern "C" {
 #define UI_ALERT       0xE74C3C   /* fuera de umbral / crítico                */
 #define UI_INFO        0x3498DB
 #define UI_ACCENT      0x2E82C8   /* acento por defecto del menú              */
+
+/* Color de una luz encendida: las de color muestran el suyo real, las demás
+ * uno fijo que las distingue entre sí de un vistazo. Es el mismo en el anillo
+ * de reposo y en las baldosas de Luces, para que una luz se reconozca igual en
+ * las dos pantallas. */
+uint32_t ui_color_luz(ha_luz_t luz, const ha_luz_state_t *st);
 
 /* --- Tipografia ----------------------------------------------------------- */
 

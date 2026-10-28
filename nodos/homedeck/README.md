@@ -17,7 +17,7 @@ que no quedó nada de eso: seis herramientas y listo.
 | | Qué hace |
 |---|---|
 | **Casa** | Resumen: si hay alguien, cuántas luces encendidas, temperatura del servidor, estado del broker. |
-| **Luces** | Las tres luces con su estado **real**. Un toque prende o apaga; la flecha abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). |
+| **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
 | **Servidor** | Salud del Mac mini: temperatura, CPU, disco y encendido, con los mismos umbrales que usa el monitor para alertar. |
 | **Ajustes** | Pantalla (brillo, apagado por inactividad, despertar al mover), modo noche, red y datos del equipo. Ver abajo. |
@@ -46,10 +46,16 @@ topics que usa Home Assistant:
 labo/actuador/<luz>/set      <- comandos que manda el HomeDeck
 labo/actuador/<luz>/state    -> estado real (retenido)
 labo/actuador/<luz>/avail    -> online / offline
+labo/nodo/rele/{set,state,status}  <- la lámpara del escritorio (ver abajo)
 labo/sensor/macmini/<dato>   -> salud del servidor
 labo/estado/presencia        -> la publica HA (hay alguien en casa)
 labo/escena/set              <- nombre de escena a ejecutar
 ```
+
+La lámpara del escritorio es la excepción: no pasa por un puente del servidor
+sino por el relé ESP-01S, que es un nodo propio y usa la convención de los
+nodos (`labo/nodo/rele/...`, con la disponibilidad en `/status`). Por eso cada
+luz declara su topic base completo en `LUCES[]` de `ha_service.c`.
 
 Tres razones concretas:
 

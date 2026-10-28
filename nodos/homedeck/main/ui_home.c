@@ -72,26 +72,19 @@ static void apagar_todo_cb(lv_event_t *e)
  * si esta apagada, de su color si esta encendida— asi el reloj contesta "que
  * quedo prendido" desde el otro lado del escritorio, sin tocarlo y sin leer.
  *
- * Los tres arcos van separados por huecos, con uno centrado arriba: pegados
- * parecen el borde de la pantalla y no tres cosas distintas. En LVGL el cero
- * esta a las 3 y los angulos crecen en el sentido del reloj; un tramo que
- * cruza el 0 se escribe con el principio mayor que el final (276 -> 24).
+ * Los cuatro arcos van separados por huecos en las 12, 3, 6 y 9: pegados
+ * parecen el borde de la pantalla y no cuatro cosas distintas. Van por lugar,
+ * no por orden de la lista: la mitad IZQUIERDA es el escritorio (tira arriba,
+ * lampara abajo), asi "dejé algo prendido en el escritorio" se contesta
+ * mirando un solo lado. En LVGL el cero esta a las 3 y los angulos crecen en
+ * el sentido del reloj.
  */
 static const struct { uint16_t desde, hasta; } ARCOS[HA_LUZ_COUNT] = {
-    [HA_LUZ_AMPOLLETA] = { 276,  24 },   /* arriba a la derecha */
-    [HA_LUZ_PIEZA]     = {  36, 144 },   /* abajo                */
-    [HA_LUZ_TIRA]      = { 156, 264 },   /* arriba a la izquierda*/
+    [HA_LUZ_AMPOLLETA] = { 276, 354 },   /* arriba a la derecha   */
+    [HA_LUZ_PIEZA]     = {   6,  84 },   /* abajo a la derecha    */
+    [HA_LUZ_LAMPARA]   = {  96, 174 },   /* abajo a la izquierda  */
+    [HA_LUZ_TIRA]      = { 186, 264 },   /* arriba a la izquierda */
 };
-
-/* Color de una luz encendida: las de color muestran el suyo real, las demas
- * uno fijo que las distingue entre si de un vistazo. */
-static uint32_t color_encendida(ha_luz_t luz, const ha_luz_state_t *st)
-{
-    if (st->modo_color)
-        return ((uint32_t)st->r << 16) | ((uint32_t)st->g << 8) | st->b;
-    return (luz == HA_LUZ_AMPOLLETA) ? 0xFF9632   /* calido, como la ampolleta */
-                                     : 0xBFE0FF;  /* blanco frio               */
-}
 
 static void crear_anillo(lv_obj_t *parent)
 {
@@ -122,7 +115,7 @@ static void pintar_anillo(void)
          * en vez de mentir con el ultimo color conocido. */
         uint32_t color = UI_CARD;
         if (bus && ha_luz_get((ha_luz_t)i, &st) && st.online)
-            color = st.on ? color_encendida((ha_luz_t)i, &st) : UI_LINE;
+            color = st.on ? ui_color_luz((ha_luz_t)i, &st) : UI_LINE;
         lv_obj_set_style_arc_color(s_anillo[i], lv_color_hex(color), LV_PART_MAIN);
     }
 }

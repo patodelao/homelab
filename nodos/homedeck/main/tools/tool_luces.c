@@ -1,13 +1,24 @@
 /*
  * tool_luces.c — Las luces de la casa.
  *
- * Lista con el estado REAL de cada luz (viene por MQTT, no es fire-and-forget):
- * un toque la prende o apaga, y si la luz se puede regular, el toque en la
- * flecha abre el detalle con brillo, temperatura o color.
+ * Una baldosa por luz, en una grilla de 2x2 que repite el lugar de su arco en
+ * la pantalla de reposo: la mitad izquierda es el escritorio (tira arriba,
+ * lámpara abajo) y la derecha, la ampolleta y el techo. Cada luz queda en el
+ * mismo sitio en las dos pantallas.
  *
- * La lista se redibuja sola cuando cambia algo en la casa —aunque el cambio
- * venga de la voz, del celular o del interruptor de pared— comparando el
- * contador de generación de ha_service.
+ * Antes era una lista de filas. Con la cuarta luz ya no cabía en el círculo
+ * (había que desplazarla para verla) y el detalle se abría con una flecha de
+ * 34 px en el canto de la fila. Ahora:
+ *
+ *   - un toque prende o apaga;
+ *   - mantenerla apretada abre el detalle (brillo, temperatura o color), en
+ *     las que se pueden regular.
+ *
+ * El estado es el REAL, que vuelve por MQTT: la baldosa se tiñe del color de
+ * la luz cuando está encendida, aunque el cambio venga de la voz, del celular
+ * o del interruptor de pared. Y mientras una orden no tiene eco lo dice
+ * —"enviando", y "no llegó" si pasa el plazo— en vez de quedarse igual y dejar
+ * la duda de si volver a tocar. Ver ha_luz_orden().
  */
 #include "tool.h"
 #include "ui_theme.h"
@@ -18,27 +29,66 @@
 #include <stdint.h>
 #include <stdio.h>
 
-static lv_obj_t *s_list;
-static lv_obj_t *s_rows[HA_LUZ_COUNT];
-static lv_obj_t *s_dots[HA_LUZ_COUNT];
-static lv_obj_t *s_subs[HA_LUZ_COUNT];
+/* Medidas de la grilla. Lo primero que corta el círculo son las esquinas de
+ * afuera: con estas quedan a unos 6 px del borde. Y 98 de ancho es lo que pide
+ * "encendida" (86 px en la fuente de 16) con aire a los lados. */
+#define BALDOSA_W    98
+#define BALDOSA_H    66
+#define BALDOSA_R    22
+#define BALDOSA_GAP   6
+#define GRILLA_DY   (-1)     /* centro de la grilla respecto del de la pantalla */
+
+/* Dónde va cada luz, y con qué nombre. El nombre es corto a propósito: "Luz de
+ * techo" mide 103 px y no entra. */
+static const struct { uint8_t col, fila; const char *nombre; } BALDOSA[HA_LUZ_COUNT] = {
+    [HA_LUZ_TIRA]      = { 0, 0, "Tira LED"  },
+    [HA_LUZ_AMPOLLETA] = { 1, 0, "Ampolleta" },
+    [HA_LUZ_LAMPARA]   = { 0, 1, "Lámpara"   },
+    [HA_LUZ_PIEZA]     = { 1, 1, "Techo"     },
+};
+
+static lv_obj_t *s_baldosas[HA_LUZ_COUNT];
+static lv_obj_t *s_nombres[HA_LUZ_COUNT];
+static lv_obj_t *s_estados[HA_LUZ_COUNT];
+static ha_luz_orden_t s_orden_vista[HA_LUZ_COUNT];
+static bool s_bus_vista;
 static lv_obj_t *s_detalle;            /* overlay del detalle, NULL si cerrado */
+static lv_obj_t *s_det_power, *s_det_power_ic;
 static lv_timer_t *s_timer;
 static uint32_t s_gen_vista;
 static ha_luz_t s_sel;
 
 /* ------------------------------------------------------------------ detalle */
 
+/* El botón de encendido del detalle sigue al estado real, y su anillo avisa de
+ * la orden en camino igual que el borde de la baldosa. */
+static void pintar_detalle(void)
+{
+    if (!s_det_power) return;
+    ha_luz_state_t st;
+    ha_luz_get(s_sel, &st);
+    lv_obj_set_style_bg_color(s_det_power, lv_color_hex(st.on ? UI_OK : UI_BTN), 0);
+    lv_obj_set_style_text_color(s_det_power_ic, lv_color_hex(st.on ? UI_BG : UI_TEXT), 0);
+
+    ha_luz_orden_t orden = ha_luz_orden(s_sel);
+    lv_obj_set_style_border_color(s_det_power,
+        lv_color_hex(orden == HA_LUZ_SIN_RESPUESTA ? UI_ALERT : UI_TITLE), 0);
+    lv_obj_set_style_border_opa(s_det_power,
+        orden == HA_LUZ_NADA ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+}
+
 static void detalle_cerrar_cb(lv_event_t *e)
 {
     (void)e;
     if (s_detalle) { lv_obj_del(s_detalle); s_detalle = NULL; }
+    s_det_power = s_det_power_ic = NULL;
 }
 
 static void power_cb(lv_event_t *e)
 {
     (void)e;
     ha_luz_toggle(s_sel);
+    pintar_detalle();
 }
 
 static void brillo_cb(lv_event_t *e)
@@ -95,13 +145,14 @@ static void abrir_detalle(ha_luz_t luz)
     lv_obj_set_size(pw, 54, 54);
     lv_obj_align(pw, LV_ALIGN_TOP_MID, 0, 50);
     lv_obj_set_style_radius(pw, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(pw, lv_color_hex(st.on ? UI_OK : UI_BTN), 0);
     lv_obj_set_style_bg_opa(pw, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(pw, 3, 0);
     lv_obj_add_event_cb(pw, power_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *pwi = lv_label_create(pw);
     lv_label_set_text(pwi, LV_SYMBOL_POWER);
-    lv_obj_set_style_text_color(pwi, lv_color_hex(st.on ? UI_BG : UI_TEXT), 0);
     lv_obj_center(pwi);
+    s_det_power = pw;
+    s_det_power_ic = pwi;
 
     int y = 116;
 
@@ -166,128 +217,172 @@ static void abrir_detalle(ha_luz_t luz)
 
     lv_obj_t *volver = ui_pill(s_detalle, "Volver", UI_BTN, detalle_cerrar_cb, NULL);
     lv_obj_align(volver, LV_ALIGN_BOTTOM_MID, 0, -14);
+
+    pintar_detalle();
 }
 
-/* -------------------------------------------------------------------- lista */
+/* ------------------------------------------------------------------ grilla */
 
-static void fila_cb(lv_event_t *e)
+static void pintar_baldosa(ha_luz_t luz, bool bus)
 {
-    int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_obj_t *b = s_baldosas[luz];
+    if (!b) return;
+    ha_luz_state_t st;
+    ha_luz_get(luz, &st);
+    ha_luz_orden_t orden = ha_luz_orden(luz);
+    s_orden_vista[luz] = orden;
+
+    lv_color_t fondo = lv_color_hex(UI_CARD);
+    lv_color_t borde = fondo;
+    lv_opa_t borde_opa = LV_OPA_TRANSP;
+    uint32_t nombre = UI_TEXT, linea = UI_MUTED;
+    char buf[24];
+
+    if (!bus || !st.online) {
+        /* Sin bus o sin el puente, lo que sabemos está viejo: como el arco del
+         * reposo, se apaga en vez de mentir con el último estado conocido. */
+        snprintf(buf, sizeof(buf), "sin señal");
+        nombre = linea = UI_DIM;
+    } else {
+        if (st.on) {
+            /* Encendida, se tiñe de su color. Mezclado con el de la tarjeta y
+             * no puro, para que el texto claro se siga leyendo encima de una
+             * luz amarilla; el borde sí va puro. */
+            lv_color_t c = lv_color_hex(ui_color_luz(luz, &st));
+            fondo = lv_color_mix(c, fondo, LV_OPA_40);
+            borde = c;
+            borde_opa = LV_OPA_COVER;
+            linea = UI_TEXT;
+        }
+        switch (orden) {
+        case HA_LUZ_ENVIANDO:
+            snprintf(buf, sizeof(buf), "enviando");
+            borde = lv_color_hex(UI_TITLE);
+            borde_opa = LV_OPA_COVER;
+            linea = UI_TITLE;
+            break;
+        case HA_LUZ_SIN_RESPUESTA:
+            snprintf(buf, sizeof(buf), "no llegó");
+            borde = lv_color_hex(UI_ALERT);
+            borde_opa = LV_OPA_COVER;
+            linea = UI_ALERT;
+            break;
+        default:
+            if (!st.on)                       snprintf(buf, sizeof(buf), "apagada");
+            else if (ha_luz_tiene_brillo(luz)) snprintf(buf, sizeof(buf), "%d %%",
+                                                       (st.brillo * 100 + 127) / 255);
+            else                              snprintf(buf, sizeof(buf), "encendida");
+            break;
+        }
+    }
+
+    lv_obj_set_style_bg_color(b, fondo, 0);
+    lv_obj_set_style_bg_color(b, lv_color_lighten(fondo, LV_OPA_10), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(b, borde, 0);
+    lv_obj_set_style_border_opa(b, borde_opa, 0);
+    lv_obj_set_style_text_color(s_nombres[luz], lv_color_hex(nombre), 0);
+    lv_label_set_text(s_estados[luz], buf);
+    lv_obj_set_style_text_color(s_estados[luz], lv_color_hex(linea), 0);
+}
+
+static void pintar(void)
+{
+    bool bus = mqtt_hub_connected();
+    s_bus_vista = bus;
+    for (int i = 0; i < HA_LUZ_COUNT; i++) pintar_baldosa((ha_luz_t)i, bus);
+}
+
+static void tocar_cb(lv_event_t *e)
+{
+    ha_luz_t luz = (ha_luz_t)(intptr_t)lv_event_get_user_data(e);
     if (!mqtt_hub_connected()) {
         ui_notify_push("Luces", NOTIFY_WARNING, "Sin conexión MQTT");
         return;
     }
     ha_luz_state_t st;
-    ha_luz_get((ha_luz_t)idx, &st);
+    ha_luz_get(luz, &st);
     if (!st.online) {
-        ui_notify_push(ha_luz_nombre(idx), NOTIFY_WARNING, "No disponible");
+        ui_notify_push(ha_luz_nombre(luz), NOTIFY_WARNING, "No disponible");
         return;
     }
-    ha_luz_toggle((ha_luz_t)idx);
+    ha_luz_toggle(luz);
+    pintar();      /* el "enviando" sale ya, sin esperar la vuelta del timer */
 }
 
-static void detalle_cb(lv_event_t *e)
+static void mantener_cb(lv_event_t *e)
 {
-    int idx = (int)(intptr_t)lv_event_get_user_data(e);
-    abrir_detalle((ha_luz_t)idx);
-}
-
-static void pintar(void)
-{
-    for (int i = 0; i < HA_LUZ_COUNT; i++) {
-        ha_luz_state_t st;
-        if (!ha_luz_get((ha_luz_t)i, &st) || !s_dots[i]) continue;
-        uint32_t color = !st.online ? UI_DIM : (st.on ? UI_OK : UI_LINE);
-        lv_obj_set_style_bg_color(s_dots[i], lv_color_hex(color), 0);
-        if (s_subs[i]) {
-            char buf[32];
-            if (!st.online)                 snprintf(buf, sizeof(buf), "no disponible");
-            else if (!st.on)                snprintf(buf, sizeof(buf), "apagada");
-            else if (ha_luz_tiene_brillo(i)) snprintf(buf, sizeof(buf), "%d %%",
-                                                     (st.brillo * 100 + 127) / 255);
-            else                            snprintf(buf, sizeof(buf), "encendida");
-            lv_label_set_text(s_subs[i], buf);
-            lv_obj_set_style_text_color(s_subs[i],
-                lv_color_hex(st.online ? UI_MUTED : UI_DIM), 0);
-        }
-    }
+    abrir_detalle((ha_luz_t)(intptr_t)lv_event_get_user_data(e));
 }
 
 static void tick_cb(lv_timer_t *t)
 {
     (void)t;
+    /* Se repinta si cambió algo en la casa, y también si una orden cambió de
+     * fase: el plazo vence justamente porque no llegó nada, así que eso no
+     * sube la generación. */
     uint32_t g = ha_generacion();
-    if (g == s_gen_vista) return;      /* nada cambió: no repintar */
+    bool repintar = (g != s_gen_vista) || (mqtt_hub_connected() != s_bus_vista);
+    for (int i = 0; i < HA_LUZ_COUNT && !repintar; i++)
+        repintar = (ha_luz_orden((ha_luz_t)i) != s_orden_vista[i]);
+    if (!repintar) return;
     s_gen_vista = g;
     pintar();
+    pintar_detalle();
 }
 
-static void add_fila(int idx)
+static void add_baldosa(lv_obj_t *parent, ha_luz_t luz)
 {
-    lv_obj_t *btn = lv_btn_create(s_list);
-    lv_obj_remove_style_all(btn);
-    lv_obj_set_size(btn, 206, 46);
-    lv_obj_set_style_radius(btn, 14, 0);
-    lv_obj_set_style_bg_color(btn, lv_color_hex(UI_CARD), 0);
-    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(btn, lv_color_hex(UI_CARD_PRESS), LV_STATE_PRESSED);
-    lv_obj_add_event_cb(btn, fila_cb, LV_EVENT_CLICKED, (void *)(intptr_t)idx);
-    s_rows[idx] = btn;
+    lv_obj_t *b = lv_obj_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, BALDOSA_W, BALDOSA_H);
+    int dx = (BALDOSA[luz].col  ? 1 : -1) * (BALDOSA_W + BALDOSA_GAP) / 2;
+    int dy = (BALDOSA[luz].fila ? 1 : -1) * (BALDOSA_H + BALDOSA_GAP) / 2;
+    lv_obj_align(b, LV_ALIGN_CENTER, dx, GRILLA_DY + dy);
+    lv_obj_set_style_radius(b, BALDOSA_R, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(b, 2, 0);
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* Punto de estado: verde encendida, gris apagada, apagado-oscuro si el
-     * puente no la alcanza. Se lee de un vistazo sin leer el texto. */
-    lv_obj_t *dot = lv_obj_create(btn);
-    lv_obj_remove_style_all(dot);
-    lv_obj_set_size(dot, 14, 14);
-    lv_obj_align(dot, LV_ALIGN_LEFT_MID, 12, 0);
-    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
-    s_dots[idx] = dot;
-
-    lv_obj_t *name = lv_label_create(btn);
-    lv_label_set_text(name, ha_luz_nombre((ha_luz_t)idx));
-    lv_obj_set_style_text_font(name, UI_FONT_TEXT, 0);
-    lv_obj_set_style_text_color(name, lv_color_hex(UI_TEXT), 0);
-    lv_obj_align(name, LV_ALIGN_LEFT_MID, 34, -8);
-
-    lv_obj_t *sub = lv_label_create(btn);
-    lv_label_set_text(sub, "...");
-    lv_obj_set_style_text_color(sub, lv_color_hex(UI_MUTED), 0);
-    lv_obj_align(sub, LV_ALIGN_LEFT_MID, 34, 10);
-    s_subs[idx] = sub;
-
-    /* Las regulables llevan flecha: ahí está el detalle. */
-    if (ha_luz_tiene_brillo((ha_luz_t)idx)) {
-        lv_obj_t *mas = lv_btn_create(btn);
-        lv_obj_remove_style_all(mas);
-        lv_obj_set_size(mas, 34, 40);
-        lv_obj_align(mas, LV_ALIGN_RIGHT_MID, -4, 0);
-        lv_obj_set_style_bg_opa(mas, LV_OPA_TRANSP, 0);
-        lv_obj_add_event_cb(mas, detalle_cb, LV_EVENT_CLICKED, (void *)(intptr_t)idx);
-        lv_obj_t *ic = lv_label_create(mas);
-        lv_label_set_text(ic, LV_SYMBOL_RIGHT);
-        lv_obj_set_style_text_color(ic, lv_color_hex(UI_TITLE), 0);
-        lv_obj_center(ic);
+    /* En las regulables el toque va en SHORT_CLICKED y no en CLICKED: LVGL
+     * manda CLICKED también al soltar un long press, y abrir el detalle
+     * terminaría además prendiendo o apagando la luz. En las que solo prenden
+     * y apagan no hay detalle, así que mantener apretado también cuenta como
+     * toque en vez de no hacer nada. */
+    void *ud = (void *)(intptr_t)luz;
+    if (ha_luz_tiene_brillo(luz)) {
+        lv_obj_add_event_cb(b, tocar_cb, LV_EVENT_SHORT_CLICKED, ud);
+        lv_obj_add_event_cb(b, mantener_cb, LV_EVENT_LONG_PRESSED, ud);
+    } else {
+        lv_obj_add_event_cb(b, tocar_cb, LV_EVENT_CLICKED, ud);
     }
+    s_baldosas[luz] = b;
+
+    lv_obj_t *n = lv_label_create(b);
+    lv_label_set_text(n, BALDOSA[luz].nombre);
+    lv_obj_set_style_text_font(n, UI_FONT_TEXT, 0);
+    lv_obj_align(n, LV_ALIGN_CENTER, 0, -10);
+    s_nombres[luz] = n;
+
+    lv_obj_t *s = lv_label_create(b);
+    lv_label_set_text(s, "...");
+    lv_obj_set_style_text_font(s, UI_FONT_TEXT, 0);   /* señal, llegó */
+    lv_obj_align(s, LV_ALIGN_CENTER, 0, 12);
+    s_estados[luz] = s;
 }
 
 static void luces_open(lv_obj_t *parent)
 {
     ui_title(parent, "Luces");
 
-    s_list = lv_obj_create(parent);
-    lv_obj_remove_style_all(s_list);
-    lv_obj_set_size(s_list, 220, 170);
-    lv_obj_align(s_list, LV_ALIGN_CENTER, 0, 16);
-    lv_obj_set_flex_flow(s_list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(s_list, LV_FLEX_ALIGN_START,
-                          LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(s_list, 8, 0);
-    lv_obj_set_scroll_dir(s_list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(s_list, LV_SCROLLBAR_MODE_OFF);
+    for (int i = 0; i < HA_LUZ_COUNT; i++) add_baldosa(parent, (ha_luz_t)i);
 
-    for (int i = 0; i < HA_LUZ_COUNT; i++) add_fila(i);
+    /* El gesto del detalle no se adivina, así que lo dice una pista, con el
+     * mismo tono que la de la pantalla de reposo. */
+    lv_obj_t *pista = lv_label_create(parent);
+    lv_obj_set_style_text_font(pista, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(pista, lv_color_hex(UI_DIM), 0);
+    lv_label_set_text(pista, "manten para ajustar");
+    lv_obj_align(pista, LV_ALIGN_CENTER, 0, 83);
 
     pintar();
     s_gen_vista = ha_generacion();
@@ -298,9 +393,9 @@ static void luces_close(void)
 {
     if (s_timer) { lv_timer_del(s_timer); s_timer = NULL; }
     if (s_detalle) { lv_obj_del(s_detalle); s_detalle = NULL; }
-    s_list = NULL;
+    s_det_power = s_det_power_ic = NULL;
     for (int i = 0; i < HA_LUZ_COUNT; i++) {
-        s_rows[i] = NULL; s_dots[i] = NULL; s_subs[i] = NULL;
+        s_baldosas[i] = NULL; s_nombres[i] = NULL; s_estados[i] = NULL;
     }
 }
 

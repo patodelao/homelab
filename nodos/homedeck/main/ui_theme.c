@@ -3,6 +3,24 @@
  */
 #include "ui_theme.h"
 
+uint32_t ui_color_luz(ha_luz_t luz, const ha_luz_state_t *st)
+{
+    if (st->modo_color) {
+        /* El color dice el tono, no el brillo (que va aparte): se lleva el
+         * canal más alto a 255. Si no, un blanco tenue como 85,85,85 se pinta
+         * gris y la luz encendida parece apagada. */
+        uint32_t m = st->r > st->g ? st->r : st->g;
+        if (st->b > m) m = st->b;
+        if (m == 0) return 0xFFFFFF;
+        return ((st->r * 255 / m) << 16) | ((st->g * 255 / m) << 8) | (st->b * 255 / m);
+    }
+    switch (luz) {
+    case HA_LUZ_AMPOLLETA: return 0xFF9632;   /* calido, como la ampolleta */
+    case HA_LUZ_LAMPARA:   return 0xFFD966;   /* amarillo de lampara       */
+    default:               return 0xBFE0FF;   /* blanco frio               */
+    }
+}
+
 lv_obj_t *ui_title(lv_obj_t *parent, const char *text)
 {
     lv_obj_t *l = lv_label_create(parent);

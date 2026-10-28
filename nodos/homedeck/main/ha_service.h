@@ -30,6 +30,7 @@ typedef enum {
     HA_LUZ_AMPOLLETA = 0,   /* living, Tuya RGB+blanco: brillo y temperatura */
     HA_LUZ_PIEZA,           /* interruptor de techo: solo on/off */
     HA_LUZ_TIRA,            /* tira LED del escritorio: brillo y color */
+    HA_LUZ_LAMPARA,         /* lámpara del escritorio, por el relé ESP-01S: on/off */
     HA_LUZ_COUNT
 } ha_luz_t;
 
@@ -53,7 +54,8 @@ typedef struct {
 /* Arranca las suscripciones. Llamar DESPUÉS de mqtt_hub_init(). */
 void ha_service_init(void);
 
-/* Nombre para mostrar de cada luz ("Ampolleta", "Luz de techo", "Tira LED"). */
+/* Nombre para mostrar de cada luz ("Ampolleta", "Luz de techo", "Tira LED",
+ * "Lámpara"). */
 const char *ha_luz_nombre(ha_luz_t luz);
 
 /* Qué sabe hacer cada luz, para que la UI no dibuje controles inútiles. */
@@ -65,12 +67,38 @@ bool ha_luz_tiene_temperatura(ha_luz_t luz);
 bool ha_luz_get(ha_luz_t luz, ha_luz_state_t *out);
 
 /* Comandos. Son "dispara y olvida": el estado real vuelve por MQTT cuando el
- * puente confirma, así que la UI no debe asumir que el cambio ya ocurrió. */
+ * puente confirma, así que la UI no debe asumir que el cambio ya ocurrió.
+ * Mientras tanto, ha_luz_orden() dice si la orden sigue en camino. */
 void ha_luz_set_on(ha_luz_t luz, bool on);
 void ha_luz_toggle(ha_luz_t luz);
 void ha_luz_set_brillo(ha_luz_t luz, uint8_t brillo);        /* 1..255 */
 void ha_luz_set_temperatura(ha_luz_t luz, uint16_t mired);   /* 153..500 */
 void ha_luz_set_rgb(ha_luz_t luz, uint8_t r, uint8_t g, uint8_t b);
+
+/* --- La orden en camino ---------------------------------------------------
+ * Cada puente republica el estado apenas ejecuta una orden (los tres de Python
+ * y el relé), y ese eco es la confirmación. Sin seguirlo, un toque que se
+ * perdía se veía igual que uno que todavía no llegaba: la baldosa no cambiaba
+ * y no había forma de saber si esperar o volver a tocar. Con el relé, que en el
+ * WiFi 6 llegó a perder la mitad de los paquetes, eso pasaba de verdad.
+ *
+ * Cualquier estado que llegue de esa luz cierra la espera, aunque no sea el
+ * pedido: lo que se muestra después es lo real, que es lo que importa. */
+
+typedef enum {
+    HA_LUZ_NADA = 0,        /* nada pendiente: lo que se ve es lo real */
+    HA_LUZ_ENVIANDO,        /* orden enviada, todavía sin eco */
+    HA_LUZ_SIN_RESPUESTA,   /* pasó el plazo sin eco: la orden se perdió */
+} ha_luz_orden_t;
+
+/* Cuánto se espera el eco. Los puentes contestan en décimas de segundo; el
+ * margen es para el relé, que puede tardar en recuperar el WiFi. */
+#define HA_LUZ_ACK_TIMEOUT_MS 3000
+/* Cuánto queda a la vista el "no llegó" antes de volver al estado a secas. */
+#define HA_LUZ_FALLO_MS       8000
+
+/* En qué anda la última orden a esa luz. */
+ha_luz_orden_t ha_luz_orden(ha_luz_t luz);
 
 /* Cuántas luces están encendidas ahora (para el resumen de la casa). */
 int ha_luces_encendidas(void);
