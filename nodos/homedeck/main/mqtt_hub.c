@@ -49,7 +49,7 @@ static const char *TAG = "mqtt_hub";
 #define MQTT_PASS NULL
 #endif
 
-/* Con la lámpara del escritorio van 11. Pasarse no es un error ruidoso: la
+/* Con la lámpara y el bloqueo del PC van 12. Pasarse no es un error ruidoso: la
  * suscripción que no entra solo deja un aviso en el log y esa parte de la casa
  * se queda muda. Cada una ocupa ~76 bytes, así que sobra holgura. */
 #define MAX_SUBS        16

@@ -18,6 +18,7 @@ que no quedó nada de eso: seis herramientas y listo.
 |---|---|
 | **Casa** | Resumen: si hay alguien, cuántas luces encendidas, temperatura del servidor, estado del broker. |
 | **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. |
+| **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Ver abajo. |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
 | **Servidor** | Salud del Mac mini: temperatura, CPU, disco y encendido, con los mismos umbrales que usa el monitor para alertar. |
 | **Ajustes** | Pantalla (brillo, apagado por inactividad, despertar al mover), modo noche, red y datos del equipo. Ver abajo. |
@@ -141,8 +142,8 @@ tiene el broker MQTT.
 ## Encender el PC
 
 Con el PC apagado, la herramienta **PC** muestra *Encender PC* (verde) donde
-normalmente va *Apagar PC*. No pide confirmación: prender por error no le cuesta
-nada a nadie.
+normalmente van el candado y *Apagar*. No pide confirmación: prender por error
+no le cuesta nada a nadie.
 
 El reloj no manda el paquete mágico: le pide a HA `encender_pc` por
 `labo/escena/set`, y HA cuenta lo que pasa en `labo/nodo/pc/wol`. La tarjeta
@@ -157,6 +158,26 @@ Antes de pedir el encendido, el reloj deja en `labo/nodo/pc/permiso` un
 el PC entre a la sesión sin pedir el PIN. Sin esa clave, o sin hora por SNTP,
 avisa *"Sin permiso: pedirá PIN"* y prende igual. Ver
 [`pc/README.md`](../../pc/README.md#entrar-a-la-sesión-al-encenderlo-desde-el-homedeck).
+
+## Bloquear y desbloquear el PC
+
+Con el PC encendido, la baldosa ancha de **PC** es el candado: un toque bloquea
+la sesión o, si ya está bloqueada (la baldosa se tiñe de ámbar y dice
+*Desbloquear*), la abre sin el PIN. Es lo mismo que la tecla BLQ del teclado.
+
+- **Bloquear** es una orden más por `labo/nodo/pc/cmd` (`bloquear`).
+- **Desbloquear** va firmado a `labo/nodo/pc/desbloquear`: el mismo HMAC con
+  `PC_PERMISO_KEY` que el permiso de entrada, sobre `pc:desbloquear:<epoch>`.
+  El agente lo valida y dispara la tarea SYSTEM que reconecta la sesión a la
+  consola ([`pc/desbloquear.cmd`](../../pc/desbloquear.cmd)).
+
+El desbloqueo no tiene ack, así que el reloj no espera ninguno: los dos casos
+esperan a que `labo/nodo/pc/bloqueado` cambie. Mientras, la baldosa dice
+*enviando*; si no cambia en 8 s (bloquear) o 20 s (desbloquear, porque la tarea
+espera 8 s entre desconectar y reconectar), dice *no llegó* y avisa **No se
+bloqueó** / **No se desbloqueó**. Si desbloquear no llega, mirar
+`desbloqueo.log` en `C:\ProgramData\HomeLab` y el log del agente: rechaza los
+pedidos de más de 30 s, así que un reloj sin hora no puede abrir.
 
 ## El temporizador de apagado
 

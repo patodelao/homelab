@@ -76,29 +76,31 @@ void ha_luz_set_temperatura(ha_luz_t luz, uint16_t mired);   /* 153..500 */
 void ha_luz_set_rgb(ha_luz_t luz, uint8_t r, uint8_t g, uint8_t b);
 
 /* --- La orden en camino ---------------------------------------------------
- * Cada puente republica el estado apenas ejecuta una orden (los tres de Python
- * y el relé), y ese eco es la confirmación. Sin seguirlo, un toque que se
- * perdía se veía igual que uno que todavía no llegaba: la baldosa no cambiaba
- * y no había forma de saber si esperar o volver a tocar. Con el relé, que en el
- * WiFi 6 llegó a perder la mitad de los paquetes, eso pasaba de verdad.
+ * Una orden que se manda por el bus no vuelve con un "listo": vuelve con el
+ * estado que cambió. Sin seguir esa vuelta, un toque que se perdía se veía
+ * igual que uno que todavía no llegaba, y no había forma de saber si esperar o
+ * volver a tocar. Lo usan las luces y el candado de la sesión del PC.
  *
- * Cualquier estado que llegue de esa luz cierra la espera, aunque no sea el
- * pedido: lo que se muestra después es lo real, que es lo que importa. */
+ * En las luces la confirmación es el eco: cada puente republica el estado
+ * apenas ejecuta una orden (los tres de Python y el relé). Con el relé, que en
+ * el WiFi 6 llegó a perder la mitad de los paquetes, perder una pasaba de
+ * verdad. Cualquier estado que llegue de esa luz cierra la espera, aunque no
+ * sea el pedido: lo que se muestra después es lo real, que es lo que importa. */
 
 typedef enum {
-    HA_LUZ_NADA = 0,        /* nada pendiente: lo que se ve es lo real */
-    HA_LUZ_ENVIANDO,        /* orden enviada, todavía sin eco */
-    HA_LUZ_SIN_RESPUESTA,   /* pasó el plazo sin eco: la orden se perdió */
-} ha_luz_orden_t;
+    HA_ORDEN_NADA = 0,        /* nada pendiente: lo que se ve es lo real */
+    HA_ORDEN_ENVIANDO,        /* orden enviada, todavía sin confirmar */
+    HA_ORDEN_SIN_RESPUESTA,   /* pasó el plazo sin confirmar: se perdió */
+} ha_orden_t;
 
-/* Cuánto se espera el eco. Los puentes contestan en décimas de segundo; el
- * margen es para el relé, que puede tardar en recuperar el WiFi. */
+/* Cuánto se espera el eco de una luz. Los puentes contestan en décimas de
+ * segundo; el margen es para el relé, que puede tardar en recuperar el WiFi. */
 #define HA_LUZ_ACK_TIMEOUT_MS 3000
 /* Cuánto queda a la vista el "no llegó" antes de volver al estado a secas. */
-#define HA_LUZ_FALLO_MS       8000
+#define HA_ORDEN_FALLO_MS     8000
 
 /* En qué anda la última orden a esa luz. */
-ha_luz_orden_t ha_luz_orden(ha_luz_t luz);
+ha_orden_t ha_luz_orden(ha_luz_t luz);
 
 /* Cuántas luces están encendidas ahora (para el resumen de la casa). */
 int ha_luces_encendidas(void);
@@ -218,6 +220,34 @@ ha_pc_encender_t ha_pc_encender_estado(void);
 
 /* Segundos desde que salio el paquete; 0 si no se esta despertando. */
 int ha_pc_encender_segundos(void);
+
+/* --- Bloquear y desbloquear --------------------------------------------------
+ * El agente cuenta si la sesion esta bloqueada (labo/nodo/pc/bloqueado, lo mira
+ * cada 2 s). Bloquear es una orden mas por labo/nodo/pc/cmd. Desbloquear no:
+ * va firmado a labo/nodo/pc/desbloquear, con la misma clave que el permiso de
+ * entrada y otro texto, y lo hace una tarea SYSTEM del PC que reconecta la
+ * sesion a la consola sin pedir el PIN (pc/desbloquear.cmd).
+ *
+ * El desbloqueo no tiene ack: la unica prueba de que salio bien es que el
+ * bloqueo pase a OFF. Por eso los dos esperan eso, y no el ack, cada uno con
+ * su plazo. */
+
+/* true si la sesion del PC esta bloqueada (lo ultimo que conto el agente). */
+bool ha_pc_bloqueado(void);
+
+void ha_pc_bloquear(void);
+
+/* Devuelve false si el pedido no salio: sin PC_PERMISO_KEY en secrets.h, sin
+ * hora (el agente rechaza un pedido de mas de 30 s) o sin bus. */
+bool ha_pc_desbloquear(void);
+
+/* En que anda el ultimo bloquear o desbloquear pedido desde el reloj. */
+ha_orden_t ha_pc_candado(void);
+
+/* Bloquear tarda lo que el agente en volver a mirar (2 s). Desbloquear, mucho
+ * mas: la tarea desconecta la sesion, espera 8 s y la reconecta. */
+#define HA_PC_BLOQUEO_TIMEOUT_MS     8000
+#define HA_PC_DESBLOQUEO_TIMEOUT_MS 20000
 
 /* Presencia, publicada por HA en labo/estado/presencia. */
 bool ha_hay_alguien(void);

@@ -50,7 +50,7 @@ static const struct { uint8_t col, fila; const char *nombre; } BALDOSA[HA_LUZ_CO
 static lv_obj_t *s_baldosas[HA_LUZ_COUNT];
 static lv_obj_t *s_nombres[HA_LUZ_COUNT];
 static lv_obj_t *s_estados[HA_LUZ_COUNT];
-static ha_luz_orden_t s_orden_vista[HA_LUZ_COUNT];
+static ha_orden_t s_orden_vista[HA_LUZ_COUNT];
 static bool s_bus_vista;
 static lv_obj_t *s_detalle;            /* overlay del detalle, NULL si cerrado */
 static lv_obj_t *s_det_power, *s_det_power_ic;
@@ -70,11 +70,11 @@ static void pintar_detalle(void)
     lv_obj_set_style_bg_color(s_det_power, lv_color_hex(st.on ? UI_OK : UI_BTN), 0);
     lv_obj_set_style_text_color(s_det_power_ic, lv_color_hex(st.on ? UI_BG : UI_TEXT), 0);
 
-    ha_luz_orden_t orden = ha_luz_orden(s_sel);
+    ha_orden_t orden = ha_luz_orden(s_sel);
     lv_obj_set_style_border_color(s_det_power,
-        lv_color_hex(orden == HA_LUZ_SIN_RESPUESTA ? UI_ALERT : UI_TITLE), 0);
+        lv_color_hex(orden == HA_ORDEN_SIN_RESPUESTA ? UI_ALERT : UI_TITLE), 0);
     lv_obj_set_style_border_opa(s_det_power,
-        orden == HA_LUZ_NADA ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+        orden == HA_ORDEN_NADA ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
 }
 
 static void detalle_cerrar_cb(lv_event_t *e)
@@ -229,7 +229,7 @@ static void pintar_baldosa(ha_luz_t luz, bool bus)
     if (!b) return;
     ha_luz_state_t st;
     ha_luz_get(luz, &st);
-    ha_luz_orden_t orden = ha_luz_orden(luz);
+    ha_orden_t orden = ha_luz_orden(luz);
     s_orden_vista[luz] = orden;
 
     lv_color_t fondo = lv_color_hex(UI_CARD);
@@ -255,13 +255,13 @@ static void pintar_baldosa(ha_luz_t luz, bool bus)
             linea = UI_TEXT;
         }
         switch (orden) {
-        case HA_LUZ_ENVIANDO:
+        case HA_ORDEN_ENVIANDO:
             snprintf(buf, sizeof(buf), "enviando");
             borde = lv_color_hex(UI_TITLE);
             borde_opa = LV_OPA_COVER;
             linea = UI_TITLE;
             break;
-        case HA_LUZ_SIN_RESPUESTA:
+        case HA_ORDEN_SIN_RESPUESTA:
             snprintf(buf, sizeof(buf), "no llegó");
             borde = lv_color_hex(UI_ALERT);
             borde_opa = LV_OPA_COVER;

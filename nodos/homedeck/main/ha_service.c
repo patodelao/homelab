@@ -50,10 +50,8 @@ static const luz_def_t LUCES[HA_LUZ_COUNT] = {
 };
 
 static ha_luz_state_t s_luz[HA_LUZ_COUNT];
-/* ms de la última orden sin eco, 0 = ninguna. Ver "La orden en camino" en el
- * .h. Es de 32 bits a propósito: la escribe la UI y la borra la tarea de MQTT,
- * y en el ESP32 un int64 no se escribe de una sola vez. */
-static uint32_t s_luz_t_orden[HA_LUZ_COUNT];
+/* Vencimiento de la última orden a cada luz. Ver espera_abrir(). */
+static uint32_t s_luz_vence[HA_LUZ_COUNT];
 static ha_servidor_t  s_srv;
 static bool s_presencia;
 static bool s_pc_on;
@@ -69,9 +67,38 @@ static int s_pc_gracia_s = HA_PC_GRACIA_S;  /* gracia del apagado en curso */
 static ha_pc_encender_t s_pc_enc;
 static int64_t s_pc_t_enc;      /* ms: ultimo cambio de s_pc_enc */
 
+/* El candado de la sesion. Ver "Bloquear y desbloquear" en el .h. */
+static bool s_pc_bloqueado;
+static bool s_pc_candado_pide;  /* lo pedido: true = bloquear */
+static uint32_t s_pc_candado_vence;
+
 static void cambio(void) { s_gen++; }
 
 static int64_t ahora_ms(void) { return esp_timer_get_time() / 1000; }
+
+/* --- La orden en camino (ver el .h) ------------------------------------------
+ * Cada espera es un solo numero: el instante en que vence, en ms, y 0 si no hay
+ * ninguna. Es de 32 bits a proposito: la abre la UI y la cierra la tarea de
+ * MQTT, y en el ESP32 un int64 no se escribe de una sola vez. Las restas en
+ * 32 bits con signo aguantan la vuelta del contador (cada 49 dias). */
+
+static void espera_abrir(uint32_t *vence, uint32_t plazo_ms)
+{
+    uint32_t v = (uint32_t)ahora_ms() + plazo_ms;
+    *vence = v ? v : 1;                  /* 0 significa "ninguna" */
+}
+
+static ha_orden_t espera_estado(uint32_t *vence)
+{
+    if (!*vence) return HA_ORDEN_NADA;
+    /* Se evalua al consultar, como el apagado del PC: lo que vence es
+     * justamente que no llego nada, asi que no hay evento al que engancharse. */
+    int32_t falta = (int32_t)(*vence - (uint32_t)ahora_ms());
+    if (falta > 0) return HA_ORDEN_ENVIANDO;
+    if (falta > -HA_ORDEN_FALLO_MS) return HA_ORDEN_SIN_RESPUESTA;
+    *vence = 0;
+    return HA_ORDEN_NADA;
+}
 
 /* ---------------------------------------------------------------- utilidades */
 
@@ -132,7 +159,7 @@ static void on_state(const char *topic, int topic_len,
     ha_luz_state_t *st = &s_luz[i];
 
     /* El eco: el puente ya hizo lo que se le pidió (o lo que pudo). */
-    if (s_luz_t_orden[i]) { s_luz_t_orden[i] = 0; cambio(); }
+    if (s_luz_vence[i]) { s_luz_vence[i] = 0; cambio(); }
 
     if (!LUCES[i].json) {
         bool on = (strcmp(d, "ON") == 0);
@@ -219,7 +246,7 @@ static void on_pc(const char *topic, int topic_len,
     if (s_pc_on != on) {
         s_pc_on = on;
         /* Se fue de la red: lo que estuviera pendiente ya ocurrio. */
-        if (!on) { s_pc_apagado = HA_PC_NADA; s_pc_t_apagar = 0; }
+        if (!on) { s_pc_apagado = HA_PC_NADA; s_pc_t_apagar = 0; s_pc_candado_vence = 0; }
         /* Aparecio: el encendido, venga de donde venga, termino bien. */
         if (on) s_pc_enc = HA_PC_ENC_NADA;
         cambio();
@@ -269,8 +296,32 @@ static void on_pc_ack(const char *topic, int topic_len,
          * anular (codigo 1116), y eso no es una falla que mostrar. */
         s_pc_apagado = s_pc_t_apagar ? HA_PC_CANCELAR_FALLO : HA_PC_NADA;
         cambio();
+    } else if (strcmp(d, "bloquear:error") == 0) {
+        /* Contesto que no pudo: no hay que esperar al plazo para decirlo. */
+        if (s_pc_candado_vence && s_pc_candado_pide) {
+            espera_abrir(&s_pc_candado_vence, 0);
+            cambio();
+        }
     }
-    /* bloquear:ok y probar:ok no abren ninguna espera: no se siguen. */
+    /* bloquear:ok no cierra la espera: el bloqueo se confirma cuando el agente
+     * lo ve (labo/nodo/pc/bloqueado), y cerrarla antes haria parpadear el
+     * boton de vuelta a "Bloquear" durante esos 2 s. probar:ok no se sigue. */
+}
+
+/* labo/nodo/pc/bloqueado -> "ON" / "OFF" (retenido). Lo publica el agente al
+ * conectar y cada vez que cambia. */
+static void on_pc_bloqueado(const char *topic, int topic_len,
+                            const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[8];
+    copiar(d, sizeof(d), data, data_len);
+    bool b = (strcmp(d, "ON") == 0);
+    /* Solo cierra la espera si llego lo pedido: el agente tambien republica el
+     * valor viejo (al reconectar), y eso no confirma nada. */
+    if (s_pc_candado_vence && b == s_pc_candado_pide) s_pc_candado_vence = 0;
+    s_pc_bloqueado = b;
+    cambio();
 }
 
 static void enc_pasar(ha_pc_encender_t e)
@@ -315,6 +366,7 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/nodo/pc/estado", on_pc, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/ack", on_pc_ack, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/wol", on_pc_wol, NULL);
+    mqtt_hub_subscribe("labo/nodo/pc/bloqueado", on_pc_bloqueado, NULL);
     ESP_LOGI(TAG, "escuchando la casa");
 }
 
@@ -347,17 +399,10 @@ bool ha_luz_get(ha_luz_t luz, ha_luz_state_t *out)
     return true;
 }
 
-ha_luz_orden_t ha_luz_orden(ha_luz_t luz)
+ha_orden_t ha_luz_orden(ha_luz_t luz)
 {
-    if (luz >= HA_LUZ_COUNT || !s_luz_t_orden[luz]) return HA_LUZ_NADA;
-    /* Como el PC: el vencimiento se evalúa al consultar, porque lo que vence
-     * es justamente que no llegó nada. La resta en 32 bits aguanta la vuelta
-     * del contador. */
-    uint32_t pasado = (uint32_t)ahora_ms() - s_luz_t_orden[luz];
-    if (pasado <= HA_LUZ_ACK_TIMEOUT_MS) return HA_LUZ_ENVIANDO;
-    if (pasado <= HA_LUZ_ACK_TIMEOUT_MS + HA_LUZ_FALLO_MS) return HA_LUZ_SIN_RESPUESTA;
-    s_luz_t_orden[luz] = 0;
-    return HA_LUZ_NADA;
+    if (luz >= HA_LUZ_COUNT) return HA_ORDEN_NADA;
+    return espera_estado(&s_luz_vence[luz]);
 }
 
 int ha_luces_encendidas(void)
@@ -416,19 +461,22 @@ void ha_pc_apagar(int segundos)
 
 int ha_pc_gracia(void) { return s_pc_gracia_s; }
 
-/* Publica, retenido, "<epoch>:<hmac-sha256 de 'pc:entrar:<epoch>'>". Tiene que
- * salir ANTES de despertar el PC: el guardia lo lee al entrar a la sesion, y
- * para entonces el reloj ya no esta mandando nada. */
-static bool publicar_permiso(void)
+/* Pedido firmado: "<epoch>:<hmac-sha256 de 'pc:<accion>:<epoch>'>", con la
+ * clave tal como esta en el archivo. Es el esquema de pc/guardia.py (accion
+ * "entrar") y de pc_agente.py ("desbloquear"): el texto cambia por accion, asi
+ * un permiso de entrada capturado no sirve para desbloquear. */
+#define FIRMA_LEN (16 + 1 + 64 + 1)
+
+static bool firmar(const char *accion, char out[FIRMA_LEN])
 {
 #ifdef PC_PERMISO_KEY
     time_t ahora = time(NULL);
     if (ahora < 1700000000) {            /* sin hora por SNTP todavia */
-        ESP_LOGW(TAG, "permiso: sin hora, el PC va a pedir PIN");
+        ESP_LOGW(TAG, "%s: sin hora, no hay firma", accion);
         return false;
     }
-    char msg[40];
-    int n = snprintf(msg, sizeof(msg), "pc:entrar:%lld", (long long)ahora);
+    char msg[48];
+    int n = snprintf(msg, sizeof(msg), "pc:%s:%lld", accion, (long long)ahora);
 
     unsigned char mac[32];
     const char *clave = PC_PERMISO_KEY;
@@ -437,15 +485,50 @@ static bool publicar_permiso(void)
                         (const unsigned char *)msg, n, mac) != 0) {
         return false;
     }
-    char payload[16 + 1 + 64 + 1];
-    int p = snprintf(payload, sizeof(payload), "%lld:", (long long)ahora);
-    for (int i = 0; i < 32; i++) p += snprintf(payload + p, sizeof(payload) - p, "%02x", mac[i]);
-
-    return mqtt_hub_publish("labo/nodo/pc/permiso", payload, 1, true) >= 0;
+    int p = snprintf(out, FIRMA_LEN, "%lld:", (long long)ahora);
+    for (int i = 0; i < 32; i++) p += snprintf(out + p, FIRMA_LEN - p, "%02x", mac[i]);
+    return true;
 #else
+    (void)accion; (void)out;
     return false;
 #endif
 }
+
+/* Publica el permiso de entrada, retenido. Tiene que salir ANTES de despertar
+ * el PC: el guardia lo lee al entrar a la sesion, y para entonces el reloj ya
+ * no esta mandando nada. */
+static bool publicar_permiso(void)
+{
+    char firma[FIRMA_LEN];
+    if (!firmar("entrar", firma)) return false;
+    return mqtt_hub_publish("labo/nodo/pc/permiso", firma, 1, true) >= 0;
+}
+
+bool ha_pc_bloqueado(void) { return s_pc_bloqueado; }
+
+void ha_pc_bloquear(void)
+{
+    s_pc_candado_pide = true;
+    espera_abrir(&s_pc_candado_vence, HA_PC_BLOQUEO_TIMEOUT_MS);
+    ha_pc_comando("bloquear");
+    cambio();
+}
+
+bool ha_pc_desbloquear(void)
+{
+    char firma[FIRMA_LEN];
+    if (!firmar("desbloquear", firma)) return false;
+    /* No retenido: es una orden de una vez, y el agente igual rechaza un
+     * pedido que ya uso o que tiene mas de 30 s. */
+    if (mqtt_hub_publish("labo/nodo/pc/desbloquear", firma, 1, false) < 0) return false;
+    ESP_LOGI(TAG, "PC: desbloquear");
+    s_pc_candado_pide = false;
+    espera_abrir(&s_pc_candado_vence, HA_PC_DESBLOQUEO_TIMEOUT_MS);
+    cambio();
+    return true;
+}
+
+ha_orden_t ha_pc_candado(void) { return espera_estado(&s_pc_candado_vence); }
 
 bool ha_pc_encender(void)
 {
@@ -530,8 +613,7 @@ static void publicar_set(ha_luz_t luz, const char *payload)
     mqtt_hub_publish(topic, payload, 0, false);
     ESP_LOGI(TAG, "%s <- %s", topic, payload);
 
-    uint32_t t = (uint32_t)ahora_ms();
-    s_luz_t_orden[luz] = t ? t : 1;      /* 0 significa "ninguna" */
+    espera_abrir(&s_luz_vence[luz], HA_LUZ_ACK_TIMEOUT_MS);
     cambio();
 }
 
