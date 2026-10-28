@@ -3,7 +3,7 @@
 Segunda vida del *minitool*: el mismo reloj redondo Waveshare, pero con el
 firmware reescrito para lo único que hace falta hoy — **ver y manejar la casa**.
 Los sensores de la etapa anterior (refri, velador, cámara) ya no existen, así
-que no quedó nada de eso: seis herramientas y listo.
+que no quedó nada de eso: las herramientas de la casa.
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@ que no quedó nada de eso: seis herramientas y listo.
 | Se conecta a | el **broker MQTT** del [servidor](../../servidor/README.md), `192.168.1.104:1883` |
 | Aparece en HA | como el nodo `homedeck` (se publica solo, igual que el servidor) |
 
-## Las seis herramientas
+## Las herramientas
 
 | | Qué hace |
 |---|---|
@@ -24,9 +24,12 @@ que no quedó nada de eso: seis herramientas y listo.
 | **Ajustes** | Pantalla (brillo, apagado, orientación, modo noche), Movimiento (despertar al mover, con la sensibilidad a prueba en vivo), Conexiones (mapa de enlaces, Wi-Fi) y Sistema (memoria, información, reiniciar). Ver abajo. |
 | **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Conexiones*. |
 
-En reposo aparece la pantalla de inicio: hora grande, el anillo de luces en el
-borde y una línea con el estado de la casa. **Un toque** vuelve al menú;
-**mantener apretado apaga todas las luces**.
+En reposo aparece la pantalla de inicio: **la mascota** al centro (ver *La
+mascota*, abajo), la hora arriba, el anillo de luces en el borde y una línea
+con el estado de la casa. **Un toque** vuelve al menú; **mantener apretado
+apaga todas las luces**; **pasar el dedo** es una caricia. Los tres gestos se
+distinguen por si el dedo se movió: antes, un arrastre abría el menú, y uno lento
+apagaba todo, porque LVGL manda el long press aunque el dedo se mueva.
 
 Ese gesto es el de la noche: antes eran cuatro toques —despertar, menú, Luces,
 y una por una— para lo que más se hace al final del día. No pide confirmación a
@@ -204,6 +207,20 @@ curl -X POST "http://192.168.1.60/toque?key=homedeck-ota&x=120&y=120"
   `&x2=..&y2=..&ms=..` es un arrastre en línea recta, que sirve para el scroll
   o, rápido hacia la derecha, para el gesto de volver. Las coordenadas también
   son del vidrio.
+- **`POST /abrir?tool=Nombre`** abre una tool por su nombre, como si se la
+  hubiera elegido en el menú, y despierta la pantalla si estaba en reposo. Es la
+  forma segura de llegar a una pantalla: el anillo del menú cambia de orden, y
+  un toque a ciegas puede caer donde no debe. `tool=reposo` muestra la pantalla
+  de reposo, la de la mascota.
+- **`POST /imu?ax=..&ay=..&az=..&ms=..`** finge la aceleración (en g) durante
+  hasta 10 s. Después vuelve sola al sensor. Con esto se prueba lo que reacciona
+  al movimiento: la mascota y el despertar al mover. Ojo: la pantalla se apaga a
+  los segundos, y una aceleración fingida la despierta como un movimiento de
+  verdad. Para probar la mascota, antes `/abrir?tool=reposo`.
+- **`POST /mascota?gesto=nombre`** le pone una cara 4 s: `neutra`, `contenta`,
+  `feliz`, `sorpresa`, `curiosa`, `mareada`, `sueno`, `dormida`, `preocupada`,
+  `perdida` o `alerta`. Así se ve cada una sin esperar a que el servidor
+  caliente o se corte la red.
 
 > **Un toque simulado es un toque de verdad.** Así se estrenaron Ajustes el
 > 28-10-2026, y en el camino un arrastre cayó en *Escenas*, activó *Modo
@@ -390,6 +407,58 @@ también se pueden tocar.
   el arranque anterior terminó en pánico o watchdog, este sale derecho (sin
   borrar lo guardado). Si dibujar girado colgara el reloj, no quedaría en un
   bucle de reinicios sin forma de llegar a Ajustes.
+
+## La mascota
+
+La pantalla de reposo tiene una cara (`mascota.c`): la pantalla redonda es su
+cabeza. Tiene ojos con pupila y brillo, boca, cejas, rubor, una gota de sudor y
+un cartelito (`z`, `?`, `!`). Se apaga en *Ajustes → Pantalla → Mascota*, y el
+reposo vuelve a la hora grande de antes.
+
+Tiene un **ánimo**, que sale de la casa y de la hora y se recalcula cada
+segundo:
+
+| Ánimo | Cuándo |
+|---|---|
+| perdida (`?`, cejas, boca triste) | sin Wi-Fi o sin broker |
+| preocupada (cejas, sudor) | el servidor a 70 °C o más, el mismo umbral del monitor |
+| dormida (ojos `u u`, `z z Z`) | modo noche/silencio, o de 23 a 7 con todo apagado |
+| con sueño (ojos entrecerrados) | de 23 a 7 con algo prendido, o si no hay nadie en casa |
+| contenta (sonrisa grande) | hay luces prendidas |
+| neutra | lo demás |
+
+Encima del ánimo van las **reacciones**, que duran unos segundos:
+
+| Pasa | Reacciona |
+|---|---|
+| se enciende la pantalla, o la levantan tras 20 s quieta | saluda: se sorprende y se alegra, o sonríe con los ojos. Si dormía, abre los ojos un momento y sigue durmiendo |
+| la sacuden o la giran | se marea: las pupilas dan vueltas, cada una para su lado |
+| la inclinan | mira hacia donde se la inclina, y vuelve al centro en ~3 s. La referencia la sigue, así que sirve acostada o en la mano |
+| una caricia (pasar el dedo) | ojos `^ ^`, rubor |
+| llega un aviso | lo mira, porque aparece arriba. Si es crítico, alarma con `!` |
+| se prende una luz | mira el arco de esa luz en el borde, contenta |
+| "apagar todo" | bosteza y se duerme |
+
+Y siempre parpadea (cada 2 a 6 s, a veces doble), mira a los costados y
+respira (1 px arriba y abajo cada 4 s; dormida, más hondo).
+
+Cómo está hecha:
+
+- **Objetos de LVGL chicos**, sin imágenes: cada gesto redibuja solo la cara,
+  nunca la pantalla entera. Las partes cambian de golpe al cambiar de gesto. Lo
+  continuo (el tamaño del ojo, su apertura, la mirada) se acerca a su objetivo
+  un tramo por cuadro, a 30 cuadros por segundo, y de ahí sale que nada salte.
+- **Con la pantalla apagada no hace nada**, ni lee el IMU: nadie la ve. Y la
+  pantalla se apaga sola a los pocos segundos, así que casi siempre se la ve
+  justo al encenderse. Por eso lo primero que hace es saludar.
+- **Los ejes del IMU respecto del vidrio**: X e Y están girados 90°
+  (`a_interfaz` en `mascota.c`). Se midió con la interfaz a 180°, y para los
+  otros giros sale de la cuenta, no de una medición.
+- Los avisos se cuentan con `ui_notify_mostradas()`: los que el modo noche
+  manda solo al historial no la despiertan.
+
+Se probó entera sin tocar el reloj: inclinación y sacudida con `POST /imu`, la
+caricia con `POST /toque`, y cada cara con `POST /mascota`.
 
 ## El anillo de la pantalla de reposo
 

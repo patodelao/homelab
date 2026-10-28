@@ -41,6 +41,13 @@ typedef struct {
 } notify_item_t;
 
 static QueueHandle_t s_queue = NULL;
+
+/* Para quien quiera reaccionar a un aviso (la mascota): cuantos toasts se
+ * encolaron y de que nivel fue el ultimo. Los que el modo noche manda solo al
+ * historial no cuentan: no se ven. */
+static volatile uint32_t s_mostradas;
+static volatile notify_level_t s_ultimo_nivel;
+
 static lv_timer_t   *s_drain_timer = NULL;
 
 /* Estado del toast actualmente visible (solo lo toca el hilo de LVGL) */
@@ -377,4 +384,12 @@ void ui_notify_push(const char *source, notify_level_t level, const char *msg)
         xQueueReceive(s_queue, &drop, 0);
         xQueueSend(s_queue, &it, 0);
     }
+    s_ultimo_nivel = level;
+    s_mostradas++;
+}
+
+uint32_t ui_notify_mostradas(notify_level_t *ultimo)
+{
+    if (ultimo) *ultimo = s_ultimo_nivel;
+    return s_mostradas;
 }

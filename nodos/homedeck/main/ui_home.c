@@ -4,12 +4,14 @@
 #include "ui_home.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 #include "lvgl.h"
 
 #include "ui_theme.h"
 #include "ha_service.h"
+#include "mascota.h"
 #include "wifi_manager.h"
 #include "mqtt_hub.h"
 #include "ui_notify.h"
@@ -20,12 +22,21 @@ static lv_obj_t *s_anillo[HA_LUZ_COUNT];
 static lv_obj_t *s_pista;
 static lv_timer_t *s_timer;
 static uint32_t s_gen_vista;
+static bool s_con_mascota;
 
-static void tocar_cb(lv_event_t *e)
-{
-    (void)e;
-    ui_home_hide();
-}
+/* Cada luz, si estaba prendida la ultima vez que se pinto el anillo: para que
+ * la mascota mire la que se prende. */
+static bool s_luz_on[HA_LUZ_COUNT];
+static bool s_luces_vistas;
+
+/* El dedo: donde apoyo, si ya se movio, y cuanto recorrio desde la ultima
+ * caricia. */
+static lv_point_t s_apoyo, s_ultimo;
+static bool s_movio;
+static int s_recorrido;
+
+#define MOVER_PX     12   /* mas que esto ya no es un toque */
+#define CARICIA_PX   50   /* recorrido que cuenta como una caricia */
 
 /* Mantener apretada la pantalla de reposo apaga todas las luces.
  *
@@ -39,10 +50,8 @@ static void tocar_cb(lv_event_t *e)
  * puentes son autonomos, asi que esto sigue funcionando con HA caido, que es
  * justo cuando uno no quiere pelear con el reloj.
  */
-static void apagar_todo_cb(lv_event_t *e)
+static void apagar_todo(void)
 {
-    (void)e;
-
     /* Sin broker igual se recorre: la lámpara puede estar al alcance por el
      * camino directo. */
     int apagadas = 0;
@@ -59,8 +68,52 @@ static void apagar_todo_cb(lv_event_t *e)
     } else if (apagadas > 0) {
         ui_notify_push("Casa", NOTIFY_SUCCESS,
                        apagadas == 1 ? "Luz apagada" : "Luces apagadas");
+        mascota_buenas_noches();
     } else {
         ui_notify_push("Casa", NOTIFY_INFO, "Ya estaba todo apagado");
+    }
+}
+
+/* Tres gestos sobre la misma pantalla, que se distinguen por si el dedo se
+ * movio:
+ *   - toque (quieto, corto): vuelve al menu,
+ *   - mantener (quieto, ~400 ms): apaga todo,
+ *   - dedo que se mueve: una caricia a la mascota; ni menu ni apagar.
+ * Antes un arrastre abria el menu, y uno lento apagaba todas las luces: LVGL
+ * manda el long press aunque el dedo se mueva, si el objeto no hace scroll. */
+static void dedo_cb(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_indev_t *indev = lv_indev_get_act();
+    lv_point_t p = { 0, 0 };
+    if (indev) lv_indev_get_point(indev, &p);
+
+    switch (code) {
+    case LV_EVENT_PRESSED:
+        s_apoyo = s_ultimo = p;
+        s_movio = false;
+        s_recorrido = 0;
+        break;
+    case LV_EVENT_PRESSING:
+        if (abs(p.x - s_apoyo.x) + abs(p.y - s_apoyo.y) > MOVER_PX) s_movio = true;
+        s_recorrido += abs(p.x - s_ultimo.x) + abs(p.y - s_ultimo.y);
+        s_ultimo = p;
+        if (s_movio && s_recorrido > CARICIA_PX) {
+            s_recorrido = 0;
+            if (s_con_mascota) mascota_caricia();
+        }
+        break;
+    /* SHORT_CLICKED y no CLICKED: LVGL manda CLICKED tambien al soltar un
+     * long press, asi que con CLICKED el gesto de apagar todo terminaria
+     * ademas abriendo el menu. */
+    case LV_EVENT_SHORT_CLICKED:
+        if (!s_movio) ui_home_hide();
+        break;
+    case LV_EVENT_LONG_PRESSED:
+        if (!s_movio) apagar_todo();
+        break;
+    default:
+        break;
     }
 }
 
@@ -113,10 +166,20 @@ static void pintar_anillo(void)
          * en vez de mentir con el ultimo color conocido. La lampara se salva
          * si contesta por el camino directo. */
         uint32_t color = UI_CARD;
-        if (ha_luz_alcanzable((ha_luz_t)i) && ha_luz_get((ha_luz_t)i, &st))
-            color = st.on ? ui_color_luz((ha_luz_t)i, &st) : UI_LINE;
+        bool on = false;
+        if (ha_luz_alcanzable((ha_luz_t)i) && ha_luz_get((ha_luz_t)i, &st)) {
+            on = st.on;
+            color = on ? ui_color_luz((ha_luz_t)i, &st) : UI_LINE;
+        }
         lv_obj_set_style_arc_color(s_anillo[i], lv_color_hex(color), LV_PART_MAIN);
+
+        /* Se prendio una: la mascota mira su arco. */
+        if (s_con_mascota && s_luces_vistas && on && !s_luz_on[i]) {
+            mascota_mirar((ARCOS[i].desde + ARCOS[i].hasta) / 2);
+        }
+        s_luz_on[i] = on;
     }
+    s_luces_vistas = true;
 }
 
 static void pintar_hora(void)
@@ -184,6 +247,15 @@ static void tick_cb(lv_timer_t *t)
     }
 }
 
+static lv_obj_t *etiqueta(const lv_font_t *f, uint32_t color, lv_coord_t y)
+{
+    lv_obj_t *l = lv_label_create(s_scr);
+    lv_obj_set_style_text_font(l, f, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, y);
+    return l;
+}
+
 void ui_home_show(void)
 {
     if (s_scr) return;
@@ -196,39 +268,36 @@ void ui_home_show(void)
     lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
     lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_scr, LV_OBJ_FLAG_CLICKABLE);
-    /* SHORT_CLICKED y no CLICKED: LVGL manda CLICKED tambien al soltar un
-     * long press, asi que con CLICKED el gesto de apagar todo terminaria
-     * ademas abriendo el menu. */
-    lv_obj_add_event_cb(s_scr, tocar_cb, LV_EVENT_SHORT_CLICKED, NULL);
-    lv_obj_add_event_cb(s_scr, apagar_todo_cb, LV_EVENT_LONG_PRESSED, NULL);
+    lv_obj_add_event_cb(s_scr, dedo_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(s_scr, dedo_cb, LV_EVENT_PRESSING, NULL);
+    lv_obj_add_event_cb(s_scr, dedo_cb, LV_EVENT_SHORT_CLICKED, NULL);
+    lv_obj_add_event_cb(s_scr, dedo_cb, LV_EVENT_LONG_PRESSED, NULL);
 
     crear_anillo(s_scr);
+    s_luces_vistas = false;
+    s_con_mascota = mascota_activa();
 
-    s_icono_wifi = lv_label_create(s_scr);
-    lv_label_set_text(s_icono_wifi, LV_SYMBOL_WIFI);
-    lv_obj_set_style_text_color(s_icono_wifi, lv_color_hex(UI_TITLE), 0);
-    lv_obj_align(s_icono_wifi, LV_ALIGN_TOP_MID, 0, 34);
+    if (s_con_mascota) {
+        /* La cara al centro y la hora arriba, mas chica. El icono del WiFi no
+         * hace falta: sin red, la cara lo dice ("?"). */
+        s_icono_wifi = NULL;
+        s_fecha = etiqueta(UI_FONT_TEXT, UI_TITLE, -98);    /* mie, sab */
+        s_hora = etiqueta(&lv_font_montserrat_28, UI_TEXT, -74);
+        mascota_crear(s_scr, -2);
+        s_resumen = etiqueta(UI_FONT_TEXT, UI_MUTED, 60);   /* sin conexion */
+    } else {
+        s_icono_wifi = lv_label_create(s_scr);
+        lv_label_set_text(s_icono_wifi, LV_SYMBOL_WIFI);
+        lv_obj_set_style_text_color(s_icono_wifi, lv_color_hex(UI_TITLE), 0);
+        lv_obj_align(s_icono_wifi, LV_ALIGN_TOP_MID, 0, 34);
 
-    s_hora = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_hora, &lv_font_montserrat_48, 0);
-    lv_obj_set_style_text_color(s_hora, lv_color_hex(UI_TEXT), 0);
-    lv_obj_align(s_hora, LV_ALIGN_CENTER, 0, -14);
+        s_hora = etiqueta(&lv_font_montserrat_48, UI_TEXT, -14);
+        s_fecha = etiqueta(UI_FONT_TEXT, UI_TITLE, 22);
+        s_resumen = etiqueta(UI_FONT_TEXT, UI_MUTED, 56);
+    }
 
-    s_fecha = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_fecha, UI_FONT_TEXT, 0);   /* mie, sab */
-    lv_obj_set_style_text_color(s_fecha, lv_color_hex(UI_TITLE), 0);
-    lv_obj_align(s_fecha, LV_ALIGN_CENTER, 0, 22);
-
-    s_resumen = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_resumen, UI_FONT_TEXT, 0);  /* sin conexion */
-    lv_obj_set_style_text_color(s_resumen, lv_color_hex(UI_MUTED), 0);
-    lv_obj_align(s_resumen, LV_ALIGN_CENTER, 0, 56);
-
-    s_pista = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_pista, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(s_pista, lv_color_hex(UI_DIM), 0);
+    s_pista = etiqueta(&lv_font_montserrat_14, UI_DIM, s_con_mascota ? 81 : 78);
     lv_label_set_text(s_pista, "manten para apagar");
-    lv_obj_align(s_pista, LV_ALIGN_CENTER, 0, 78);
     lv_obj_add_flag(s_pista, LV_OBJ_FLAG_HIDDEN);
 
     pintar_hora();
@@ -240,6 +309,7 @@ void ui_home_show(void)
 void ui_home_hide(void)
 {
     if (s_timer) { lv_timer_del(s_timer); s_timer = NULL; }
+    mascota_destruir();
     if (s_scr)   { lv_obj_del(s_scr); s_scr = NULL; }
     s_hora = s_fecha = s_resumen = s_icono_wifi = s_pista = NULL;
     for (int i = 0; i < HA_LUZ_COUNT; i++) s_anillo[i] = NULL;

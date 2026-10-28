@@ -8,6 +8,7 @@
 #include "freertos/task.h"
 #include "driver/i2c_master.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 
 static const char *TAG = "qmi8658";
 
@@ -129,8 +130,26 @@ static esp_err_t read_axes(uint8_t base, float lsb, float *x, float *y, float *z
     return ESP_OK;
 }
 
+/* Ver qmi8658_fingir_accel. */
+static float s_falsa[3];
+static volatile int64_t s_falsa_hasta;
+
+void qmi8658_fingir_accel(float ax, float ay, float az, int ms)
+{
+    s_falsa[0] = ax;
+    s_falsa[1] = ay;
+    s_falsa[2] = az;
+    s_falsa_hasta = esp_timer_get_time() + (int64_t)ms * 1000;
+}
+
 esp_err_t qmi8658_read_accel(float *ax, float *ay, float *az)
 {
+    if (esp_timer_get_time() < s_falsa_hasta) {
+        *ax = s_falsa[0];
+        *ay = s_falsa[1];
+        *az = s_falsa[2];
+        return ESP_OK;
+    }
     return read_axes(REG_AX_L, ACCEL_LSB_PER_G, ax, ay, az);
 }
 

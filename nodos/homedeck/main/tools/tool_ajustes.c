@@ -33,6 +33,7 @@
  * su definicion). El gesto de volver la devuelve a esta pantalla.
  */
 #include "tool.h"
+#include "mascota.h"
 #include "ui_menu.h"
 #include "ui_notify.h"
 #include "ui_power.h"
@@ -1373,6 +1374,13 @@ static void page_reiniciar(lv_event_t *e)
 
 /* -------------------------------- Callbacks ------------------------------ */
 
+/* La mascota se dibuja en el reposo, que no esta abierto mientras se mira
+ * esta lista: el cambio se ve la proxima vez que aparezca. */
+static void mascota_sw_cb(lv_event_t *e)
+{
+    mascota_set_activa(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
 static void motion_sw_cb(lv_event_t *e)
 {
     lv_obj_t *sw = lv_event_get_target(e);
@@ -1503,6 +1511,9 @@ static void ajustes_open(lv_obj_t *parent)
 
     c = card_create(LV_SYMBOL_BELL, 0x6C7BD8, "Modo noche", true, page_noche, NULL);
     s_val_night = card_value(c);
+
+    c = card_create(LV_SYMBOL_IMAGE, 0xFF7A9A, "Mascota", false, NULL, NULL);
+    card_switch(c, mascota_activa(), mascota_sw_cb);
 
     header_create("Movimiento");
 

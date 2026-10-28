@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <strings.h>
 #include <string.h>
 
 #include "esp_app_desc.h"
@@ -24,9 +25,14 @@
 #include "freertos/task.h"
 
 #include "bsp.h"
+#include "mascota.h"
 #include "qmi8658.h"
 #include "rele_directo.h"
+#include "tool.h"
+#include "ui_home.h"
+#include "ui_menu.h"
 #include "ui_notify.h"
+#include "ui_power.h"
 #include "wifi_manager.h"
 
 static const char *TAG = "ota";
@@ -152,6 +158,29 @@ static esp_err_t imu_get(httpd_req_t *req)
     return httpd_resp_send(req, json, n);
 }
 
+/* POST /imu?key=...&ax=..&ay=..&az=..&ms=..: una aceleracion inventada, en g,
+ * durante 'ms' (hasta 10 s). Es para probar lo que reacciona al movimiento
+ * -la mascota, el despertar al mover- sin tener el reloj en la mano. */
+static esp_err_t imu_post(httpd_req_t *req)
+{
+    if (!clave_ok(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "clave incorrecta");
+        return ESP_FAIL;
+    }
+    char query[96], v[12];
+    float a[3] = { 0, 0, -1 };           /* acostado boca arriba */
+    static const char *const EJE[3] = { "ax", "ay", "az" };
+    int ms = 1000;
+    httpd_req_get_url_query_str(req, query, sizeof(query));
+    for (int i = 0; i < 3; i++) {
+        if (httpd_query_key_value(query, EJE[i], v, sizeof(v)) == ESP_OK) a[i] = strtof(v, NULL);
+    }
+    if (httpd_query_key_value(query, "ms", v, sizeof(v)) == ESP_OK) ms = atoi(v);
+    if (ms > 10000) ms = 10000;
+    qmi8658_fingir_accel(a[0], a[1], a[2], ms);
+    return httpd_resp_sendstr(req, "ok\n");
+}
+
 /* GET /directo: cómo anda el camino directo a la lámpara (rele_directo.h), la
  * memoria que queda y por qué fue el último reinicio (esp_reset_reason_t).
  * Con ?reafirmar=1 lo recorre entero sin cambiar la luz: le pregunta al relé
@@ -257,6 +286,73 @@ static esp_err_t toque_post(httpd_req_t *req)
     return httpd_resp_sendstr(req, "ok\n");
 }
 
+/* POST /mascota?key=...&gesto=nombre: le pone ese gesto 4 s (ver mascota.h),
+ * para ver cada cara sin esperar a que el servidor caliente o se corte la red.
+ * La mascota tiene que estar a la vista: antes, POST /abrir?tool=reposo. */
+static esp_err_t mascota_post(httpd_req_t *req)
+{
+    if (!clave_ok(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "clave incorrecta");
+        return ESP_FAIL;
+    }
+    char query[96], gesto[16] = "";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        httpd_query_key_value(query, "gesto", gesto, sizeof(gesto));
+    }
+    if (!bsp_lvgl_lock(1000)) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "LVGL ocupado");
+        return ESP_FAIL;
+    }
+    ui_power_wake();
+    bool ok = mascota_actuar(gesto);
+    bsp_lvgl_unlock();
+    if (!ok) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no hay ese gesto, o la mascota no esta a la vista");
+        return ESP_FAIL;
+    }
+    return httpd_resp_sendstr(req, "ok\n");
+}
+
+/* POST /abrir?key=...&tool=Nombre: abre una tool por su nombre, como si se la
+ * hubiera elegido en el menu. Para llegar a una pantalla sin dar toques a
+ * ciegas: el anillo del menu cambia de orden y un toque mal puesto en Luces o
+ * Escenas prende cosas de verdad (README, "Ver y tocar la pantalla").
+ * tool=reposo muestra la pantalla de reposo, la de la mascota. */
+static esp_err_t abrir_post(httpd_req_t *req)
+{
+    if (!clave_ok(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "clave incorrecta");
+        return ESP_FAIL;
+    }
+    char query[96], nombre[24] = "";
+    const tool_t *t = NULL;
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+        httpd_query_key_value(query, "tool", nombre, sizeof(nombre)) == ESP_OK) {
+        for (int i = 0; i < g_tools_count; i++) {
+            if (strcasecmp(g_tools[i]->name, nombre) == 0) t = g_tools[i];
+        }
+    }
+    /* "reposo" no es una tool, pero es la pantalla de la mascota. */
+    bool reposo = strcasecmp(nombre, "reposo") == 0;
+    if (!t && !reposo) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no hay una tool con ese nombre");
+        return ESP_FAIL;
+    }
+    if (!bsp_lvgl_lock(1000)) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "LVGL ocupado");
+        return ESP_FAIL;
+    }
+    ui_power_wake();
+    if (reposo) {
+        ui_home_show();
+    } else {
+        if (ui_home_active()) ui_home_hide();
+        ui_menu_open_tool(t);
+    }
+    bsp_lvgl_unlock();
+    return httpd_resp_sendstr(req, "ok\n");
+}
+
 static void reiniciar_task(void *arg)
 {
     (void)arg;
@@ -334,6 +430,7 @@ void ota_server_start(void)
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.lru_purge_enable = true;
+    cfg.max_uri_handlers = 12;  /* 8 por defecto, y ya son 8 */
     cfg.stack_size = 8192;      /* los 4 kB por defecto no alcanzan para el OTA */
     cfg.recv_wait_timeout = 20; /* subir 1,4 MB por WiFi flojo tarda */
     cfg.send_wait_timeout = 20;
@@ -350,12 +447,18 @@ void ota_server_start(void)
     httpd_uri_t dir  = { .uri = "/directo", .method = HTTP_GET, .handler = directo_get };
     httpd_uri_t cap  = { .uri = "/captura", .method = HTTP_GET, .handler = captura_get };
     httpd_uri_t toq  = { .uri = "/toque", .method = HTTP_POST, .handler = toque_post };
+    httpd_uri_t abr  = { .uri = "/abrir", .method = HTTP_POST, .handler = abrir_post };
+    httpd_uri_t imuf = { .uri = "/imu", .method = HTTP_POST, .handler = imu_post };
+    httpd_uri_t masc = { .uri = "/mascota", .method = HTTP_POST, .handler = mascota_post };
     httpd_register_uri_handler(s_server, &raiz);
     httpd_register_uri_handler(s_server, &upd);
     httpd_register_uri_handler(s_server, &imu);
     httpd_register_uri_handler(s_server, &dir);
     httpd_register_uri_handler(s_server, &cap);
     httpd_register_uri_handler(s_server, &toq);
+    httpd_register_uri_handler(s_server, &abr);
+    httpd_register_uri_handler(s_server, &imuf);
+    httpd_register_uri_handler(s_server, &masc);
 
     ESP_LOGI(TAG, "OTA escuchando en el puerto 80 (POST /update?key=...)");
 }

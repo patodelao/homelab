@@ -27,6 +27,11 @@ bool qmi8658_available(void);
 /* Aceleración en g por eje. */
 esp_err_t qmi8658_read_accel(float *ax, float *ay, float *az);
 
+/* Para probar sin el reloj en la mano (POST /imu): durante 'ms' milisegundos
+ * qmi8658_read_accel devuelve esto en vez de lo que mide. Despues vuelve solo
+ * al sensor, asi que un olvido no deja el reloj ciego. */
+void qmi8658_fingir_accel(float ax, float ay, float az, int ms);
+
 /* Velocidad angular en grados/segundo por eje. */
 esp_err_t qmi8658_read_gyro(float *gx, float *gy, float *gz);
 

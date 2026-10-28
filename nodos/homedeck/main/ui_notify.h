@@ -41,6 +41,11 @@ void ui_notify_init(void);
  * (p.ej. "Refri"); 'msg' el texto a mostrar. Ambos se copian. */
 void ui_notify_push(const char *source, notify_level_t level, const char *msg);
 
+/* Cuántos avisos se mandaron a la pantalla desde que arrancó (los que el modo
+ * noche silencia no cuentan), y en 'ultimo' el nivel del último. Para que algo
+ * reaccione a un aviso sin engancharse a la cola: la mascota lo consulta. */
+uint32_t ui_notify_mostradas(notify_level_t *ultimo);
+
 /* --- Historial -------------------------------------------------------------
  *
  * Un toast dura unos segundos: si no estabas mirando la pantalla, se perdió.
