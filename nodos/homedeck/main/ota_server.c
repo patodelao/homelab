@@ -7,6 +7,12 @@
 #include <string.h>
 
 #include "esp_app_desc.h"
+#include "esp_chip_info.h"
+#include "esp_efuse.h"
+#include "esp_efuse_table.h"
+#include "esp_flash.h"
+#include "esp_heap_caps.h"
+#include "esp_psram.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -66,7 +72,40 @@ static esp_err_t raiz_get(httpd_req_t *req)
     ip_actual(ip, sizeof(ip));
     wifi_manager_get_ssid(ssid, sizeof(ssid));
 
-    char html[768];
+    /* La PSRAM que trae el chip adentro se lee de los eFuse, aunque el
+     * firmware no la use (sdkconfig hoy no la habilita). esp_chip_info no
+     * sirve para esto: en el S3 nunca marca CHIP_FEATURE_EMB_PSRAM. */
+    esp_chip_info_t chip;
+    esp_chip_info(&chip);
+    uint32_t flash = 0;
+    esp_flash_get_size(NULL, &flash);
+    uint8_t psram = 0, vendor = 0;
+    esp_efuse_read_field_blob(ESP_EFUSE_PSRAM_CAP, &psram, 2);
+    esp_efuse_read_field_blob(ESP_EFUSE_PSRAM_VENDOR, &vendor, 2);
+    static const char *const PSRAM[] = { "no", "8 MB", "2 MB", "?" };
+    char hw[112];
+    snprintf(hw, sizeof(hw), "ESP32-S3 rev %d.%d, %d nucleos, flash %lu MB, PSRAM en el chip: %s (vendor %u)",
+             chip.revision / 100, chip.revision % 100, chip.cores,
+             (unsigned long)(flash >> 20), PSRAM[psram & 3], vendor);
+
+    /* Interna y PSRAM por separado: sumadas, el total escondería que lo que
+     * se acaba primero es la interna (LVGL, DMA, pilas). */
+    char mem[112];
+    int m = snprintf(mem, sizeof(mem), "interna %u kB libres (minimo %u kB)",
+                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                     (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024));
+#if CONFIG_SPIRAM
+    if (esp_psram_is_initialized()) {
+        snprintf(mem + m, sizeof(mem) - m, ", PSRAM %u de %u kB libres",
+                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+                 (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024));
+    } else
+#endif
+    {
+        snprintf(mem + m, sizeof(mem) - m, ", PSRAM sin usar");
+    }
+
+    char html[1024];
     int n = snprintf(html, sizeof(html),
         "<!doctype html><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -82,12 +121,14 @@ static esp_err_t raiz_get(httpd_req_t *req)
         "<tr><td>red</td><td>%s</td></tr>"
         "<tr><td>ip</td><td>%s</td></tr>"
         "<tr><td>encendido</td><td>%lld min</td></tr>"
+        "<tr><td>chip</td><td>%s</td></tr>"
+        "<tr><td>memoria</td><td>%s</td></tr>"
         "</table><p>Actualizar:</p>"
         "<code>curl -X POST --data-binary @build/homedeck.bin "
         "\"http://%s/update?key=CLAVE\"</code>",
         app->version, app->date, app->time,
         run ? run->label : "?", ssid[0] ? ssid : "-", ip,
-        (long long)(esp_timer_get_time() / 60000000LL), ip);
+        (long long)(esp_timer_get_time() / 60000000LL), hw, mem, ip);
 
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     return httpd_resp_send(req, html, n);
@@ -122,9 +163,10 @@ static esp_err_t directo_get(httpd_req_t *req)
     }
     char json[768];
     int n = snprintf(json, sizeof(json),
-                     "{\"heap\":%lu,\"heap_min\":%lu,\"reinicio\":%d,\"directo\":",
-                     (unsigned long)esp_get_free_heap_size(),
-                     (unsigned long)esp_get_minimum_free_heap_size(),
+                     "{\"heap\":%lu,\"heap_min\":%lu,\"psram\":%lu,\"reinicio\":%d,\"directo\":",
+                     (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
                      (int)esp_reset_reason());
     n += rele_directo_diagnostico(json + n, sizeof(json) - n);
     if (n > (int)sizeof(json) - 3) n = sizeof(json) - 3;

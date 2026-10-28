@@ -24,6 +24,28 @@ CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
+# PSRAM: el chip es un ESP32-S3R2 y trae 2 MB adentro (eFuse PSRAM_CAP = 2 MB,
+# proveedor AP 3,3 V; leído el 28-10-2026 desde la página de estado). Quad,
+# como todo S3R2. Hasta entonces nadie la había prendido.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_TYPE_AUTO=y
+CONFIG_SPIRAM_SPEED_80M=y
+# Si no responde, el reloj arranca con la RAM interna, como antes. Sin esto,
+# una PSRAM que falla es un pánico en cada arranque.
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# malloc() la usa para lo grande (más de 16 KB); lo chico, y lo que pide DMA,
+# sigue en la RAM interna.
+CONFIG_SPIRAM_USE_MALLOC=y
+# Los buffers del WiFi y de lwIP van a la PSRAM: libera RAM interna.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+# Con USE_MALLOC, ESP-IDF obliga a que los buffers de TX del WiFi sean
+# "estáticos": fijos de ~1,6 KB en RAM INTERNA, reservados para siempre (los
+# dinámicos dependen de !SPIRAM_USE_MALLOC). Con los 16 de fábrica la interna
+# libre bajó de 128 a 108 KB (28-10-2026). Este reloj casi no transmite, y si
+# se acaban el driver encola en la PSRAM (CACHE_TX_BUFFER_NUM), no pierde.
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
+
 # Bluetooth LE (host NimBLE)
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y

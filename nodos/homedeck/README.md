@@ -157,8 +157,9 @@ degradar su WiFi a ~5 KB/s tras horas de uptime y estancar la subida a medio
 camino; este, por ahora, no.)
 
 Y `http://<ip>/` muestra una página con la versión, la ranura que está
-corriendo, la red y el tiempo encendido — útil para confirmar que el firmware
-nuevo quedó activo sin abrir el monitor serie.
+corriendo, la red, el tiempo encendido, el chip y la memoria (interna y PSRAM
+por separado) — útil para confirmar que el firmware nuevo quedó activo sin
+abrir el monitor serie.
 
 Dos cosas deliberadas:
 
@@ -170,11 +171,45 @@ Dos cosas deliberadas:
 - **Dos ranuras** (`ota_0`/`ota_1`): el binario nuevo se escribe en la que no
   corre, se valida entero, y recién ahí se cambia el arranque. Una subida
   cortada no rompe nada.
+- **Rescate de arranque** (`main.c`): el bootloader no tiene vuelta atrás
+  (`APP_ROLLBACK` está apagado, y prenderlo es cambiar el bootloader, que va
+  por cable). Así que lo hace la aplicación: cuenta las caídas seguidas
+  (pánico o watchdog) en la RAM del RTC, y a la tercera vuelve sola a la otra
+  ranura, la de la imagen anterior. Un minuto andando borra la cuenta. No
+  cubre una caída antes de `app_main`.
 
 La clave (`homedeck-ota`) está fija en `ota_server.c` y no pretende ser un
 secreto criptográfico: solo evita reflashear el equipo equivocado con un curl
 distraído. El servidor escucha únicamente en la LAN, la misma frontera que ya
 tiene el broker MQTT.
+
+## Memoria: 2 MB de PSRAM
+
+El chip es un **ESP32-S3R2**: trae 2 MB de PSRAM adentro (eFuse `PSRAM_CAP`,
+proveedor AP 3,3 V). Nadie la había prendido hasta el 28-10-2026; está en
+`sdkconfig.defaults`, con el porqué de cada opción.
+
+| | Sin PSRAM | Con PSRAM |
+|---|---|---|
+| RAM interna libre | 128 kB (mínimo 106–115) | 122 kB (mínimo 116) |
+| PSRAM libre | — | 1980 de 2048 kB |
+
+- **`malloc()` manda lo grande a la PSRAM** (más de 16 KB), y los buffers del
+  WiFi y de lwIP también. Por eso el mínimo de la interna mejoró: una subida
+  OTA ya no la muerde.
+- **La interna es la que se acaba primero**: los objetos y el pool de LVGL
+  (64 KB), los buffers de DMA de la pantalla y las pilas viven ahí. Lo grande
+  nuevo —el lienzo de un juego, Bluetooth— se pide a la PSRAM.
+- **La trampa:** con `SPIRAM_USE_MALLOC`, ESP-IDF obliga a que los buffers de
+  TX del WiFi sean estáticos, en RAM interna y para siempre. Con los 16 de
+  fábrica la interna libre bajó de 128 a 108 kB; quedaron en 8.
+- **Si la PSRAM no arranca**, el reloj sigue con la interna como antes
+  (`SPIRAM_IGNORE_NOTFOUND`).
+- **No le hace nada al camino directo.** Se probó una imagen igual sin PSRAM, y
+  ESP-NOW se comportó igual (28-10-2026).
+
+`esp_chip_info()` no sirve para saber si hay PSRAM: en el S3 nunca marca
+`CHIP_FEATURE_EMB_PSRAM`. La página de estado lee el eFuse.
 
 ## Encender el PC
 

@@ -9,8 +9,11 @@
 #include <sys/time.h>
 #include <time.h>
 
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_sntp.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -30,6 +33,60 @@
 #include "wifi_manager.h"
 
 static const char *TAG = "homedeck";
+
+/* --- Rescate de arranque ------------------------------------------------------
+ *
+ * El reloj se actualiza solo por WiFi y el bootloader no tiene vuelta atrás
+ * (APP_ROLLBACK está apagado, y prenderlo es cambiar el bootloader, que va por
+ * cable). Una imagen que se cuelga al arrancar lo dejaba en un bucle de
+ * reinicios, sin OTA y sin forma de arreglarlo sin USB.
+ *
+ * Así que lo hace la propia aplicación: cuenta las caídas seguidas (pánico o
+ * watchdog) en la RAM del RTC, que sobrevive al reinicio, y a la tercera vuelve
+ * a la otra ranura, donde está la imagen anterior. Un minuto andando borra la
+ * cuenta. Lo que no cubre es una caída ANTES de app_main; esto corre lo primero
+ * que puede. */
+#define RESCATE_MAGIA   0x48444b31u      /* "HDK1": la RAM del RTC tiene basura al encender */
+#define RESCATE_CAIDAS  3
+#define RESCATE_SANO_US (60ULL * 1000000ULL)
+
+static RTC_NOINIT_ATTR uint32_t s_rescate_magia;
+static RTC_NOINIT_ATTR uint32_t s_rescate_caidas;
+
+static void rescate_sano(void *arg)
+{
+    (void)arg;
+    s_rescate_caidas = 0;
+}
+
+static void rescate_de_arranque(void)
+{
+    esp_reset_reason_t rr = esp_reset_reason();
+    bool caida = rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT ||
+                 rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT;
+    if (s_rescate_magia != RESCATE_MAGIA || !caida) {
+        s_rescate_magia = RESCATE_MAGIA;
+        s_rescate_caidas = 0;
+    }
+    if (caida) s_rescate_caidas++;
+
+    if (s_rescate_caidas >= RESCATE_CAIDAS) {
+        const esp_partition_t *otra = esp_ota_get_next_update_partition(NULL);
+        esp_app_desc_t desc;
+        if (otra && esp_ota_get_partition_description(otra, &desc) == ESP_OK) {
+            ESP_LOGE(TAG, "%lu caidas seguidas: vuelvo a %s (%s)",
+                     (unsigned long)s_rescate_caidas, otra->label, desc.version);
+            s_rescate_caidas = 0;
+            if (esp_ota_set_boot_partition(otra) == ESP_OK) esp_restart();
+        }
+        ESP_LOGE(TAG, "%lu caidas seguidas y no hay otra imagen a la que volver",
+                 (unsigned long)s_rescate_caidas);
+    }
+
+    const esp_timer_create_args_t args = { .callback = rescate_sano, .name = "rescate" };
+    esp_timer_handle_t t;
+    if (esp_timer_create(&args, &t) == ESP_OK) esp_timer_start_once(t, RESCATE_SANO_US);
+}
 
 /* La hora se guarda en NVS cada minuto y se restaura al arrancar: así el reloj
  * no muestra 1970 durante los segundos que tarda en llegar la hora por SNTP,
@@ -75,8 +132,9 @@ static void hora_init(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "HomeDeck arrancando");
+    rescate_de_arranque();                  /* lo primero: ver el bloque de arriba */
 
-    wifi_manager_init();                    /* NVS + red (aún sin conectar) */
+    wifi_manager_init();                   /* NVS + red (aún sin conectar) */
 
     setenv("TZ", "CLT4CLST,M9.1.0/0,M4.1.0/0", 1);
     tzset();
