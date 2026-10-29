@@ -1,11 +1,13 @@
 # pc/ — el PC de escritorio dentro del home-lab
 
-`pc_agente.py` hace dos cosas desde el PC:
+`pc_agente.py` hace tres cosas desde el PC:
 
 1. **Avisa si está encendido**, por MQTT con *Last Will*, para que HA y el
    HomeDeck lo sepan en segundos.
 2. **Obedece órdenes**: apagar, cancelar el apagado, bloquear la sesión y las
    teclas multimedia (volumen, pausa, pista), sin levantarse del sillón.
+3. **Mide sus recursos** —lo del Administrador de tareas, más los FPS— cuando
+   el HomeDeck los mira (ver *El monitor de recursos*).
 
 Viene de `pc_presence.py`, que solo hacía lo primero.
 
@@ -28,6 +30,8 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |
 | `labo/nodo/pc/permiso` | ← | permiso firmado para entrar a la sesión: lo publica el **HomeDeck**, retenido; lo consume `guardia.py` |
 | `labo/nodo/pc/wol` | → | lo publica **HA**, no el agente: `enviado` · `encendido` · `sin_aviso` · `ya_encendido` (ver *Encenderlo*) |
+| `labo/nodo/pc/monitor/ver` | ← | "alguien está mirando": lo manda el **HomeDeck** cada 5 s con la pantalla Rendimiento abierta (ver *El monitor de recursos*) |
+| `labo/nodo/pc/monitor` | → | lo del Administrador de tareas más los FPS, en JSON, una vez por segundo mientras alguien mira |
 
 `probar` no hace nada a propósito: sirve para verificar el camino completo
 —reloj → broker → PC— **sin apagar el PC de verdad**. Es la forma de probar
@@ -64,6 +68,65 @@ subirle el volumen a alguien a las 3 de la mañana tampoco es una travesura. Un
 agente anterior contesta `desconocido:volumen+`, y el teclado lo muestra como
 *Ag. viejo* en vez de culpar a la red. Probado: `volumen+:ok`, `volumen-:ok`,
 `izquierda:ok`, `derecha:ok`.
+
+## El monitor de recursos
+
+Desde la versión `2026-10-28` el agente mide lo que muestra el Administrador de
+tareas, más los FPS, para la pantalla **Rendimiento** del HomeDeck (se abre
+tocando la ficha de **PC**, ver [`nodos/homedeck/README.md`](../nodos/homedeck/README.md#rendimiento-el-monitor-del-pc)).
+
+**Solo mide si alguien mira.** El reloj publica `labo/nodo/pc/monitor/ver` cada
+5 s mientras la pantalla está abierta; el agente mide y publica
+`labo/nodo/pc/monitor` una vez por segundo hasta 12 s después del último aviso
+(`MON_PASO_S`, `MON_MIRANDO_S`), y después se queda quieto. Medir cuesta unos
+20 ms por vuelta, y nadie mira el monitor el 99 % del tiempo.
+
+```json
+{"cpu":37,"cpu_mhz":4520,"procesos":287,"ram":58,"ram_usada":18.4,"ram_total":31.9,
+ "disco":6,"red_rx":2875000,"red_tx":51000,"gpu_nombre":"GeForce RTX 4070",
+ "vram_total":12.0,"vram":7.6,"gpu":97,"gpu_temp":68,"rtss":true,"fps":144,
+ "app":"Cyberpunk2077","encendido_min":312}
+```
+
+Lo que no se pudo medir **no viene** (no viene como cero): el reloj muestra `--`.
+
+| Dato | De dónde sale |
+|---|---|
+| `cpu`, `cpu_mhz` | Contadores de rendimiento (PDH): `% Processor Utility`, el mismo número del Administrador de tareas, y la frecuencia real |
+| `ram`, `ram_usada`, `ram_total` | `GlobalMemoryStatusEx` (en uso = total − disponible), en GB |
+| `disco` | PDH: tiempo activo del disco más ocupado (100 − `% Idle Time`) |
+| `red_rx`, `red_tx` | PDH: bytes/s de la placa con más tráfico. Sumarlas contaría dos veces lo que pasa por un adaptador virtual (WSL, Hyper-V) |
+| `gpu` | PDH `GPU Engine`: como el Administrador de tareas, se suma por motor (3D, copia, video...) lo de todos los procesos, y vale el motor más cargado |
+| `gpu_nombre`, `vram_total` | DXGI: la GPU con más memoria propia (en un PC con tarjeta, la de los juegos y no la integrada). El nombre va sin la marca ni los *(R)* |
+| `vram` | PDH `GPU Adapter Memory`: memoria dedicada en uso, en GB |
+| `gpu_temp` | D3DKMT, lo que usa el Administrador de tareas (drivers WDDM 2.4 o más nuevos). Si el driver no la da y hay `nvidia-smi`, de ahí, cada 3 s |
+| `fps`, `app`, `rtss` | RTSS (ver abajo) |
+| `procesos`, `encendido_min` | PDH `\System\Processes` y `GetTickCount64` |
+
+Todo con `ctypes`, **sin dependencias nuevas ni administrador**. Probado el
+28-10-2026 en el notebook (Intel UHD, sin RTSS): todo mide salvo la temperatura
+de la GPU, que una integrada no informa. La lectura de RTSS se probó contra una
+memoria compartida armada a mano con su formato.
+
+### Los FPS: RTSS
+
+Windows no cuenta los FPS de un juego en ningún contador. Los cuenta **RTSS**
+(RivaTuner Statistics Server, el que viene con MSI Afterburner o suelto, gratis),
+que se engancha a cada juego y deja la cuenta en una memoria compartida
+(`RTSSSharedMemoryV2`) que cualquiera puede leer. El agente lee ahí la entrada
+del proceso de la **ventana que está al frente**: cuadros dividido por el
+periodo que midió RTSS.
+
+- Con RTSS cerrado: `"rtss": false` y el reloj dice *abre RTSS*.
+- Con RTSS abierto y nada al frente que cuente (el escritorio, un navegador si
+  RTSS no lo engancha): sin `fps`, y el reloj dice *sin juego al frente*.
+
+RTSS tiene que estar abierto mientras se juega; lo más cómodo es dejarlo
+arrancando con Windows (en su ícono de la bandeja, *Start with Windows*).
+
+> El nombre de la app es el del ejecutable del juego (`Cyberpunk2077`), y solo
+> sale cuando RTSS le cuenta FPS. El monitor no publica qué ventana tienes al
+> frente en otro caso: el bus lo lee cualquiera en la LAN.
 
 ## Encenderlo: Wake-on-LAN desde Home Assistant
 

@@ -48,6 +48,19 @@ PANTALLAS
   verdad va a recibir la imagen. Se mira cada PANTALLAS_S segundos y se
   publica al cambiar, y siempre antes del "online".
 
+MONITOR DE RECURSOS
+  Lo del Administrador de tareas, mas los FPS, para la pantalla Rendimiento
+  del HomeDeck:
+    labo/nodo/pc/monitor      <- JSON cada MON_PASO_S, solo mientras alguien mira
+    labo/nodo/pc/monitor/ver  -> "alguien esta mirando" (el HomeDeck, cada 5 s)
+  Medir la GPU no es gratis y nadie mira el monitor el 99 % del tiempo, asi
+  que sin pedidos no se mide nada. Todo sale de Windows sin dependencias ni
+  administrador: los contadores de rendimiento (PDH, los mismos del
+  Administrador de tareas), DXGI para el nombre y la memoria de la GPU, y
+  D3DKMT para su temperatura. Los FPS los cuenta RivaTuner Statistics Server
+  (RTSS), si esta abierto: Windows no los expone, y RTSS los deja en memoria
+  compartida para quien quiera leerlos. Ver Monitor.
+
 SEGURIDAD
   El topic de ordenes es el unico del home-lab que pide credenciales: el ACL
   del broker (mosquitto/acl) se las niega a los clientes anonimos. Las luces
@@ -80,13 +93,16 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import traceback
+import uuid
 from ctypes import wintypes
 
 import paho.mqtt.client as mqtt
@@ -102,7 +118,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-10-14c"      # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-10-28"       # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -126,6 +142,11 @@ T_VER   = "labo/nodo/%s/version" % NODO
 T_PANT  = "labo/nodo/%s/pantallas" % NODO
 T_LOCK  = "labo/nodo/%s/bloqueado" % NODO    # ON si la sesion esta bloqueada (retenido)
 T_UNLOCK = "labo/nodo/%s/desbloquear" % NODO  # pedido firmado "<epoch>:<hmac>"
+T_MON   = "labo/nodo/%s/monitor" % NODO      # recursos, JSON (ver Monitor)
+T_MON_VER = "labo/nodo/%s/monitor/ver" % NODO  # alguien esta mirando
+
+MON_PASO_S    = 1.0            # cada cuanto se mide mientras alguien mira
+MON_MIRANDO_S = 12             # sin un "ver" en este tiempo, se deja de medir
 
 VIGILAR_S   = 2                # cada cuanto se miran pantallas y bloqueo
 UNLOCK_VIGENCIA_S = 30         # antiguedad maxima del pedido de desbloqueo
@@ -394,6 +415,394 @@ def publicar_bloqueo(client, forzar=False):
         client.publish(T_LOCK, estado, qos=1, retain=True)
 
 
+# --- Monitor de recursos -----------------------------------------------------
+
+class _PdhValor(ctypes.Structure):
+    # PDH_FMT_COUNTERVALUE: el estado y, alineado a 8, la union con el valor
+    _fields_ = [("estado", wintypes.DWORD), ("valor", ctypes.c_double)]
+
+
+class _PdhItem(ctypes.Structure):
+    _fields_ = [("nombre", wintypes.LPWSTR), ("v", _PdhValor)]
+
+
+_PDH_FMT = 0x00000200 | 0x00008000      # PDH_FMT_DOUBLE | PDH_FMT_NOCAP100
+_PDH_MORE_DATA = 0x800007D2
+_PDH_VALIDO = (0, 1)                    # PDH_CSTATUS_VALID_DATA, _NEW_DATA
+
+
+class Contadores:
+    """Los contadores de rendimiento de Windows (PDH): los mismos que lee el
+    Administrador de tareas, con ctypes sobre pdh.dll y sin administrador.
+    Los de tasa (% de uso, bytes/s) se calculan entre dos medir(), asi que el
+    primero de todos todavia no tiene valor."""
+
+    def __init__(self):
+        self.pdh = ctypes.WinDLL("pdh")
+        self.q = wintypes.HANDLE()
+        if self.pdh.PdhOpenQueryW(None, 0, ctypes.byref(self.q)) != 0:
+            raise OSError("PdhOpenQuery fallo")
+        self.c = {}
+
+    def agregar(self, nombre, *rutas):
+        """La primera ruta que exista. Las que no, se ignoran: un contador que
+        falta (una version de Windows sin el) deja ese dato vacio, nada mas."""
+        for ruta in rutas:
+            h = wintypes.HANDLE()
+            if self.pdh.PdhAddEnglishCounterW(self.q, ruta, 0, ctypes.byref(h)) == 0:
+                self.c[nombre] = h
+                return
+
+    def medir(self):
+        self.pdh.PdhCollectQueryData(self.q)
+
+    def uno(self, nombre):
+        h = self.c.get(nombre)
+        if h is None:
+            return None
+        v = _PdhValor()
+        if self.pdh.PdhGetFormattedCounterValue(h, _PDH_FMT, None, ctypes.byref(v)) != 0:
+            return None
+        return v.valor if v.estado in _PDH_VALIDO else None
+
+    def varios(self, nombre):
+        """{instancia: valor} de un contador con comodin (*)."""
+        h = self.c.get(nombre)
+        if h is None:
+            return {}
+        tam, n = wintypes.DWORD(0), wintypes.DWORD(0)
+        r = self.pdh.PdhGetFormattedCounterArrayW(h, _PDH_FMT, ctypes.byref(tam),
+                                                  ctypes.byref(n), None)
+        if r & 0xFFFFFFFF != _PDH_MORE_DATA:
+            return {}
+        buf = ctypes.create_string_buffer(tam.value)
+        if self.pdh.PdhGetFormattedCounterArrayW(h, _PDH_FMT, ctypes.byref(tam),
+                                                 ctypes.byref(n), buf) != 0:
+            return {}
+        items = ctypes.cast(buf, ctypes.POINTER(_PdhItem))
+        return {items[i].nombre: items[i].v.valor for i in range(n.value)
+                if items[i].v.estado in _PDH_VALIDO}
+
+
+class _LUID(ctypes.Structure):
+    _fields_ = [("Low", wintypes.DWORD), ("High", wintypes.LONG)]
+
+
+class _DXGI_ADAPTER_DESC1(ctypes.Structure):
+    _fields_ = [("Description", wintypes.WCHAR * 128), ("VendorId", wintypes.UINT),
+                ("DeviceId", wintypes.UINT), ("SubSysId", wintypes.UINT),
+                ("Revision", wintypes.UINT), ("DedicatedVideoMemory", ctypes.c_size_t),
+                ("DedicatedSystemMemory", ctypes.c_size_t),
+                ("SharedSystemMemory", ctypes.c_size_t), ("AdapterLuid", _LUID),
+                ("Flags", wintypes.UINT)]
+
+
+def _metodo(obj, indice, restype, *argtypes):
+    """Un metodo de un objeto COM, por su lugar en la vtable."""
+    vtbl = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    return ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *argtypes)(vtbl[indice])
+
+
+def tarjeta_de_video():
+    """(nombre, luid, memoria propia en bytes) de la GPU con mas memoria
+    propia, que en un PC con tarjeta es la de los juegos y no la integrada.
+    None si DXGI no contesta."""
+    iid = (ctypes.c_ubyte * 16).from_buffer_copy(
+        uuid.UUID("770aae78-f26f-4dba-a829-253c83d1b387").bytes_le)  # IDXGIFactory1
+    fab = ctypes.c_void_p()
+    if ctypes.WinDLL("dxgi").CreateDXGIFactory1(ctypes.byref(iid), ctypes.byref(fab)) != 0:
+        return None
+    mejor = None
+    try:
+        # vtable: IUnknown 0-2, IDXGIObject 3-6, IDXGIFactory 7-11, EnumAdapters1 12
+        enum1 = _metodo(fab, 12, ctypes.c_long, wintypes.UINT, ctypes.POINTER(ctypes.c_void_p))
+        i = 0
+        while True:
+            ad = ctypes.c_void_p()
+            if enum1(fab, i, ctypes.byref(ad)) != 0:      # DXGI_ERROR_NOT_FOUND: no hay mas
+                break
+            try:
+                # IDXGIAdapter: EnumOutputs 7, GetDesc 8, CheckInterfaceSupport 9; GetDesc1 10
+                d = _DXGI_ADAPTER_DESC1()
+                ok = _metodo(ad, 10, ctypes.c_long, ctypes.POINTER(_DXGI_ADAPTER_DESC1))(
+                    ad, ctypes.byref(d)) == 0
+                if ok and not d.Flags & 2:                # 2 = adaptador por software
+                    if mejor is None or d.DedicatedVideoMemory > mejor[2]:
+                        # Sin la marca ni los (R): en el reloj entran
+                        # "GeForce RTX 4070" o "Radeon RX 7800 XT", no mas.
+                        nombre = d.Description
+                        for sobra in ("NVIDIA ", "AMD ", "(R)", "(TM)", "(tm)"):
+                            nombre = nombre.replace(sobra, "")
+                        mejor = (" ".join(nombre.split()),
+                                 (d.AdapterLuid.High & 0xFFFFFFFF, d.AdapterLuid.Low),
+                                 d.DedicatedVideoMemory)
+            finally:
+                _metodo(ad, 2, wintypes.ULONG)(ad)        # Release
+            i += 1
+    finally:
+        _metodo(fab, 2, wintypes.ULONG)(fab)
+    return mejor
+
+
+class _D3DKMT_ABRIR(ctypes.Structure):           # D3DKMT_OPENADAPTERFROMLUID
+    _fields_ = [("AdapterLuid", _LUID), ("hAdapter", wintypes.UINT)]
+
+
+class _D3DKMT_CONSULTA(ctypes.Structure):        # D3DKMT_QUERYADAPTERINFO
+    _fields_ = [("hAdapter", wintypes.UINT), ("Type", ctypes.c_int),
+                ("pPrivateDriverData", ctypes.c_void_p),
+                ("PrivateDriverDataSize", wintypes.UINT)]
+
+
+class _D3DKMT_PERFDATA(ctypes.Structure):        # D3DKMT_ADAPTER_PERFDATA
+    _fields_ = [("PhysicalAdapterIndex", ctypes.c_uint32),
+                ("MemoryFrequency", ctypes.c_uint64), ("MaxMemoryFrequency", ctypes.c_uint64),
+                ("MaxMemoryFrequencyOC", ctypes.c_uint64), ("MemoryBandwidth", ctypes.c_uint64),
+                ("PCIEBandwidth", ctypes.c_uint64), ("FanRPM", ctypes.c_ulong),
+                ("Power", ctypes.c_ulong), ("Temperature", ctypes.c_ulong),
+                ("PowerStateOverride", ctypes.c_ubyte)]
+
+
+_KMTQAITYPE_ADAPTERPERFDATA = 62
+
+
+class _MEMORYSTATUSEX(ctypes.Structure):
+    _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
+                ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64),
+                ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64),
+                ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64),
+                ("ullAvailExtendedVirtual", ctypes.c_uint64)]
+
+
+# RTSS deja sus cuentas en esta memoria compartida. Cabecera: firma "RTSS",
+# version, tamano y desplazamiento de las entradas de apps, cuantas hay. Cada
+# entrada: pid, nombre (260), flags, y el periodo que mide: inicio, fin (ms) y
+# cuadros dentro de el. Los FPS son cuadros / periodo.
+_RTSS_MAPA = "RTSSSharedMemoryV2"
+_RTSS_FIRMA = 0x52545353
+
+
+class Monitor:
+    """Mide lo del Administrador de tareas, mas los FPS. medir() devuelve un
+    dict listo para mandar, sin las claves que no se pudieron medir: la
+    pantalla del reloj muestra "--" donde falte algo, en vez de un cero falso."""
+
+    def __init__(self):
+        k32 = ctypes.windll.kernel32
+        k32.GetTickCount64.restype = ctypes.c_uint64
+        k32.OpenFileMappingW.restype = ctypes.c_void_p
+        k32.OpenFileMappingW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+        k32.MapViewOfFile.restype = ctypes.c_void_p
+        k32.MapViewOfFile.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                      wintypes.DWORD, ctypes.c_size_t]
+        k32.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        self.k32 = k32
+
+        self.pc = Contadores()
+        # % Processor Utility es el numero del Administrador de tareas (cuenta
+        # el turbo); % Processor Time es el de antes, por si no existe.
+        self.pc.agregar("cpu", r"\Processor Information(_Total)\% Processor Utility",
+                        r"\Processor(_Total)\% Processor Time")
+        self.pc.agregar("mhz_base", r"\Processor Information(_Total)\Processor Frequency")
+        self.pc.agregar("rendimiento", r"\Processor Information(_Total)\% Processor Performance")
+        self.pc.agregar("disco_libre", r"\PhysicalDisk(*)\% Idle Time")
+        self.pc.agregar("red_rx", r"\Network Interface(*)\Bytes Received/sec")
+        self.pc.agregar("red_tx", r"\Network Interface(*)\Bytes Sent/sec")
+        self.pc.agregar("gpu", r"\GPU Engine(*)\Utilization Percentage")
+        self.pc.agregar("vram", r"\GPU Adapter Memory(*)\Dedicated Usage")
+        self.pc.agregar("procesos", r"\System\Processes")
+        self.pc.medir()
+
+        self.gpu = None
+        try:
+            self.gpu = tarjeta_de_video()
+        except OSError as e:
+            log("monitor: DXGI no contesto:", e)
+        self.luid = ("luid_0x%08x_0x%08x" % self.gpu[1]) if self.gpu else None
+        self.kmt = self._abrir_kmt()
+        self.smi = shutil.which("nvidia-smi")
+        self.smi_temp, self.smi_t = None, 0.0
+        log("monitor: gpu", self.gpu[0] if self.gpu else "(ninguna)",
+            "| temperatura por", "D3DKMT" if self.kmt else ("nvidia-smi" if self.smi else "nada"))
+
+    # --- GPU ---------------------------------------------------------------
+
+    def _abrir_kmt(self):
+        """El adaptador para pedirle la temperatura a su driver, como el
+        Administrador de tareas (WDDM 2.4+). None si no la reporta."""
+        if not self.gpu:
+            return None
+        try:
+            gdi = ctypes.WinDLL("gdi32")
+            a = _D3DKMT_ABRIR()
+            a.AdapterLuid.High, a.AdapterLuid.Low = self.gpu[1][0], self.gpu[1][1]
+            if gdi.D3DKMTOpenAdapterFromLuid(ctypes.byref(a)) != 0:
+                return None
+            self.gdi, self.h_kmt = gdi, a.hAdapter
+            return a.hAdapter if self._temp_kmt() else None
+        except (OSError, AttributeError):
+            return None
+
+    def _temp_kmt(self):
+        d = _D3DKMT_PERFDATA()
+        q = _D3DKMT_CONSULTA(self.h_kmt, _KMTQAITYPE_ADAPTERPERFDATA,
+                             ctypes.cast(ctypes.byref(d), ctypes.c_void_p), ctypes.sizeof(d))
+        if self.gdi.D3DKMTQueryAdapterInfo(ctypes.byref(q)) != 0 or not d.Temperature:
+            return None
+        return d.Temperature / 10.0       # viene en decimas de grado
+
+    def _temp_smi(self):
+        """Respaldo para una NVIDIA cuyo driver no la da por D3DKMT. Cada 3 s:
+        es lanzar un proceso."""
+        if time.monotonic() - self.smi_t < 3:
+            return self.smi_temp
+        self.smi_t = time.monotonic()
+        try:
+            r = subprocess.run([self.smi, "--query-gpu=temperature.gpu",
+                                "--format=csv,noheader,nounits"],
+                               capture_output=True, text=True, timeout=3,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            self.smi_temp = float(r.stdout.split()[0])
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            self.smi_temp = None
+        return self.smi_temp
+
+    def _uso_gpu(self):
+        """Como el Administrador de tareas: por cada motor de la GPU (3D,
+        copia, video...) se suma lo que usa cada proceso, y el uso de la GPU
+        es el del motor mas cargado."""
+        motores = {}
+        for inst, v in self.pc.varios("gpu").items():
+            inst = inst.lower()
+            if self.luid and self.luid not in inst:
+                continue
+            motor = inst[inst.find("luid_"):]       # luid_..._phys_0_eng_3_engtype_3d
+            motores[motor] = motores.get(motor, 0.0) + v
+        return max(motores.values()) if motores else None
+
+    # --- FPS ---------------------------------------------------------------
+
+    def _fps(self):
+        """(fps, app) de la ventana que esta al frente, segun RTSS. (None, None)
+        si no hay nada al frente que RTSS mida; False si RTSS no esta abierto."""
+        h = self.k32.OpenFileMappingW(4, False, _RTSS_MAPA)      # FILE_MAP_READ
+        if not h:
+            return False
+        try:
+            p = self.k32.MapViewOfFile(h, 4, 0, 0, 0)
+            if not p:
+                return False
+            try:
+                firma, _ver, tam, desde, cuantas = struct.unpack_from("<5I", ctypes.string_at(p, 20))
+                if firma != _RTSS_FIRMA or tam < 284:
+                    return False               # "DEAD": RTSS se esta cerrando
+                hwnd = ctypes.windll.user32.GetForegroundWindow()
+                pid = wintypes.DWORD()
+                ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                for i in range(min(cuantas, 256)):
+                    e = ctypes.string_at(p + desde + i * tam, 284)
+                    if struct.unpack_from("<I", e, 0)[0] != pid.value or not pid.value:
+                        continue
+                    t0, t1, cuadros = struct.unpack_from("<3I", e, 268)
+                    if t1 <= t0:
+                        return None, None
+                    nombre = e[4:264].split(b"\0")[0].decode("mbcs", "replace")
+                    app = os.path.splitext(os.path.basename(nombre))[0]
+                    return round(1000.0 * cuadros / (t1 - t0)), app
+                return None, None
+            finally:
+                self.k32.UnmapViewOfFile(p)
+        finally:
+            self.k32.CloseHandle(h)
+
+    # --- Todo junto ----------------------------------------------------------
+
+    def medir(self):
+        self.pc.medir()
+        d = {}
+
+        def poner(clave, valor, decimales=0):
+            if valor is not None:
+                d[clave] = round(valor, decimales) if decimales else int(round(valor))
+
+        cpu = self.pc.uno("cpu")
+        poner("cpu", None if cpu is None else min(cpu, 100.0))
+        base, rend = self.pc.uno("mhz_base"), self.pc.uno("rendimiento")
+        if base and rend:
+            poner("cpu_mhz", base * rend / 100.0)
+        poner("procesos", self.pc.uno("procesos"))
+
+        m = _MEMORYSTATUSEX()
+        m.dwLength = ctypes.sizeof(m)
+        if self.k32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            gb = 1024.0 ** 3
+            poner("ram", m.dwMemoryLoad)
+            poner("ram_usada", (m.ullTotalPhys - m.ullAvailPhys) / gb, 1)
+            poner("ram_total", m.ullTotalPhys / gb, 1)
+
+        # El disco mas ocupado: "tiempo activo", como el Administrador de tareas.
+        libres = [v for k, v in self.pc.varios("disco_libre").items() if k != "_Total"]
+        if libres:
+            poner("disco", max(0.0, min(100.0, 100.0 - min(libres))))
+
+        # La placa con mas trafico: sumar todas contaria dos veces lo que pasa
+        # por un adaptador virtual (WSL, Hyper-V) camino a la de verdad.
+        rx, tx = self.pc.varios("red_rx"), self.pc.varios("red_tx")
+        if rx:
+            placa = max(rx, key=lambda k: rx[k] + tx.get(k, 0.0))
+            poner("red_rx", rx[placa])
+            poner("red_tx", tx.get(placa))
+
+        if self.gpu:
+            d["gpu_nombre"] = self.gpu[0]
+            poner("vram_total", self.gpu[2] / 1024.0 ** 3, 1)
+            usada = [v for k, v in self.pc.varios("vram").items()
+                     if not self.luid or self.luid in k.lower()]
+            if usada:
+                poner("vram", max(usada) / 1024.0 ** 3, 1)
+        uso = self._uso_gpu()
+        poner("gpu", None if uso is None else min(uso, 100.0))
+        if self.kmt:
+            poner("gpu_temp", self._temp_kmt())
+        elif self.smi:
+            poner("gpu_temp", self._temp_smi())
+
+        fps = self._fps()
+        d["rtss"] = fps is not False
+        if fps and fps[0] is not None:
+            d["fps"], d["app"] = fps
+
+        d["encendido_min"] = int(self.k32.GetTickCount64() // 60000)
+        return d
+
+
+_mon = {"hasta": 0.0}
+
+
+def al_ver_monitor():
+    _mon["hasta"] = time.monotonic() + MON_MIRANDO_S
+
+
+def monitorear(client):
+    """Hilo aparte: mide y publica cada MON_PASO_S, solo mientras alguien mira
+    (el HomeDeck manda un "ver" cada 5 s con la pantalla abierta)."""
+    m = None
+    while True:
+        if time.monotonic() > _mon["hasta"]:
+            time.sleep(0.5)
+            continue
+        try:
+            if m is None:
+                m = Monitor()
+                time.sleep(0.5)           # los contadores de tasa necesitan dos muestras
+            client.publish(T_MON, json.dumps(m.medir(), separators=(",", ":")), qos=0)
+        except Exception:
+            log("monitor: error\n" + traceback.format_exc())
+            time.sleep(5)
+        time.sleep(MON_PASO_S)
+
+
 def leer_clave():
     try:
         with open(F_CLAVE, encoding="utf-8") as f:
@@ -502,6 +911,7 @@ def on_connect(client, userdata, flags, reason_code=0, properties=None):
     client.publish(T_VER, VERSION, qos=1, retain=True)
     client.subscribe(T_CMD, qos=1)
     client.subscribe(T_UNLOCK, qos=1)
+    client.subscribe(T_MON_VER, qos=0)
 
 
 def on_message(client, userdata, msg):
@@ -515,6 +925,9 @@ def on_message(client, userdata, msg):
 
 
 def _despachar(client, msg):
+    if msg.topic == T_MON_VER:            # no es una orden: no va al log
+        al_ver_monitor()
+        return
     if msg.topic == T_UNLOCK:
         payload = msg.payload.decode(errors="replace").strip()
         if payload:                       # retenido borrado = ""
@@ -659,6 +1072,7 @@ def correr():
     cli.connect_async(BROKER, PORT, keepalive=KEEPALIVE)
     log("pantallas:", ",".join(pantallas()) or "(ninguna)")
     threading.Thread(target=vigilar, args=(cli,), daemon=True).start()
+    threading.Thread(target=monitorear, args=(cli,), daemon=True).start()
     cli.loop_forever(retry_first_connection=True)   # reconecta solo
 
 
