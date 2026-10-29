@@ -302,7 +302,7 @@ static int piel_por_nombre(const char *n)
 
 /* POST /mascota?key=...&gesto=nombre&piel=nombre: le pone ese gesto 4 s (ver
  * mascota.h), para ver cada cara sin esperar a que el servidor caliente o se
- * corte la red; y/o cambia de mascota (sushi, rana_sushi, capibara, apagada), como
+ * corte la red; y/o cambia de mascota (sushi, rana_sushi, completo, apagada), como
  * en Ajustes: queda guardado. Para el gesto, la mascota tiene que estar a la
  * vista: antes, POST /abrir?tool=reposo. */
 static esp_err_t mascota_post(httpd_req_t *req)

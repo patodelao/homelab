@@ -9,7 +9,8 @@
  *
  *   Sushi       un nigiri de salmón con su tira de nori; la cara en el arroz.
  *   Rana sushi  una rana echada sobre el nigiri, abrazándolo.
- *   Capibara    un capibara con una mandarina en la cabeza.
+ *   Completo    un completo italiano de lado, como uno de verdad: tomate,
+ *               palta molida, un cordón de mayo y ketchup; la cara en el pan.
  *
  * Una cara son partes que cambian de golpe -la forma de los ojos, la boca, las
  * cejas, el rubor, una gota, un cartelito- y cosas que cambian de a poco: el
@@ -65,7 +66,7 @@
 
 /* --- Las pieles ----------------------------------------------------------- */
 
-extern const lv_img_dsc_t cuerpo_sushi, cuerpo_rana_sushi, cuerpo_capibara;
+extern const lv_img_dsc_t cuerpo_sushi, cuerpo_rana_sushi, cuerpo_completo;
 
 /* Dónde va la cara en cada cuerpo, en px desde el centro de la caja. Los
  * tamaños de los gestos (GESTO) son los del sushi; 'escala' los achica para
@@ -89,8 +90,8 @@ static const piel_t PIELES[] = {
       40,  30, 16,  9, 0xFF9CB0, 0xFF7A9A,  62,   2, 76, -46, 5 },
     { "Rana sushi", &cuerpo_rana_sushi, 23, -37,  55, false, -18,
       34, -17, 13,  8, 0xF4A08A, 0xF07A68,  50, -29, 76, -46, 2 },
-    { "Capibara",   &cuerpo_capibara,   36, -16,  64, false, 11,
-      48,   4, 16, 10, 0xF4A08A, 0xF07A68,  64,  -8, 80, -50, 3 },
+    { "Completo",   &cuerpo_completo,   20,  10,  80, true,  22,
+      40,  21, 16,  9, 0xFF9CB0, 0xFF7A9A,  64,  12, 66, -58, 4 },
 };
 #define N_PIELES ((int)(sizeof(PIELES) / sizeof(PIELES[0])))
 

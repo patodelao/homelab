@@ -44,7 +44,7 @@ bool mascota_actuar(const char *gesto);
 
 /* Ajustes > Pantalla > Mascota: cuál, o ninguna. 0 es "sin mascota" (el
  * reposo vuelve a la hora grande); 1..mascota_pieles() son las mascotas
- * (Sushi, Rana sushi, Capibara). Se guarda en NVS; se ve la próxima vez que se
+ * (Sushi, Rana sushi, Completo). Se guarda en NVS; se ve la próxima vez que se
  * arma la cara. */
 int mascota_pieles(void);
 const char *mascota_piel_nombre(int piel);   /* 0 = "Apagada" */
