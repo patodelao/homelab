@@ -213,8 +213,10 @@ static void casa_open(lv_obj_t *parent)
     lv_label_set_text(s_presencia, "");
     lv_obj_align(s_presencia, LV_ALIGN_CENTER, 0, -72);
 
-    /* Las luces, en una píldora que se toca para ir a Luces. */
-    lv_obj_t *luces = ui_card(parent, 184, 32, luces_cb, NULL);
+    /* Las luces, en una píldora que se toca para ir a Luces. 4 puntos y
+     * "luces apagadas" suman ~185 px: con 184 el primer punto quedaba cortado.
+     * Más de 204 no cabe: a esa altura el círculo deja ~210. */
+    lv_obj_t *luces = ui_card(parent, 204, 32, luces_cb, NULL);
     lv_obj_align(luces, LV_ALIGN_CENTER, 0, -42);
     lv_obj_set_flex_flow(luces, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(luces, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
@@ -231,7 +233,7 @@ static void casa_open(lv_obj_t *parent)
     }
     s_luces_txt = lv_label_create(luces);
     lv_obj_set_style_text_font(s_luces_txt, UI_FONT_TEXT, 0);
-    lv_obj_set_style_pad_left(s_luces_txt, 5, 0);
+    lv_obj_set_style_pad_left(s_luces_txt, 3, 0);
     lv_label_set_text(s_luces_txt, "");
 
     /* El servidor. */
