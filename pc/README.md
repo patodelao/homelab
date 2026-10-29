@@ -132,8 +132,25 @@ periodo que midió RTSS.
 - Con RTSS abierto y nada al frente que cuente (el escritorio, un navegador si
   RTSS no lo engancha): sin `fps`, y el reloj dice *sin juego al frente*.
 
-RTSS tiene que estar abierto mientras se juega; lo más cómodo es dejarlo
-arrancando con Windows (en su ícono de la bandeja, *Start with Windows*).
+RTSS tiene que estar abierto mientras se juega. **Que arranque con Windows**
+no sale de dejarlo en la carpeta de Inicio: RTSS pide administrador, y Windows
+no abre así los programas elevados (los bloquea sin avisar). Lo que funciona,
+igual que el *Start with Windows* de MSI Afterburner, es una tarea programada
+al iniciar sesión con permisos altos. En el escritorio se creó así el
+29-10-2026, desde una PowerShell **como administrador**:
+
+```powershell
+$rtss    = "${env:ProgramFiles(x86)}\RivaTuner Statistics Server\RTSS.exe"
+$accion  = New-ScheduledTaskAction -Execute $rtss
+$inicio  = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$quien   = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
+$ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "RTSS" -Action $accion -Trigger $inicio -Principal $quien -Settings $ajustes
+Start-ScheduledTask -TaskName "RTSS"
+```
+
+`-ExecutionTimeLimit 0` importa: sin eso, Windows mata la tarea a los 3 días.
+Con Afterburner instalado basta su *Start with Windows*, que abre RTSS.
 
 > El nombre de la app es el del ejecutable del juego (`Cyberpunk2077`), y solo
 > sale cuando RTSS le cuenta FPS. El monitor no publica qué ventana tienes al
