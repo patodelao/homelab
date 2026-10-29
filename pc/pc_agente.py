@@ -56,7 +56,8 @@ MONITOR DE RECURSOS
   Medir la GPU no es gratis y nadie mira el monitor el 99 % del tiempo, asi
   que sin pedidos no se mide nada. Todo sale de Windows sin dependencias ni
   administrador: los contadores de rendimiento (PDH, los mismos del
-  Administrador de tareas), DXGI para el nombre y la memoria de la GPU, y
+  Administrador de tareas) para CPU y GPU, el disco, la red y los procesos
+  preguntados directo a Windows, DXGI para el nombre y la memoria de la GPU, y
   D3DKMT para su temperatura. Los FPS los cuenta RivaTuner Statistics Server
   (RTSS), si esta abierto: Windows no los expone, y RTSS los deja en memoria
   compartida para quien quiera leerlos. Ver Monitor.
@@ -118,7 +119,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-10-28"       # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-10-29"       # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -574,6 +575,43 @@ class _MEMORYSTATUSEX(ctypes.Structure):
                 ("ullAvailExtendedVirtual", ctypes.c_uint64)]
 
 
+# IOCTL_DISK_PERFORMANCE: lo que lleva acumulado un disco. El "tiempo activo"
+# del Administrador de tareas sale de dos lecturas: 1 - inactivo / transcurrido
+# (IdleTime y QueryTime, los dos en unidades de 100 ns).
+class _DISK_PERFORMANCE(ctypes.Structure):
+    _fields_ = [("BytesRead", ctypes.c_int64), ("BytesWritten", ctypes.c_int64),
+                ("ReadTime", ctypes.c_int64), ("WriteTime", ctypes.c_int64),
+                ("IdleTime", ctypes.c_int64), ("ReadCount", wintypes.DWORD),
+                ("WriteCount", wintypes.DWORD), ("QueueDepth", wintypes.DWORD),
+                ("SplitCount", wintypes.DWORD), ("QueryTime", ctypes.c_int64),
+                ("StorageDeviceNumber", wintypes.DWORD),
+                ("StorageManagerName", wintypes.WCHAR * 8)]
+
+
+_IOCTL_DISK_PERFORMANCE = 0x00070020
+
+
+# MIB_IF_ROW2, una por interfaz de red (GetIfTable2). Solo se usan el tipo y
+# los bytes de entrada y salida; el resto esta para que mida 1352 bytes, que
+# es lo que avanza la tabla de una fila a la siguiente.
+class _MIB_IF_ROW2(ctypes.Structure):
+    _fields_ = ([("InterfaceLuid", ctypes.c_uint64), ("InterfaceIndex", wintypes.ULONG),
+                 ("InterfaceGuid", ctypes.c_ubyte * 16), ("Alias", wintypes.WCHAR * 257),
+                 ("Description", wintypes.WCHAR * 257), ("PhysicalAddressLength", wintypes.ULONG),
+                 ("PhysicalAddresses", ctypes.c_ubyte * 64), ("Mtu", wintypes.ULONG),
+                 ("Type", wintypes.ULONG), ("_tipos", ctypes.c_int * 5),
+                 ("Flags", ctypes.c_ubyte), ("_estados", ctypes.c_int * 3),
+                 ("NetworkGuid", ctypes.c_ubyte * 16), ("ConnectionType", ctypes.c_int),
+                 ("TransmitLinkSpeed", ctypes.c_uint64), ("ReceiveLinkSpeed", ctypes.c_uint64),
+                 ("InOctets", ctypes.c_uint64)]
+                + [("_entrada%d" % i, ctypes.c_uint64) for i in range(8)]
+                + [("OutOctets", ctypes.c_uint64)]
+                + [("_salida%d" % i, ctypes.c_uint64) for i in range(8)])
+
+
+_IF_TYPE_LOOPBACK = 24
+
+
 # RTSS deja sus cuentas en esta memoria compartida. Cabecera: firma "RTSS",
 # version, tamano y desplazamiento de las entradas de apps, cuantas hay. Cada
 # entrada: pid, nombre (260), flags, y el periodo que mide: inicio, fin (ms) y
@@ -606,13 +644,40 @@ class Monitor:
                         r"\Processor(_Total)\% Processor Time")
         self.pc.agregar("mhz_base", r"\Processor Information(_Total)\Processor Frequency")
         self.pc.agregar("rendimiento", r"\Processor Information(_Total)\% Processor Performance")
-        self.pc.agregar("disco_libre", r"\PhysicalDisk(*)\% Idle Time")
-        self.pc.agregar("red_rx", r"\Network Interface(*)\Bytes Received/sec")
-        self.pc.agregar("red_tx", r"\Network Interface(*)\Bytes Sent/sec")
         self.pc.agregar("gpu", r"\GPU Engine(*)\Utilization Percentage")
         self.pc.agregar("vram", r"\GPU Adapter Memory(*)\Dedicated Usage")
-        self.pc.agregar("procesos", r"\System\Processes")
         self.pc.medir()
+        faltan = [n for n in ("cpu", "mhz_base", "rendimiento", "gpu", "vram") if n not in self.pc.c]
+        if faltan:
+            log("monitor: sin contador para", ", ".join(faltan))
+
+        # El disco, la red y los procesos se leen directo de Windows y no por
+        # PDH: sus contadores son de los antiguos (perflib), y en el PC de
+        # escritorio no se pudieron agregar (29-10-2026; los apagan algunos
+        # "optimizadores" para juegos, o se corrompen). Los de CPU y GPU son
+        # de los nuevos y ahi si estaban.
+        k32.CreateFileW.restype = ctypes.c_void_p
+        k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                    ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                    ctypes.c_void_p]
+        k32.DeviceIoControl.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                                        wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                        ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+        self.discos = []
+        for i in range(16):
+            # Sin permisos (0): alcanza para preguntar, y no pide administrador
+            h = k32.CreateFileW(r"\\.\PhysicalDrive%d" % i, 0, 3, None, 3, 0, None)
+            if h is None or h == ctypes.c_void_p(-1).value:
+                continue
+            if self._disco(h):
+                self.discos.append(h)
+            else:
+                k32.CloseHandle(h)
+        self.ip = ctypes.WinDLL("iphlpapi")
+        self.ip.GetIfTable2.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+        self.ip.FreeMibTable.argtypes = [ctypes.c_void_p]
+        self.pids = (wintypes.DWORD * 8192)()
+        self.antes = (time.monotonic(), self._leer_discos(), self._leer_red())
 
         self.gpu = None
         try:
@@ -624,7 +689,8 @@ class Monitor:
         self.smi = shutil.which("nvidia-smi")
         self.smi_temp, self.smi_t = None, 0.0
         log("monitor: gpu", self.gpu[0] if self.gpu else "(ninguna)",
-            "| temperatura por", "D3DKMT" if self.kmt else ("nvidia-smi" if self.smi else "nada"))
+            "| temperatura por", "D3DKMT" if self.kmt else ("nvidia-smi" if self.smi else "nada"),
+            "| discos:", len(self.discos))
 
     # --- GPU ---------------------------------------------------------------
 
@@ -716,6 +782,38 @@ class Monitor:
         finally:
             self.k32.CloseHandle(h)
 
+    # --- Disco, red y procesos ---------------------------------------------
+
+    def _disco(self, h):
+        """(inactivo, transcurrido) de un disco, o None."""
+        p, n = _DISK_PERFORMANCE(), wintypes.DWORD()
+        if not self.k32.DeviceIoControl(h, _IOCTL_DISK_PERFORMANCE, None, 0, ctypes.byref(p),
+                                        ctypes.sizeof(p), ctypes.byref(n), None):
+            return None
+        return p.IdleTime, p.QueryTime
+
+    def _leer_discos(self):
+        return {h: self._disco(h) for h in self.discos}
+
+    def _leer_red(self):
+        """{interfaz: (bytes recibidos, enviados)}, sin la de loopback."""
+        p = ctypes.c_void_p()
+        if self.ip.GetIfTable2(ctypes.byref(p)) != 0:
+            return {}
+        try:
+            n = ctypes.c_ulong.from_address(p.value).value
+            filas = ctypes.cast(p.value + 8, ctypes.POINTER(_MIB_IF_ROW2))   # tras NumEntries, alineado a 8
+            return {f.InterfaceLuid: (f.InOctets, f.OutOctets)
+                    for f in (filas[i] for i in range(n)) if f.Type != _IF_TYPE_LOOPBACK}
+        finally:
+            self.ip.FreeMibTable(p)
+
+    def _procesos(self):
+        n = wintypes.DWORD()
+        if not self.k32.K32EnumProcesses(self.pids, ctypes.sizeof(self.pids), ctypes.byref(n)):
+            return None
+        return n.value // ctypes.sizeof(wintypes.DWORD)
+
     # --- Todo junto ----------------------------------------------------------
 
     def medir(self):
@@ -731,7 +829,7 @@ class Monitor:
         base, rend = self.pc.uno("mhz_base"), self.pc.uno("rendimiento")
         if base and rend:
             poner("cpu_mhz", base * rend / 100.0)
-        poner("procesos", self.pc.uno("procesos"))
+        poner("procesos", self._procesos())
 
         m = _MEMORYSTATUSEX()
         m.dwLength = ctypes.sizeof(m)
@@ -741,18 +839,29 @@ class Monitor:
             poner("ram_usada", (m.ullTotalPhys - m.ullAvailPhys) / gb, 1)
             poner("ram_total", m.ullTotalPhys / gb, 1)
 
+        ahora = (time.monotonic(), self._leer_discos(), self._leer_red())
+        t0, discos0, red0 = self.antes
+        t1, discos1, red1 = ahora
+        self.antes = ahora
+
         # El disco mas ocupado: "tiempo activo", como el Administrador de tareas.
-        libres = [v for k, v in self.pc.varios("disco_libre").items() if k != "_Total"]
-        if libres:
-            poner("disco", max(0.0, min(100.0, 100.0 - min(libres))))
+        activos = [100.0 * (1.0 - (b[0] - a[0]) / (b[1] - a[1]))
+                   for a, b in ((discos0.get(h), v) for h, v in discos1.items())
+                   if a and b and b[1] > a[1]]
+        if activos:
+            poner("disco", max(0.0, min(100.0, max(activos))))
 
         # La placa con mas trafico: sumar todas contaria dos veces lo que pasa
-        # por un adaptador virtual (WSL, Hyper-V) camino a la de verdad.
-        rx, tx = self.pc.varios("red_rx"), self.pc.varios("red_tx")
-        if rx:
-            placa = max(rx, key=lambda k: rx[k] + tx.get(k, 0.0))
-            poner("red_rx", rx[placa])
-            poner("red_tx", tx.get(placa))
+        # por un adaptador virtual (WSL, Hyper-V) camino a la de verdad, o por
+        # las capas de filtro que Windows lista como interfaces aparte.
+        dt = t1 - t0
+        tasas = [((v[0] - red0[k][0]) / dt, (v[1] - red0[k][1]) / dt)
+                 for k, v in red1.items() if k in red0] if dt > 0 else []
+        tasas = [t for t in tasas if t[0] >= 0 and t[1] >= 0]
+        if tasas:
+            rx, tx = max(tasas, key=sum)
+            poner("red_rx", rx)
+            poner("red_tx", tx)
 
         if self.gpu:
             d["gpu_nombre"] = self.gpu[0]

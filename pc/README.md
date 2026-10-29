@@ -94,19 +94,30 @@ Lo que no se pudo medir **no viene** (no viene como cero): el reloj muestra `--`
 |---|---|
 | `cpu`, `cpu_mhz` | Contadores de rendimiento (PDH): `% Processor Utility`, el mismo número del Administrador de tareas, y la frecuencia real |
 | `ram`, `ram_usada`, `ram_total` | `GlobalMemoryStatusEx` (en uso = total − disponible), en GB |
-| `disco` | PDH: tiempo activo del disco más ocupado (100 − `% Idle Time`) |
-| `red_rx`, `red_tx` | PDH: bytes/s de la placa con más tráfico. Sumarlas contaría dos veces lo que pasa por un adaptador virtual (WSL, Hyper-V) |
+| `disco` | `IOCTL_DISK_PERFORMANCE` a cada `PhysicalDriveN` (sin permisos, no pide administrador): tiempo activo del disco más ocupado, 1 − inactivo / transcurrido |
+| `red_rx`, `red_tx` | `GetIfTable2`: bytes/s de la interfaz con más tráfico. Sumarlas contaría dos veces lo que pasa por un adaptador virtual (WSL, Hyper-V) o por las capas de filtro que Windows lista aparte |
 | `gpu` | PDH `GPU Engine`: como el Administrador de tareas, se suma por motor (3D, copia, video...) lo de todos los procesos, y vale el motor más cargado |
 | `gpu_nombre`, `vram_total` | DXGI: la GPU con más memoria propia (en un PC con tarjeta, la de los juegos y no la integrada). El nombre va sin la marca ni los *(R)* |
 | `vram` | PDH `GPU Adapter Memory`: memoria dedicada en uso, en GB |
 | `gpu_temp` | D3DKMT, lo que usa el Administrador de tareas (drivers WDDM 2.4 o más nuevos). Si el driver no la da y hay `nvidia-smi`, de ahí, cada 3 s |
 | `fps`, `app`, `rtss` | RTSS (ver abajo) |
-| `procesos`, `encendido_min` | PDH `\System\Processes` y `GetTickCount64` |
+| `procesos`, `encendido_min` | `EnumProcesses` y `GetTickCount64` |
 
 Todo con `ctypes`, **sin dependencias nuevas ni administrador**. Probado el
 28-10-2026 en el notebook (Intel UHD, sin RTSS): todo mide salvo la temperatura
 de la GPU, que una integrada no informa. La lectura de RTSS se probó contra una
 memoria compartida armada a mano con su formato.
+
+> **Disco, red y procesos no van por PDH** (desde la `2026-10-29`). Sus
+> contadores son de la familia antigua (*perflib*), y en el PC de escritorio
+> no existían: la `2026-10-28` mandaba CPU, GPU y memoria, pero ni disco, ni
+> red, ni procesos (ni siquiera `\System\Processes`, que es un simple conteo).
+> Los de CPU y GPU son de la familia nueva y ahí sí estaban. Esos contadores
+> los apagan algunos "optimizadores" para juegos, o se corrompen (`lodctr /R`
+> como administrador los reconstruye). Preguntarle directo a Windows, como el
+> Administrador de tareas, no depende de ellos. Si falta un contador de los que
+> quedan, el agente lo anota en `agente.log` al abrir el monitor
+> (`monitor: sin contador para ...`).
 
 ### Los FPS: RTSS
 
