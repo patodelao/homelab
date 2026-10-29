@@ -420,6 +420,12 @@ static void screen_gesture_cb(lv_event_t *e)
     if (!indev) return;
 
     if (lv_indev_get_gesture_dir(indev) == LV_DIR_RIGHT) {
+        /* Lo que queda del arrastre ya no cuenta. Borrar la pantalla reinicia
+         * el seguimiento del dedo, y un deslizar largo seguia en la pantalla
+         * nueva como otro gesto: de Rendimiento volvia a PC, de PC al menu, y
+         * al soltar, la ruleta lo tomaba como un toque y abria lo que hubiera
+         * debajo (paso el 29-10-2026: de Rendimiento termino en Casa). */
+        lv_indev_wait_release(indev);
         const tool_t *back = s_return_tool;
         s_return_tool = NULL;
         close_current_tool();

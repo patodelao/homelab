@@ -3,11 +3,13 @@
  */
 #include "ha_service.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
+#include "freertos/FreeRTOS.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 
@@ -328,6 +330,65 @@ static void on_pc_bloqueado(const char *topic, int topic_len,
     cambio();
 }
 
+/* El monitor de recursos (ver el .h). Va bajo un candado corto, al reves que
+ * el resto: trae textos (la app, la GPU) que la UI lee desde otra tarea, y uno
+ * copiado a medias se veria como un nombre mezclado. */
+static ha_pc_monitor_t s_mon;
+static uint32_t s_mon_t;           /* ahora_ms() del ultimo; 0 = nunca */
+static portMUX_TYPE s_mon_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static float num_o_nan(const cJSON *j, const char *clave)
+{
+    const cJSON *e = cJSON_GetObjectItem(j, clave);
+    return cJSON_IsNumber(e) ? (float)e->valuedouble : NAN;
+}
+
+static int num_o_menos1(const cJSON *j, const char *clave)
+{
+    const cJSON *e = cJSON_GetObjectItem(j, clave);
+    return cJSON_IsNumber(e) ? e->valueint : -1;
+}
+
+static void texto_de(const cJSON *j, const char *clave, char *dst, size_t n)
+{
+    const cJSON *e = cJSON_GetObjectItem(j, clave);
+    snprintf(dst, n, "%s", cJSON_IsString(e) ? e->valuestring : "");
+}
+
+/* labo/nodo/pc/monitor -> {"cpu":23,"ram":61,...,"fps":144,"app":"..."} */
+static void on_pc_monitor(const char *topic, int topic_len,
+                          const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[512];
+    if (data_len >= (int)sizeof(d)) return;   /* cortado no es JSON */
+    copiar(d, sizeof(d), data, data_len);
+    cJSON *j = cJSON_Parse(d);
+    if (!j) return;
+
+    ha_pc_monitor_t m = {
+        .cpu = num_o_nan(j, "cpu"), .cpu_mhz = num_o_nan(j, "cpu_mhz"),
+        .ram = num_o_nan(j, "ram"), .ram_usada = num_o_nan(j, "ram_usada"),
+        .ram_total = num_o_nan(j, "ram_total"), .disco = num_o_nan(j, "disco"),
+        .red_rx = num_o_nan(j, "red_rx"), .red_tx = num_o_nan(j, "red_tx"),
+        .gpu = num_o_nan(j, "gpu"), .gpu_temp = num_o_nan(j, "gpu_temp"),
+        .vram = num_o_nan(j, "vram"), .vram_total = num_o_nan(j, "vram_total"),
+        .fps = num_o_menos1(j, "fps"), .procesos = num_o_menos1(j, "procesos"),
+        .encendido_min = num_o_menos1(j, "encendido_min"),
+        .rtss = cJSON_IsTrue(cJSON_GetObjectItem(j, "rtss")),
+    };
+    texto_de(j, "app", m.app, sizeof(m.app));
+    texto_de(j, "gpu_nombre", m.gpu_nombre, sizeof(m.gpu_nombre));
+    cJSON_Delete(j);
+
+    uint32_t t = (uint32_t)ahora_ms();
+    taskENTER_CRITICAL(&s_mon_mux);
+    s_mon = m;
+    s_mon_t = t ? t : 1;
+    taskEXIT_CRITICAL(&s_mon_mux);
+    cambio();
+}
+
 static void enc_pasar(ha_pc_encender_t e)
 {
     s_pc_enc = e;
@@ -394,6 +455,7 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/nodo/pc/ack", on_pc_ack, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/wol", on_pc_wol, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/bloqueado", on_pc_bloqueado, NULL);
+    mqtt_hub_subscribe("labo/nodo/pc/monitor", on_pc_monitor, NULL);
     ESP_LOGI(TAG, "escuchando la casa");
 }
 
@@ -455,6 +517,21 @@ bool ha_servidor_get(ha_servidor_t *out)
 }
 
 bool ha_hay_alguien(void) { return s_presencia; }
+
+bool ha_pc_monitor_get(ha_pc_monitor_t *out)
+{
+    if (!out) return false;
+    taskENTER_CRITICAL(&s_mon_mux);
+    *out = s_mon;
+    uint32_t t = s_mon_t;
+    taskEXIT_CRITICAL(&s_mon_mux);
+    return t && (int32_t)((uint32_t)ahora_ms() - t) < HA_PC_MONITOR_VIGENTE_MS;
+}
+
+void ha_pc_monitor_pedir(void)
+{
+    mqtt_hub_publish("labo/nodo/pc/monitor/ver", "1", 0, false);
+}
 
 bool ha_pc_encendido(void) { return s_pc_on; }
 

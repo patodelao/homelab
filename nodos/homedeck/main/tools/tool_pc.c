@@ -30,12 +30,18 @@
  * Con el PC apagado, la fila es "Encender PC". Ese no pide confirmacion:
  * prender por error no le cuesta nada a nadie. El paquete magico lo manda HA,
  * y lo que se ve es lo que HA cuenta que paso.
+ *
+ * Con el PC encendido, la ficha lleva una flecha y un toque abre Rendimiento
+ * (tool_rendimiento.c): el monitor de recursos, con los FPS.
  */
 #include "tool.h"
 #include "ui_theme.h"
+#include "ui_menu.h"
 #include "ui_notify.h"
 #include "ha_service.h"
 #include "mqtt_hub.h"
+
+extern const tool_t tool_rendimiento;
 
 #include <stdio.h>
 #include <string.h>
@@ -62,6 +68,7 @@ typedef struct {
 
 static baldosa_t s_b_candado, s_b_apagar, s_b_encender, s_b_cancelar;
 static lv_obj_t *s_tarjeta, *s_estado, *s_confirm;
+static lv_obj_t *s_flecha;        /* en la ficha: hay un monitor detras */
 static lv_obj_t *s_arco;          /* el arco del candado: sube si esta abierto */
 static lv_obj_t *s_anillo;        /* cuenta regresiva en el borde */
 static lv_obj_t *s_dial, *s_dial_lbl;
@@ -274,6 +281,13 @@ static void pintar(void)
     mostrar(s_tarjeta, !cuenta);
     mostrar(s_cuenta, cuenta);
     mostrar(s_cuenta_pie, cuenta);
+
+    /* Solo un PC encendido tiene recursos que mirar. */
+    mostrar(s_flecha, on);
+    if (s_tarjeta) {
+        if (on) lv_obj_add_flag(s_tarjeta, LV_OBJ_FLAG_CLICKABLE);
+        else    lv_obj_clear_flag(s_tarjeta, LV_OBJ_FLAG_CLICKABLE);
+    }
 
     if (cuenta && s_cuenta) {
         char big[12];
@@ -699,6 +713,12 @@ static void candado_crear(lv_obj_t *parent)
     lv_obj_clear_flag(cuerpo, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
 }
 
+static void ficha_cb(lv_event_t *e)
+{
+    (void)e;
+    if (ha_pc_encendido()) ui_menu_open_tool(&tool_rendimiento);
+}
+
 static void pc_open(lv_obj_t *parent)
 {
     ui_title(parent, "PC");
@@ -734,7 +754,17 @@ static void pc_open(lv_obj_t *parent)
     lv_obj_set_style_bg_color(s_tarjeta, lv_color_hex(UI_CARD), 0);
     lv_obj_set_style_bg_opa(s_tarjeta, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_tarjeta, 2, 0);
+    lv_obj_set_style_bg_color(s_tarjeta, lv_color_hex(UI_CARD_PRESS), LV_STATE_PRESSED);
+    /* Clickable solo con el PC encendido: lo decide pintar(). */
     lv_obj_clear_flag(s_tarjeta, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_tarjeta, ficha_cb, LV_EVENT_CLICKED, NULL);
+
+    s_flecha = lv_label_create(s_tarjeta);
+    lv_obj_set_style_text_font(s_flecha, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(s_flecha, lv_color_hex(UI_MUTED), 0);
+    lv_label_set_text(s_flecha, LV_SYMBOL_RIGHT);
+    lv_obj_align(s_flecha, LV_ALIGN_RIGHT_MID, -14, 0);
+    lv_obj_add_flag(s_flecha, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *l = lv_label_create(s_tarjeta);
     lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
@@ -787,7 +817,7 @@ static void pc_close(void)
     cerrar_confirm();
     /* El apagado pendiente NO se toca: vive en ha_service justamente para
      * seguir vivo mientras esta vista no existe. */
-    s_estado = s_anillo = s_tarjeta = s_arco = NULL;
+    s_estado = s_anillo = s_tarjeta = s_arco = s_flecha = NULL;
     s_cuenta = s_cuenta_pie = NULL;
     memset(&s_b_candado, 0, sizeof(s_b_candado));
     memset(&s_b_apagar, 0, sizeof(s_b_apagar));

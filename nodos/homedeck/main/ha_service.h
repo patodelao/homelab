@@ -256,6 +256,41 @@ ha_orden_t ha_pc_candado(void);
 #define HA_PC_BLOQUEO_TIMEOUT_MS     8000
 #define HA_PC_DESBLOQUEO_TIMEOUT_MS 20000
 
+/* --- El monitor de recursos --------------------------------------------------
+ * pc_agente.py mide lo del Administrador de tareas, mas los FPS, y lo manda en
+ * labo/nodo/pc/monitor una vez por segundo, pero solo mientras alguien mira:
+ * la pantalla Rendimiento llama a ha_pc_monitor_pedir() cada 5 s, y sin ese
+ * pedido el PC no mide nada. Lo que no se pudo medir llega como NAN (los
+ * enteros, -1), y la pantalla muestra "--" en vez de un cero que mentiria. */
+
+typedef struct {
+    float cpu, cpu_mhz;             /* %, MHz */
+    float ram, ram_usada, ram_total;    /* %, GB, GB */
+    float disco;                    /* % de tiempo activo, el disco mas ocupado */
+    float red_rx, red_tx;           /* bytes/s, la placa con mas trafico */
+    float gpu, gpu_temp;            /* %, °C */
+    float vram, vram_total;         /* GB */
+    int fps;                        /* -1: nada al frente que RTSS cuente */
+    bool rtss;                      /* RTSS abierto: sin el no hay FPS */
+    int procesos;
+    int encendido_min;
+    char app[32];                   /* la que da los FPS, sin el .exe */
+    char gpu_nombre[48];
+} ha_pc_monitor_t;
+
+/* Mas viejo que esto, el dato ya no vale: el PC se apago, se fue de la red o
+ * su agente no sabe medir (uno anterior al 28-10-2026 no contesta). */
+#define HA_PC_MONITOR_VIGENTE_MS 3500
+/* Cada cuanto se avisa que alguien mira. El agente sigue midiendo 12 s
+ * despues del ultimo aviso. */
+#define HA_PC_MONITOR_PEDIR_MS   5000
+
+/* Copia lo ultimo medido. false si no hay nada vigente. */
+bool ha_pc_monitor_get(ha_pc_monitor_t *out);
+
+/* Avisa al agente que alguien esta mirando (labo/nodo/pc/monitor/ver). */
+void ha_pc_monitor_pedir(void);
+
 /* Presencia, publicada por HA en labo/estado/presencia. */
 bool ha_hay_alguien(void);
 

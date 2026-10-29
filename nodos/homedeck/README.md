@@ -16,11 +16,10 @@ que no quedó nada de eso: las herramientas de la casa.
 
 | | Qué hace |
 |---|---|
-| **Casa** | Resumen: si hay alguien, cuántas luces encendidas, temperatura del servidor, estado del broker. |
+| **Casa** | De un vistazo: si hay alguien; las luces, con un punto del color de cada una y cuántas quedaron prendidas (un toque abre Luces); el servidor, en línea y hace cuánto, con tres aros (temperatura, CPU y disco) teñidos con los umbrales del monitor que manda las alertas; y el broker. Hasta el 28-10-2026 el servidor tenía su propia herramienta, **Servidor**: era una tabla de texto que el círculo recortaba, y repetía la temperatura de Casa. |
 | **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. La lámpara se maneja **aunque no haya router ni broker** (ver *La lámpara sin router*). |
-| **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Ver abajo. |
+| **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Con el PC encendido, tocar la ficha abre **Rendimiento**: el monitor de recursos, con los FPS. Ver abajo. |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
-| **Servidor** | Salud del Mac mini: temperatura, CPU, disco y encendido, con los mismos umbrales que usa el monitor para alertar. |
 | **Ajustes** | Pantalla (brillo, apagado, orientación, modo noche), Movimiento (despertar al mover, con la sensibilidad a prueba en vivo), Conexiones (mapa de enlaces, Wi-Fi) y Sistema (memoria, información, reiniciar). Ver abajo. |
 | **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Conexiones*. |
 
@@ -297,6 +296,48 @@ espera 8 s entre desconectar y reconectar), dice *no llegó* y avisa **No se
 bloqueó** / **No se desbloqueó**. Si desbloquear no llega, mirar
 `desbloqueo.log` en `C:\ProgramData\HomeLab` y el log del agente: rechaza los
 pedidos de más de 30 s, así que un reloj sin hora no puede abrir.
+
+## Rendimiento: el monitor del PC
+
+Con el PC encendido, la ficha de **PC** lleva una flecha: un toque abre
+**Rendimiento**, el monitor de recursos del PC de escritorio. Muestra lo del
+Administrador de tareas más los FPS, y deslizar a la derecha vuelve a PC. No
+sale en la ruleta.
+
+Son dos páginas, una debajo de la otra (se pasa deslizando hacia arriba):
+
+| | Qué muestra |
+|---|---|
+| **1** | Los **FPS** en grande, con la app que los da. Debajo, **CPU** (uso y GHz) y **GPU** (uso y temperatura), cada una con su arco en el borde: la CPU a la izquierda y la GPU a la derecha. |
+| **2** | El nombre de la GPU, **Memoria**, **Video** (la memoria de la GPU) y **Disco** (tiempo activo, el del disco más ocupado) con barras, **Red** (bajada y subida, en bits como el Administrador de tareas), los procesos y cuánto lleva encendido. |
+
+Cada recurso lleva el color que tiene en el Administrador de tareas: CPU azul,
+memoria morada, disco verde y red naranja. Los FPS se tiñen de ámbar bajo 50 y
+de rojo bajo 30, y la temperatura de la GPU desde 75 y 85 °C.
+
+**Lo mide el agente del PC**, [`pc/pc_agente.py`](../../pc/README.md#el-monitor-de-recursos),
+y solo mientras alguien mira: con la pantalla abierta, el reloj publica
+`labo/nodo/pc/monitor/ver` cada 5 s, y el agente manda `labo/nodo/pc/monitor`
+(un JSON) una vez por segundo hasta 12 s después del último aviso. Sin nadie
+mirando, el PC no mide nada. Mientras está abierta, la pantalla del reloj no se
+apaga: es para mirarla jugando.
+
+**Los FPS los cuenta RTSS** (RivaTuner Statistics Server, el que viene con MSI
+Afterburner): Windows no los expone, y RTSS los deja en memoria compartida. Con
+RTSS cerrado la página dice *abre RTSS*; con RTSS abierto pero sin un juego al
+frente, *sin juego al frente*. Se cuentan los de la ventana que está al frente.
+
+Lo que no se pudo medir sale como `--`, nunca como un cero. Si no llega nada, la
+línea de arriba dice por qué: *PC apagado*, *midiendo...* (los primeros 6 s) o
+*el agente no mide*. Lo último quiere decir que el agente del PC es anterior al
+28-10-2026 y hay que actualizarlo (ver [`pc/README.md`](../../pc/README.md#instalar-en-un-pc-el-de-escritorio-por-ejemplo)).
+
+Para probar la pantalla sin el PC se puede publicar un JSON a mano, una vez por
+segundo, por ejemplo desde el servidor:
+
+```bash
+ssh homelab 'for i in $(seq 30); do mosquitto_pub -h 127.0.0.1 -t labo/nodo/pc/monitor -m "{\"cpu\":37,\"gpu\":97,\"gpu_temp\":68,\"fps\":144,\"app\":\"Juego\",\"rtss\":true}"; sleep 1; done'
+```
 
 ## El temporizador de apagado
 
