@@ -157,7 +157,7 @@ home-lab funcione.
   Waveshare usa un CH343 que Windows ya trae, así que se puede saltar), y si
   queda a medio instalar, `export.ps1` aborta con *"tool ... has no installed
   versions"*. Se completa por terminal sin administrador; está documentado en
-  [`nodos/homedeck/README.md`](../nodos/homedeck/README.md).
+  [`firmware/homedeck/README.md`](../firmware/homedeck/README.md).
 - **`secrets.h`**: no está en el repo. Sin él el build **falla a propósito**,
   con instrucciones. Copialo de la máquina donde ya compilás.
 

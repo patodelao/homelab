@@ -25,3 +25,9 @@ build/
 managed_components/
 sdkconfig
 sdkconfig.old
+
+# Datos de la casa (red, MAC, pendientes): solo en local
+privado/
+
+# Datos de la casa (red, MAC, pendientes): solo en local
+privado/

@@ -2,7 +2,7 @@
 
 Desde **septiembre 2026** el servidor del home-lab es un **Mac mini Late 2014**
 con **Debian 13**. Reemplaza a la Raspberry Pi, que quedó solo como consola
-RetroPie (ver [`../retropie/`](../retropie)).
+RetroPie (ver [`archivo/retropie/`](../archivo/retropie)).
 
 | | |
 |---|---|
@@ -13,17 +13,41 @@ RetroPie (ver [`../retropie/`](../retropie)).
 | Entrar | `ssh homelab` — **solo con clave** (`~/.ssh/id_ed25519_homelab`) |
 | Home Assistant | http://192.168.1.104:8123 |
 
+## Las carpetas
+
+Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
+
+| Carpeta | Qué hay | Corre como |
+|---|---|---|
+| [`homeassistant/`](homeassistant/README.md) | La configuración de HA: automatizaciones, scripts, panel, frases para la voz | contenedor `homeassistant` |
+| [`mosquitto/`](mosquitto/README.md) | La configuración del broker y su ACL | `mosquitto` |
+| [`tuya/`](tuya/README.md) | Los puentes locales de la ampolleta y el interruptor, y el ayudante para sumar uno | `homelab-tuya`, `homelab-tuya-switch@` |
+| [`led/`](led) | El puente BLE de la tira LED, y dos scripts para probarla | `homelab-led` |
+| [`teclado/`](teclado/README.md) | El puente del MK-16 y su mapa de teclas | `homelab-teclado` |
+| [`voz/`](voz/README.md) | La instalación y las pruebas del asistente de voz local | contenedores `whisper`, `piper`, `openwakeword` |
+| [`push/`](push) | El reenvío de alertas al celular, por ntfy | `homelab-push` |
+| [`monitor/`](monitor) | La salud del servidor, por MQTT | `homelab-monitor` |
+| [`logger/`](logger) | El registro de sensores en CSV, y un script para graficarlo | `homelab-logger` |
+| [`obsidian/`](obsidian/README.md) | CouchDB para sincronizar la bóveda de Obsidian (LiveSync) | contenedor `couchdb-livesync` |
+| [`systemd/`](systemd), [`ssh/`](ssh) | Las unidades de los servicios y la configuración de SSH | |
+| [`backup-servidor.sh`](backup-servidor.sh), [`restaurar.sh`](restaurar.sh) | El respaldo semanal y la restauración | `cron` |
+
+> **En el servidor los scripts van sueltos en `~/homelab/`**, no como una copia
+> del repo: se copian con `scp` desde la carpeta de cada uno (por ejemplo
+> `scp servidor/tuya/tuya_bulb.py homelab:~/homelab/`). Por eso reordenar las
+> carpetas del repo no toca nada en el servidor.
+
 ## Qué corre
 
 | Servicio | Qué hace |
 |---|---|
-| `mosquitto` | El broker MQTT. Anónimos en la LAN, con un ACL que reserva las órdenes a los PC para el usuario `fleet` (ver [`../mosquitto/`](../mosquitto/README.md)) |
+| `mosquitto` | El broker MQTT. Anónimos en la LAN, con un ACL que reserva las órdenes a los PC para el usuario `fleet` (ver [`mosquitto/`](mosquitto/README.md)) |
 | `docker` → `homeassistant` | HA en contenedor, `--network host`, config en `~/homelab/ha-config` |
-| `docker compose` → `couchdb-livesync` | CouchDB de la sincronización de Obsidian, en `~/homelab/obsidian` (ver [`../obsidian/`](../obsidian/README.md)) |
+| `docker compose` → `couchdb-livesync` | CouchDB de la sincronización de Obsidian, en `~/homelab/obsidian` (ver [`obsidian/`](obsidian/README.md)) |
 | `homelab-tuya` | Ampolleta del living (Tuya v3.5) → `light.ampolleta` |
 | `homelab-tuya-switch@luz_pieza` | Interruptor de la pieza (Tuya v3.3) → `light.luz_pieza` |
 | `homelab-led` | Tira LED por Bluetooth (ELK-BLEDOM) → `light.tira_led` |
-| `homelab-teclado` | Teclado MK-16 por Bluetooth clásico (RFCOMM) → dispositivo **MK-16** en HA (ver [`../teclado/`](../teclado/README.md)) |
+| `homelab-teclado` | Teclado MK-16 por Bluetooth clásico (RFCOMM) → dispositivo **MK-16** en HA (ver [`teclado/`](teclado/README.md)) |
 | `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
 | `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor** |
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
@@ -96,7 +120,7 @@ viva en el mismo Mac:
   avisar. Van con `-p 127.0.0.1:10300:10300`. HA los consume por localhost, así
   que atarlos no le cambia nada.
 - **5984** — CouchDB (Obsidian). Desde afuera se entra solo por
-  `tailscale serve`, en `https://homelab.tail32055c.ts.net:6984`, que existe
+  `tailscale serve`, en `https://homelab.<tailnet>.ts.net:6984`, que existe
   únicamente dentro de la tailnet.
 - **631** (CUPS) y el resto, igual.
 
@@ -108,17 +132,19 @@ viva en el mismo Mac:
 El **20-09-2026** se dieron de baja `homelab-cam` y `homelab-gallery`: la
 cámara se retiró del home-lab hace meses y la galería seguía viva en el 8088,
 sirviendo fotos viejas a quien pasara. Los scripts siguen en
-[`../camara/`](../camara) por si el nodo vuelve.
+[`../camara/`](../archivo/camara) por si el nodo vuelve.
 
 ## Dispositivos y red
 
-Los dispositivos (con IP, MAC y protocolo), la configuración del router y las
-**reservas DHCP** están en el [README principal](../README.md#red). Las claves
+Los dispositivos y su protocolo están en
+[`docs/arquitectura.md`](../docs/arquitectura.md#los-dispositivos). Sus MAC,
+la configuración del router y las **reservas DHCP** no van en el repo público:
+están en `privado/OPERACION.md`, que queda solo en local. Las claves
 locales de Tuya viven **solo en el Mac**: `~/homelab/tuya*.env` (chmod 600) y
 `~/devices.json`. Para sumar un dispositivo:
-[`../tuya/AGREGAR-AMPOLLETA.txt`](../tuya/AGREGAR-AMPOLLETA.txt).
+[`tuya/AGREGAR-AMPOLLETA.txt`](tuya/AGREGAR-AMPOLLETA.txt).
 
-Si el Mac cambia de IP: actualizar `HostName` en `C:\Users\alons\.ssh\config`,
+Si el Mac cambia de IP: actualizar `HostName` en `%USERPROFILE%\.ssh\config`,
 limpiar la huella vieja con `ssh-keygen -R <ip>`, y recordar que el firmware de
 los nodos ESP y `pc/pc_agente.py` llevan la IP del broker fija.
 
@@ -129,10 +155,10 @@ cualquier lado sin abrir un solo puerto en el router:
 
 | | |
 |---|---|
-| Nombre en la tailnet | `homelab.tail32055c.ts.net` (MagicDNS activo) |
+| Nombre en la tailnet | `homelab.<tailnet>.ts.net` (MagicDNS activo) |
 | IP de Tailscale | `100.88.254.118` |
-| Home Assistant afuera | **http://homelab.tail32055c.ts.net:8123** |
-| Obsidian (CouchDB) | **https://homelab.tail32055c.ts.net:6984**, por `tailscale serve` (HTTPS activado en la tailnet el 01-10-2026) |
+| Home Assistant afuera | **http://homelab.<tailnet>.ts.net:8123** |
+| Obsidian (CouchDB) | **https://homelab.<tailnet>.ts.net:6984**, por `tailscale serve` (HTTPS activado en la tailnet el 01-10-2026) |
 
 En el celular y en el PC alcanza con tener el cliente de Tailscale conectado;
 en casa también funciona esa dirección, porque Tailscale arma la conexión
@@ -176,7 +202,7 @@ sudo tailscale up --hostname=homelab --accept-dns=false
   configurada en NetworkManager:
 
   ```bash
-  nmcli con mod "Wired connection 1" ipv4.method manual         ipv4.addresses 192.168.1.104/24 ipv4.gateway 192.168.1.1         ipv4.dns "200.28.4.129 200.28.4.130 192.168.1.1" ipv4.ignore-auto-dns yes
+  nmcli con mod "Wired connection 1" ipv4.method manual         ipv4.addresses 192.168.1.104/24 ipv4.gateway 192.168.1.1         ipv4.dns "<dns-1> <dns-2> 192.168.1.1" ipv4.ignore-auto-dns yes
   nmcli con up "Wired connection 1"
   ```
 
@@ -195,12 +221,12 @@ sudo tailscale up --hostname=homelab --accept-dns=false
   por BLE y el teclado MK-16 por Bluetooth clásico **a la vez**, sin pisarse.
   El teclado está **emparejado** (PIN 1234) y eso vive en `/var/lib/bluetooth`:
   reinstalar Debian lo borra y hay que emparejarlo de nuevo (pasos en
-  [`../teclado/`](../teclado/README.md#reconstruir-desde-cero)).
+  [`teclado/`](teclado/README.md#reconstruir-desde-cero)).
 - **Tira LED y conexiones BLE "fantasma":** si el puente muere sin desconectar
   (reinicio del servicio, corte, deploy), BlueZ deja la tira conectada; con una
   conexión abierta la tira **deja de anunciarse** y el puente nuevo no la
   encuentra nunca. `led_ble.py` lo resuelve solo (`bluetoothctl disconnect` y
-  reintenta). Diagnóstico manual: `bluetoothctl info BE:58:30:00:5B:BB` →
+  reintenta). Diagnóstico manual: `bluetoothctl info <MAC de la tira>` →
   `Connected: yes` con el puente diciendo `INALCANZABLE`.
 
 ## Reconstruir desde cero

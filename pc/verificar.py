@@ -138,7 +138,7 @@ def main():
     else:
         print("  [FALLA] no contesto al comando de prueba")
         if not usuario:
-            print("          %s pide credenciales (ver mosquitto/acl) y no hay" % T_CMD)
+            print("          %s pide credenciales (ver servidor/mosquitto/acl) y no hay" % T_CMD)
             print("          mqtt.env: ni este script pudo publicar, ni el agente")
             print("          pudo suscribirse. Corre instalar.ps1 y cargalas.")
         else:

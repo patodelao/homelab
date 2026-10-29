@@ -64,7 +64,7 @@ MONITOR DE RECURSOS
 
 SEGURIDAD
   El topic de ordenes es el unico del home-lab que pide credenciales: el ACL
-  del broker (mosquitto/acl) se las niega a los clientes anonimos. Las luces
+  del broker (servidor/mosquitto/acl) se las niega a los clientes anonimos. Las luces
   siguen abiertas dentro de la LAN a proposito -el peor caso es quedarse a
   oscuras-, pero apagar una maquina cuesta lo que esa persona estuviera
   haciendo, y eso merece una llave.

@@ -11,11 +11,11 @@ name: Home Assistant
 on:
   push:
     paths:
-      - 'homeassistant/**'
+      - 'servidor/homeassistant/**'
       - '.github/workflows/homeassistant.yml'
   pull_request:
     paths:
-      - 'homeassistant/**'
+      - 'servidor/homeassistant/**'
   workflow_dispatch:
 
 jobs:
@@ -39,10 +39,10 @@ jobs:
       - name: Armar un /config con lo versionado
         run: |
           mkdir -p config
-          cp homeassistant/configuration.yaml config/
-          cp homeassistant/automations.yaml   config/
-          cp homeassistant/scripts.yaml       config/
-          cp -r homeassistant/custom_sentences config/ 2>/dev/null || true
+          cp servidor/homeassistant/configuration.yaml config/
+          cp servidor/homeassistant/automations.yaml   config/
+          cp servidor/homeassistant/scripts.yaml       config/
+          cp -r servidor/homeassistant/custom_sentences config/ 2>/dev/null || true
           : > config/scenes.yaml
 
       - name: Validar con el contenedor de HA

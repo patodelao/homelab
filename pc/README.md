@@ -61,7 +61,7 @@ como otra cosa.
 > caer, el error queda en `agente.log` (o en `%TEMP%\homelab-agente.log` si
 > ese no se puede escribir), y al arrancar anota su PID y su Python. Funcionan porque el agente corre en la sesión del usuario, que
 es donde las escucha el reproductor que esté sonando. Las usa el **MK-16** en
-su modo *Media* ([`teclado/`](../teclado/README.md)).
+su modo *Media* ([`servidor/teclado/`](../servidor/teclado/README.md)).
 
 Van por el mismo topic con llave que el apagado: el ACL ya lo protegía, y
 subirle el volumen a alguien a las 3 de la mañana tampoco es una travesura. Un
@@ -73,7 +73,7 @@ agente anterior contesta `desconocido:volumen+`, y el teclado lo muestra como
 
 Desde la versión `2026-10-28` el agente mide lo que muestra el Administrador de
 tareas, más los FPS, para la pantalla **Rendimiento** del HomeDeck (se abre
-tocando la ficha de **PC**, ver [`nodos/homedeck/README.md`](../nodos/homedeck/README.md#rendimiento-el-monitor-del-pc)).
+tocando la ficha de **PC**, ver [`firmware/homedeck/README.md`](../firmware/homedeck/README.md#rendimiento-el-monitor-del-pc)).
 
 **Solo mide si alguien mira.** El reloj publica `labo/nodo/pc/monitor/ver` cada
 5 s mientras la pantalla está abierta; el agente mide y publica
@@ -180,7 +180,7 @@ HomeDeck, que así no da por hecho nada que no pasó.
 
 ### Lo que tiene que estar configurado
 
-- **Windows**, tarjeta *Realtek PCIe GbE* (`2C:F0:5D:DC:3E:83`): *Reactivar en
+- **Windows**, tarjeta *Realtek PCIe GbE*: *Reactivar en
   Magic Packet* y *Activación con LAN de apagado* activados, e **Inicio rápido
   apagado**. Ya estaba así el 30-09-2026. Para revisarlo:
 
@@ -200,7 +200,7 @@ HomeDeck, que así no da por hecho nada que no pasó.
   sin corriente.
 - **Por WiFi**: solo sirve por cable. Este PC está por cable.
 - **Si cambia la tarjeta de red** cambia la MAC, y hay que actualizarla en
-  `script.encender_pc` ([`homeassistant/scripts.yaml`](../homeassistant/scripts.yaml)).
+  `script.encender_pc` ([`servidor/homeassistant/scripts.yaml`](../servidor/homeassistant/scripts.yaml)).
 
 Desde fuera de la casa funciona igual (por Tailscale al panel o a la voz): el
 paquete sale desde el servidor, que está dentro de la LAN.
@@ -380,7 +380,7 @@ anillo, y avisa "No se pudo cancelar". Antes no procesaba ese ack y lo
 terminaba mostrando como "El PC no contestó", que era justo al revés —el PC
 contestaba, y contestaba que no podía—. Ese malentendido es el que hizo creer
 durante una semana que había un cancelar roto; el detalle está en
-[`../RETOMAR-EN-EL-PC.md`](../RETOMAR-EN-EL-PC.md).
+[`../RETOMAR-EN-EL-PC.md`](../archivo/RETOMAR-EN-EL-PC.md).
 
 No es paranoia: el HomeDeck es una pantalla táctil que vive sobre el escritorio,
 y un roce no puede costarte lo que estabas haciendo.
@@ -388,7 +388,7 @@ y un roce no puede costarte lo que estabas haciendo.
 Y desde el 21-09-2026 hay un tercer aviso, esta vez visual: al arrancar la
 cuenta, la tira LED del escritorio se pone **roja parpadeando** como una
 baliza, y vuelve a como estaba si se cancela (`script.sirena_apagado` en
-[`homeassistant/`](../homeassistant/README.md)).
+[`servidor/homeassistant/`](../servidor/homeassistant/README.md)).
 
 > Si cambiás `GRACIA_S`, cambiá también las vueltas del parpadeo: son 24 de
 > 0,8 s para quedar apenas por debajo de los 20 segundos. Es el único número
@@ -526,10 +526,10 @@ con la conectividad y tres botones — *Apagar*, *Cancelar apagado* y *Bloquear*
 Los botones se marcan no disponibles cuando el PC está apagado.
 
 Para encenderlo está `script.encender_pc`, que no es parte del discovery: vive
-en [`homeassistant/scripts.yaml`](../homeassistant/scripts.yaml).
+en [`servidor/homeassistant/scripts.yaml`](../servidor/homeassistant/scripts.yaml).
 
 En el panel los dos van juntos en `switch.pc_escritorio`, una plantilla de
-[`configuration.yaml`](../homeassistant/configuration.yaml): prender corre
+[`configuration.yaml`](../servidor/homeassistant/configuration.yaml): prender corre
 `script.encender_pc` y apagar aprieta `button.pieza_pc_escritorio_apagar`. Los
 `entity_id` de los botones llevan `pieza_` adelante (el dispositivo está en el
 área Pieza), al revés que `binary_sensor.pc_escritorio`. Si se renombra el
@@ -546,7 +546,7 @@ después no le entrega nada.
 Las luces siguen abiertas a cualquiera en la LAN, y es a propósito: el peor caso
 ahí es quedarse a oscuras. Apagar un PC cuesta lo que estuvieras haciendo, y eso
 merece una llave. El razonamiento completo está en
-[`mosquitto/README.md`](../mosquitto/README.md).
+[`servidor/mosquitto/README.md`](../servidor/mosquitto/README.md).
 
 `instalar.ps1` pregunta el usuario y la clave y los deja en
 `%LOCALAPPDATA%\homelab\mqtt.env`. Nunca van en el repo ni por línea de
