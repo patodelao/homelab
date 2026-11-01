@@ -119,7 +119,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-11-01"       # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-11-01b"      # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -260,8 +260,12 @@ def publicar_discovery(cli):
                             "icon": "mdi:lock", "device": DEVICE}), qos=1, retain=True)
     cli.publish("homeassistant/binary_sensor/%s/config" % UID,
                 json.dumps(presencia), qos=1, retain=True)
+    # "Jugando" a secas: HA le antepone el nombre del dispositivo. Y el
+    # entity_id fijo, porque HA 2026 lo arma con el area delante: salio
+    # binary_sensor.pieza_pc_escritorio_pc_escritorio_jugando (01-11-2026).
     cli.publish("homeassistant/binary_sensor/%s_jugando/config" % UID,
-                json.dumps({"name": "%s jugando" % NOMBRE, "unique_id": "%s_jugando" % UID,
+                json.dumps({"name": "Jugando", "unique_id": "%s_jugando" % UID,
+                            "default_entity_id": "binary_sensor.%s_jugando" % UID,
                             "state_topic": T_JUEGO,
                             "value_template": "{{ 'OFF' if value in ('', '%s') else 'ON' }}"
                                               % JUEGO_NINGUNO,
