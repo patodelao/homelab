@@ -25,6 +25,13 @@ void ui_menu_show(void); /* Alias de compatibilidad */
  * no al menú principal. */
 void ui_menu_open_tool(const tool_t *tool);
 
+/* La tool abierta, o NULL si se está en el menú. */
+const tool_t *ui_menu_tool_actual(void);
+
+/* Cierra la tool abierta y vuelve al menú, como el gesto de volver pero sin
+ * pasar por la tool que la abrió. Diferido, igual que ui_menu_open_tool. */
+void ui_menu_cerrar_tool(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -47,6 +47,7 @@ static QueueHandle_t s_queue = NULL;
  * historial no cuentan: no se ven. */
 static volatile uint32_t s_mostradas;
 static volatile notify_level_t s_ultimo_nivel;
+static volatile bool s_juego;       /* un juego al frente en el PC */
 
 static lv_timer_t   *s_drain_timer = NULL;
 
@@ -373,7 +374,7 @@ void ui_notify_push(const char *source, notify_level_t level, const char *msg)
     /* Modo noche: no interrumpir. La notificación queda registrada (se lee
      * después en la tool Alertas) pero no se dibuja ni enciende la pantalla.
      * Las críticas pasan igual: para eso son críticas. */
-    if (level != NOTIFY_ALERT && ui_power_quiet_now()) {
+    if (level != NOTIFY_ALERT && (ui_power_quiet_now() || s_juego)) {
         ESP_LOGI(TAG, "En silencio: [%s] %s va solo al historial", it.source, it.msg);
         return;
     }
@@ -386,6 +387,11 @@ void ui_notify_push(const char *source, notify_level_t level, const char *msg)
     }
     s_ultimo_nivel = level;
     s_mostradas++;
+}
+
+void ui_notify_set_juego(bool on)
+{
+    s_juego = on;
 }
 
 uint32_t ui_notify_mostradas(notify_level_t *ultimo)

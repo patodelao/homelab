@@ -65,6 +65,45 @@ para que el próximo arranque parta bien de una. Si el dispositivo aparece en la
 red pero rechaza la clave, el log lo dice con todas las letras y apunta a la
 misma herramienta.
 
+### La ampolleta: escucha sus anuncios (desde el 01-11-2026)
+
+La ampolleta del living sale de la red seguido: el interruptor de la pared
+queda apagado, o le llega poco WiFi. Y después de un corte **tarda en
+arrancar**. Esperar a que el escaneo coincida con el momento en que ya está
+lista la dejaba minutos sin aparecer en HA, así que `tuya_bulb.py` ya no la
+busca: **la escucha**.
+
+- Todo Tuya conectado al WiFi se anuncia por difusión UDP (cifrado, en el
+  `6667` los 3.3 y 3.5), con su id y su IP. La ampolleta, **uno cada 5,0 s**,
+  medido. Un hilo del puente escucha esos anuncios todo el tiempo.
+- Mientras está caída, el primer anuncio despierta al puente con la IP que
+  traiga, y desde ahí **insiste cada 2 s** (`REINTENTO_S`) hasta que conteste.
+  Apenas contesta publica su estado y su disponibilidad: en HA y en el HomeDeck
+  aparece encendida, que es como queda al dar el interruptor.
+- Caída y en silencio, prueba igual cada 30 s (`CAIDA_S`) por si se perdió un
+  anuncio. Cada prueba es **un solo intento de 2 s** contra el puerto `6668`:
+  dejar que tinytuya reintentara bloqueaba el puente ~36 s por vuelta, con las
+  órdenes esperando.
+- Arranca como caída, así que tampoco pierde tiempo con una IP vieja del
+  `.env`: queda en línea **2 s** después de reiniciar el servicio.
+- Del registro, solo la caída y la vuelta (antes eran unas 3.800 líneas al día
+  con la ampolleta apagada en la pared):
+
+```
+la ampolleta no contesta: respuesta rara: {... 'Err': '901' ...}
+ampolleta INALCANZABLE
+la ampolleta se anuncia en 192.168.1.85: insistiendo hasta que conteste
+contesto 0 s despues del primer anuncio
+ampolleta alcanzable
+```
+
+Los sockets llevan `SO_REUSEPORT`, igual que el escaneo de tinytuya, así que el
+puente del interruptor puede seguir escaneando en los mismos puertos (probado
+con los dos a la vez). Si no se pudieran abrir, el puente vuelve a escanear
+como antes, cada 5 minutos.
+
+El interruptor de la pieza sigue con el escaneo: está siempre con corriente.
+
 ## Lo que aprendimos (gotchas)
 
 ### El Last Will dejaba la luz muerta tras reiniciar el broker

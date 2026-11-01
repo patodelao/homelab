@@ -21,9 +21,9 @@ que no quedó nada de eso: las herramientas de la casa.
 
 | | Qué hace |
 |---|---|
-| **Casa** | De un vistazo: si hay alguien; las luces, con un punto del color de cada una y cuántas quedaron prendidas (un toque abre Luces); el servidor, en línea y hace cuánto, con tres aros (temperatura, CPU y disco) teñidos con los umbrales del monitor que manda las alertas; y el broker. Hasta el 28-10-2026 el servidor tenía su propia herramienta, **Servidor**: era una tabla de texto que el círculo recortaba, y repetía la temperatura de Casa. |
+| **Casa** | De un vistazo: si hay alguien; las luces, con un punto del color de cada una y cuántas quedaron prendidas (un toque abre Luces); el servidor, en línea y hace cuánto, con tres aros (temperatura, CPU y disco) teñidos con los umbrales del monitor que manda las alertas (tocar uno abre su **Historial** de 24 h, ver abajo); y el broker. Hasta el 28-10-2026 el servidor tenía su propia herramienta, **Servidor**: era una tabla de texto que el círculo recortaba, y repetía la temperatura de Casa. |
 | **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. La lámpara se maneja **aunque no haya router ni broker** (ver *La lámpara sin router*). |
-| **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Con el PC encendido, tocar la ficha abre **Rendimiento**: el monitor de recursos, con los FPS. Ver abajo. |
+| **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Con el PC encendido, tocar la ficha abre **Rendimiento**: el monitor de recursos, con los FPS. Con un juego al frente se abre solo (ver *El modo juego*). |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
 | **Ajustes** | Pantalla (brillo, apagado, orientación, modo noche), Movimiento (despertar al mover, con la sensibilidad a prueba en vivo), Conexiones (mapa de enlaces, Wi-Fi) y Sistema (memoria, información, reiniciar). Ver abajo. |
 | **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Conexiones*. |
@@ -343,6 +343,50 @@ segundo, por ejemplo desde el servidor:
 ```bash
 ssh homelab 'for i in $(seq 30); do mosquitto_pub -h 127.0.0.1 -t labo/nodo/pc/monitor -m "{\"cpu\":37,\"gpu\":97,\"gpu_temp\":68,\"fps\":144,\"app\":\"Juego\",\"rtss\":true}"; sleep 1; done'
 ```
+
+## Historial: las 24 h del servidor
+
+Tocar un aro de Casa abre **Historial** en ese dato, y deslizar arriba o abajo
+pasa a los otros dos (temperatura, CPU, disco); a la derecha vuelve a Casa. Cada
+página tiene el valor de ahora (el mismo del aro), la curva del último día con
+una cruz en las 12 h, y el mínimo y el máximo. Tres puntos en el borde derecho
+dicen en qué página se está ([`tool_historial.c`](main/tools/tool_historial.c)).
+
+- **Los datos los arma el servidor**, no el reloj: `pi_monitor.py` lee los CSV
+  del logger (cada lectura, cada 30 s) y publica retenido cada 10 min en
+  `labo/historial/macmini/<temp|cpu|disco>` un JSON con 144 tramos de 10 min.
+  Así el historial sobrevive a los reinicios de los dos, y aparece completo
+  apenas se abre. Pesa ~500 bytes, por debajo del KB que el cliente MQTT del
+  reloj arma de una vez.
+- **Cada tramo es el promedio** de sus lecturas; el **mínimo y el máximo** de
+  abajo son de las lecturas, para que un pico no se pierda en el promedio.
+- **La curva va del color del peor momento del día**, con los mismos umbrales
+  que los aros y que las alertas: verde si todo el día anduvo bien.
+- **El eje se encuadra solo** en lo que hubo, con al menos 10 unidades: un disco
+  que no se movió del 1 % se ve plano, y no como un serrucho de ruido. Los %
+  no bajan de 0.
+- Los aros siguen sin ser tocables: un `lv_arc` tocable cambia de valor al
+  arrastrarlo. Lo que se toca es una zona debajo de cada uno, que se ilumina al
+  apretarla.
+
+## El modo juego
+
+Cuando el PC tiene un juego al frente, el HomeDeck se vuelve su monitor
+([`modo_juego.c`](main/modo_juego.c)):
+
+- **Abre Rendimiento solo**, si estaba en reposo, en el menú o con la pantalla
+  apagada. Si estabas usando otra herramienta, no te la quita.
+- **Guarda para después los avisos que no son críticos**: van al historial, como
+  en el modo noche. Es una marca aparte del silencio manual
+  (`ui_notify_set_juego`), para no tocar el botón que maneja el usuario.
+- **Al terminar el juego vuelve al reposo**, pero solo si Rendimiento lo abrió
+  el modo juego y sigue abierto. Cerrarlo de verdad importa: abierto mantiene la
+  pantalla encendida y le sigue pidiendo datos al PC.
+
+El juego lo publica el agente del PC en `labo/nodo/pc/juego`, ya con el margen
+puesto (empieza tras 6 s al frente, termina tras 20 s sin juego: un Alt-Tab no
+abre ni cierra nada). La tira LED la maneja HA con el mismo dato. Ver
+[`pc/README.md`](../../pc/README.md#el-modo-juego).
 
 ## El temporizador de apagado
 

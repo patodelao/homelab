@@ -45,6 +45,7 @@ está en [`servidor/homeassistant/README.md`](../servidor/homeassistant/README.m
 | `labo/sensor/<nodo>/<magnitud>` | Lecturas numéricas (texto), retenidas |
 | `labo/nodo/<id>/status` · `/ip` | `online`/`offline` (con Last Will) e IP de cada nodo |
 | `labo/nodo/<id>/cmd` · `/permiso` | Órdenes a una máquina (apagar un PC) y el permiso para entrar a su sesión: **los únicos con llave** |
+| `labo/historial/<nodo>/<magnitud>` | Las últimas 24 h de una lectura, en tramos de 10 min (JSON, retenido): las arma el monitor del servidor desde el registro |
 | `labo/alerta/<origen>` | Alertas en JSON; `push` las reenvía al celular |
 | `labo/escena/set` | Nombre de una escena o script de HA que ejecutar |
 | `homeassistant/<tipo>/<id>/config` | MQTT Discovery: HA agrega las entidades solo |

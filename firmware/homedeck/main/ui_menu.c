@@ -400,6 +400,26 @@ void ui_menu_open_tool(const tool_t *tool)
     lv_async_call(open_async_cb, (void *)tool);
 }
 
+const tool_t *ui_menu_tool_actual(void)
+{
+    return s_current_tool;
+}
+
+static void cerrar_async_cb(void *param)
+{
+    (void)param;
+    if (!s_current_tool) return;
+    s_return_tool = NULL;
+    close_current_tool();
+    lv_obj_clean(lv_scr_act());
+    create_main_menu();
+}
+
+void ui_menu_cerrar_tool(void)
+{
+    lv_async_call(cerrar_async_cb, NULL);
+}
+
 /* Abre por IDENTIDAD (índice en s_visible). Guarda el RANK para volver a la
  * misma ranura del anillo. */
 static void open_pos(int id)

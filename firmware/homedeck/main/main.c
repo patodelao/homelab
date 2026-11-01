@@ -27,6 +27,7 @@
 #include "alert_service.h"
 #include "ui_home.h"
 #include "ui_menu.h"
+#include "modo_juego.h"
 #include "ui_notify.h"
 #include "ui_power.h"
 #include "ui_rotacion.h"
@@ -153,6 +154,7 @@ void app_main(void)
         ui_notify_init();                   /* avisos flotantes            */
         ui_power_init();                    /* apagar pantalla + gesto     */
         create_main_menu();
+        modo_juego_init();                  /* juego en el PC -> Rendimiento */
         bsp_lvgl_unlock();
     }
 

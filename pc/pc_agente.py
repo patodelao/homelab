@@ -119,7 +119,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-10-29"       # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-11-01"       # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -148,6 +148,18 @@ T_MON_VER = "labo/nodo/%s/monitor/ver" % NODO  # alguien esta mirando
 
 MON_PASO_S    = 1.0            # cada cuanto se mide mientras alguien mira
 MON_MIRANDO_S = 12             # sin un "ver" en este tiempo, se deja de medir
+
+# El modo juego (ver vigilar_juego): el juego al frente, o "ninguno" (retenido).
+T_JUEGO = "labo/nodo/%s/juego" % NODO
+JUEGO_NINGUNO   = "ninguno"     # y no "": un retenido vacio se borra del broker
+JUEGO_PASO_S    = 2             # cada cuanto se mira RTSS
+JUEGO_EMPIEZA_S = 6             # tanto al frente para contar como juego
+JUEGO_TERMINA_S = 20            # tanto sin juego al frente para darlo por terminado
+# RTSS engancha tambien lo que dibuja con la GPU, y a esto le cuenta cuadros
+# sin que sea un juego. En minusculas, sin el .exe.
+NO_SON_JUEGOS = {"chrome", "msedge", "firefox", "opera", "brave", "discord",
+                 "spotify", "code", "obs64", "explorer", "steamwebhelper",
+                 "epicgameslauncher", "battle.net", "riotclientux"}
 
 VIGILAR_S   = 2                # cada cuanto se miran pantallas y bloqueo
 UNLOCK_VIGENCIA_S = 30         # antiguedad maxima del pedido de desbloqueo
@@ -248,6 +260,15 @@ def publicar_discovery(cli):
                             "icon": "mdi:lock", "device": DEVICE}), qos=1, retain=True)
     cli.publish("homeassistant/binary_sensor/%s/config" % UID,
                 json.dumps(presencia), qos=1, retain=True)
+    cli.publish("homeassistant/binary_sensor/%s_jugando/config" % UID,
+                json.dumps({"name": "%s jugando" % NOMBRE, "unique_id": "%s_jugando" % UID,
+                            "state_topic": T_JUEGO,
+                            "value_template": "{{ 'OFF' if value in ('', '%s') else 'ON' }}"
+                                              % JUEGO_NINGUNO,
+                            "availability_topic": T_STATE,
+                            "payload_available": "online", "payload_not_available": "offline",
+                            "icon": "mdi:gamepad-variant", "device": DEVICE}),
+                qos=1, retain=True)
 
     for cmd, nombre, icono in BOTONES:
         boton = {
@@ -620,21 +641,63 @@ _RTSS_MAPA = "RTSSSharedMemoryV2"
 _RTSS_FIRMA = 0x52545353
 
 
+def _kernel32():
+    """kernel32 con los prototipos de lo que se usa aca: sin restype, ctypes
+    corta a 32 bits los punteros que devuelven las funciones de memoria."""
+    k32 = ctypes.windll.kernel32
+    k32.GetTickCount64.restype = ctypes.c_uint64
+    k32.OpenFileMappingW.restype = ctypes.c_void_p
+    k32.OpenFileMappingW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+    k32.MapViewOfFile.restype = ctypes.c_void_p
+    k32.MapViewOfFile.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                  wintypes.DWORD, ctypes.c_size_t]
+    k32.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    return k32
+
+
+def rtss_al_frente(k32):
+    """(fps, app) de la ventana que esta al frente, segun RTSS. (None, None)
+    si no hay nada al frente que RTSS mida; False si RTSS no esta abierto.
+    Lo usan el monitor y vigilar_juego: leer la memoria de RTSS no cuesta nada."""
+    h = k32.OpenFileMappingW(4, False, _RTSS_MAPA)      # FILE_MAP_READ
+    if not h:
+        return False
+    try:
+        p = k32.MapViewOfFile(h, 4, 0, 0, 0)
+        if not p:
+            return False
+        try:
+            firma, _ver, tam, desde, cuantas = struct.unpack_from("<5I", ctypes.string_at(p, 20))
+            if firma != _RTSS_FIRMA or tam < 284:
+                return False               # "DEAD": RTSS se esta cerrando
+            hwnd = ctypes.windll.user32.GetForegroundWindow()
+            pid = wintypes.DWORD()
+            ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            for i in range(min(cuantas, 256)):
+                e = ctypes.string_at(p + desde + i * tam, 284)
+                if struct.unpack_from("<I", e, 0)[0] != pid.value or not pid.value:
+                    continue
+                t0, t1, cuadros = struct.unpack_from("<3I", e, 268)
+                if t1 <= t0:
+                    return None, None
+                nombre = e[4:264].split(b"\0")[0].decode("mbcs", "replace")
+                app = os.path.splitext(os.path.basename(nombre))[0]
+                return round(1000.0 * cuadros / (t1 - t0)), app
+            return None, None
+        finally:
+            k32.UnmapViewOfFile(p)
+    finally:
+        k32.CloseHandle(h)
+
+
 class Monitor:
     """Mide lo del Administrador de tareas, mas los FPS. medir() devuelve un
     dict listo para mandar, sin las claves que no se pudieron medir: la
     pantalla del reloj muestra "--" donde falte algo, en vez de un cero falso."""
 
     def __init__(self):
-        k32 = ctypes.windll.kernel32
-        k32.GetTickCount64.restype = ctypes.c_uint64
-        k32.OpenFileMappingW.restype = ctypes.c_void_p
-        k32.OpenFileMappingW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
-        k32.MapViewOfFile.restype = ctypes.c_void_p
-        k32.MapViewOfFile.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
-                                      wintypes.DWORD, ctypes.c_size_t]
-        k32.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
-        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        k32 = _kernel32()
         self.k32 = k32
 
         self.pc = Contadores()
@@ -750,37 +813,7 @@ class Monitor:
     # --- FPS ---------------------------------------------------------------
 
     def _fps(self):
-        """(fps, app) de la ventana que esta al frente, segun RTSS. (None, None)
-        si no hay nada al frente que RTSS mida; False si RTSS no esta abierto."""
-        h = self.k32.OpenFileMappingW(4, False, _RTSS_MAPA)      # FILE_MAP_READ
-        if not h:
-            return False
-        try:
-            p = self.k32.MapViewOfFile(h, 4, 0, 0, 0)
-            if not p:
-                return False
-            try:
-                firma, _ver, tam, desde, cuantas = struct.unpack_from("<5I", ctypes.string_at(p, 20))
-                if firma != _RTSS_FIRMA or tam < 284:
-                    return False               # "DEAD": RTSS se esta cerrando
-                hwnd = ctypes.windll.user32.GetForegroundWindow()
-                pid = wintypes.DWORD()
-                ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                for i in range(min(cuantas, 256)):
-                    e = ctypes.string_at(p + desde + i * tam, 284)
-                    if struct.unpack_from("<I", e, 0)[0] != pid.value or not pid.value:
-                        continue
-                    t0, t1, cuadros = struct.unpack_from("<3I", e, 268)
-                    if t1 <= t0:
-                        return None, None
-                    nombre = e[4:264].split(b"\0")[0].decode("mbcs", "replace")
-                    app = os.path.splitext(os.path.basename(nombre))[0]
-                    return round(1000.0 * cuadros / (t1 - t0)), app
-                return None, None
-            finally:
-                self.k32.UnmapViewOfFile(p)
-        finally:
-            self.k32.CloseHandle(h)
+        return rtss_al_frente(self.k32)
 
     # --- Disco, red y procesos ---------------------------------------------
 
@@ -887,6 +920,45 @@ class Monitor:
 
 
 _mon = {"hasta": 0.0}
+_juego = {"actual": ""}
+
+
+def vigilar_juego(client):
+    """Hilo aparte: publica el juego al frente, para el modo juego (la tira LED
+    en HA, Rendimiento solo en el HomeDeck).
+
+    Mira RTSS cada JUEGO_PASO_S aunque nadie mire Rendimiento: leer su memoria
+    compartida no cuesta nada, a diferencia del monitor (PDH, la GPU). Un juego
+    cuenta recien tras JUEGO_EMPIEZA_S al frente, y se da por terminado tras
+    JUEGO_TERMINA_S sin ninguno: un Alt-Tab para mirar algo no corta el modo.
+    Como en el monitor, solo se publica el nombre de algo a lo que RTSS le
+    cuenta cuadros, y nunca el de lo que no es un juego (NO_SON_JUEGOS).
+    """
+    k32 = _kernel32()
+    candidato, desde, visto = "", 0.0, 0.0
+    while True:
+        time.sleep(JUEGO_PASO_S)
+        try:
+            r = rtss_al_frente(k32)
+        except Exception as e:
+            log("juego: error leyendo RTSS", repr(e))
+            r = False
+        app = r[1] if r and r[0] is not None else None
+        if app and app.lower() in NO_SON_JUEGOS:
+            app = None
+        ahora = time.monotonic()
+        if app:
+            visto = ahora
+            if app != candidato:
+                candidato, desde = app, ahora
+            if app != _juego["actual"] and ahora - desde >= JUEGO_EMPIEZA_S:
+                _juego["actual"] = app
+                client.publish(T_JUEGO, app, qos=1, retain=True)
+                log("juego al frente:", app)
+        elif _juego["actual"] and ahora - visto >= JUEGO_TERMINA_S:
+            log("termino el juego:", _juego["actual"])
+            _juego["actual"] = candidato = ""
+            client.publish(T_JUEGO, JUEGO_NINGUNO, qos=1, retain=True)
 
 
 def al_ver_monitor():
@@ -1016,6 +1088,9 @@ def on_connect(client, userdata, flags, reason_code=0, properties=None):
         publicar_bloqueo(client, forzar=True)
     except Exception as e:
         log("bloqueo: error", repr(e))
+    # Tambien al reconectar: lo retenido de una sesion anterior puede ser un
+    # juego que ya no esta.
+    client.publish(T_JUEGO, _juego["actual"] or JUEGO_NINGUNO, qos=1, retain=True)
     client.publish(T_STATE, "online", qos=1, retain=True)
     client.publish(T_VER, VERSION, qos=1, retain=True)
     client.subscribe(T_CMD, qos=1)
@@ -1182,6 +1257,7 @@ def correr():
     log("pantallas:", ",".join(pantallas()) or "(ninguna)")
     threading.Thread(target=vigilar, args=(cli,), daemon=True).start()
     threading.Thread(target=monitorear, args=(cli,), daemon=True).start()
+    threading.Thread(target=vigilar_juego, args=(cli,), daemon=True).start()
     cli.loop_forever(retry_first_connection=True)   # reconecta solo
 
 

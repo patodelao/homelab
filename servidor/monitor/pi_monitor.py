@@ -153,6 +153,76 @@ def pub(client, topic, value):
         client.publish(topic, str(value), qos=1, retain=True)
 
 
+# --- Historial de 24 h --------------------------------------------------------
+# Para el HomeDeck: en Casa, tocar un aro muestra su curva del ultimo dia. Se
+# arma con los CSV del logger (servidor/logger/mqtt_logger.py), que ya guarda
+# cada lectura de este monitor, y no con una memoria propia: asi sobrevive a
+# los reinicios y sale completa desde el primer momento.
+#
+#   labo/historial/<nodo>/<temp|cpu|disco>  [retain, cada 10 min]
+#   {"paso_min": 10, "hasta": <epoch del fin del ultimo tramo>,
+#    "min": 36, "max": 52, "v": [41, 41, null, 42, ...]}     <- 144 tramos
+#
+# No va bajo labo/sensor/#: el logger lo guardaria como si fuera una lectura.
+# 144 tramos de 10 min caben en ~700 bytes, por debajo del KB que el cliente
+# MQTT del HomeDeck arma de una vez. Cada tramo es el promedio de sus lecturas;
+# min y max salen de las lecturas, para que un pico no se pierda en el promedio.
+LOG_DIR = os.path.expanduser(os.environ.get("LOG_DIR", "~/homelab/logs"))
+T_HIST = "labo/historial/%s/" % NODE
+HIST_PASO_S = 600
+HIST_TRAMOS = 144
+HIST_CADA = HIST_PASO_S // PERIODO_S     # vueltas del bucle entre publicaciones
+HIST_MAGNITUDES = ("temp", "cpu", "disco")
+
+
+def historial(ahora=None):
+    """{magnitud: dict listo para publicar} de las ultimas 24 h."""
+    ahora = ahora or time.time()
+    fin = (int(ahora) // HIST_PASO_S + 1) * HIST_PASO_S   # cierra el tramo en curso
+    ini = fin - HIST_TRAMOS * HIST_PASO_S
+    sumas = {m: [[0.0, 0] for _ in range(HIST_TRAMOS)] for m in HIST_MAGNITUDES}
+    extremos = {m: [] for m in HIST_MAGNITUDES}
+    for dias in (1, 0):                    # ayer y hoy: las 24 h cruzan la medianoche
+        dia = time.strftime("%Y-%m-%d", time.localtime(ahora - dias * 86400))
+        try:
+            f = open(os.path.join(LOG_DIR, "sensores-%s.csv" % dia), encoding="utf-8")
+        except OSError:
+            continue
+        with f:
+            for linea in f:
+                partes = linea.rstrip("\n").split(",")
+                if len(partes) != 4 or not partes[1].startswith(T_SENSOR):
+                    continue
+                m = partes[1][len(T_SENSOR):]
+                if m not in sumas:
+                    continue
+                try:
+                    t = time.mktime(time.strptime(partes[0], "%Y-%m-%dT%H:%M:%S"))
+                    v = float(partes[3])
+                except ValueError:
+                    continue                # la cabecera, o un "None"
+                if not ini <= t < fin:
+                    continue
+                tramo = sumas[m][int(t - ini) // HIST_PASO_S]
+                tramo[0] += v
+                tramo[1] += 1
+                extremos[m].append(v)
+    return {m: {"paso_min": HIST_PASO_S // 60, "hasta": fin,
+                "min": round(min(extremos[m])) if extremos[m] else None,
+                "max": round(max(extremos[m])) if extremos[m] else None,
+                "v": [round(s / n) if n else None for s, n in sumas[m]]}
+            for m in HIST_MAGNITUDES}
+
+
+def publicar_historial(client):
+    try:
+        for m, h in historial().items():
+            client.publish(T_HIST + m, json.dumps(h, separators=(",", ":")),
+                           qos=1, retain=True)
+    except Exception as e:                  # el historial no puede tumbar al monitor
+        print("historial: %s" % e)
+
+
 # --- MQTT Discovery: que HA agregue solo los sensores de este equipo ---------
 # (nombre, sufijo del topic, unidad, device_class, state_class, icono)
 SENSORES = [
@@ -213,8 +283,12 @@ def main():
             print("broker no disponible (%s); reintento en 10 s" % e)
             time.sleep(10)
     client.loop_start()
+    vueltas = 0
     try:
         while True:
+            if vueltas % HIST_CADA == 0:
+                publicar_historial(client)
+            vueltas += 1
             # El "online" va en CADA vuelta, no solo al conectar: si el last-will
             # marcó offline por un parpadeo de red, esto lo revierte enseguida.
             client.publish(T_STATUS, "online", qos=1, retain=True)

@@ -1,6 +1,6 @@
 # pc/ — el PC de escritorio dentro del home-lab
 
-`pc_agente.py` hace tres cosas desde el PC:
+`pc_agente.py` hace cuatro cosas desde el PC:
 
 1. **Avisa si está encendido**, por MQTT con *Last Will*, para que HA y el
    HomeDeck lo sepan en segundos.
@@ -8,6 +8,8 @@
    teclas multimedia (volumen, pausa, pista), sin levantarse del sillón.
 3. **Mide sus recursos** —lo del Administrador de tareas, más los FPS— cuando
    el HomeDeck los mira (ver *El monitor de recursos*).
+4. **Avisa qué juego está al frente**, para el modo juego: la tira LED se pone
+   morada y el HomeDeck abre Rendimiento solo (ver *El modo juego*).
 
 Viene de `pc_presence.py`, que solo hacía lo primero.
 
@@ -32,6 +34,7 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | `labo/nodo/pc/wol` | → | lo publica **HA**, no el agente: `enviado` · `encendido` · `sin_aviso` · `ya_encendido` (ver *Encenderlo*) |
 | `labo/nodo/pc/monitor/ver` | ← | "alguien está mirando": lo manda el **HomeDeck** cada 5 s con la pantalla Rendimiento abierta (ver *El monitor de recursos*) |
 | `labo/nodo/pc/monitor` | → | lo del Administrador de tareas más los FPS, en JSON, una vez por segundo mientras alguien mira |
+| `labo/nodo/pc/juego` | → | el juego al frente (`StardewModdingAPI`) o `ninguno`, retenido. De ahí sale `binary_sensor.pc_escritorio_jugando` (ver *El modo juego*) |
 
 `probar` no hace nada a propósito: sirve para verificar el camino completo
 —reloj → broker → PC— **sin apagar el PC de verdad**. Es la forma de probar
@@ -155,6 +158,35 @@ Con Afterburner instalado basta su *Start with Windows*, que abre RTSS.
 > El nombre de la app es el del ejecutable del juego (`Cyberpunk2077`), y solo
 > sale cuando RTSS le cuenta FPS. El monitor no publica qué ventana tienes al
 > frente en otro caso: el bus lo lee cualquiera en la LAN.
+
+## El modo juego
+
+Desde la versión `2026-11-01`, mientras hay un juego al frente:
+
+- la **tira LED** del escritorio se pone **morada**, y al terminar vuelve a como
+  estaba (automatización `pc_modo_juego` en HA, con la misma foto de
+  `scene.create` que la sirena del apagado);
+- el **HomeDeck abre Rendimiento solo**, si estaba en reposo, en el menú o con
+  la pantalla apagada, y vuelve al reposo cuando el juego termina. Si estabas
+  usando otra herramienta, no te la quita;
+- los **avisos que no son críticos** van solo al historial del HomeDeck, como en
+  el modo noche.
+
+Lo decide `vigilar_juego`, un hilo del agente que mira RTSS cada 2 s aunque
+nadie esté mirando Rendimiento: leer su memoria compartida no cuesta nada, a
+diferencia del monitor (PDH, la GPU). El juego se publica retenido en
+`labo/nodo/pc/juego`, y `ninguno` cuando no hay: un retenido vacío se borra
+del broker.
+
+| | |
+|---|---|
+| Empieza | tras **6 s** al frente con RTSS contándole cuadros (`JUEGO_EMPIEZA_S`) |
+| Termina | tras **20 s** sin juego al frente (`JUEGO_TERMINA_S`): un Alt-Tab para mirar algo no corta el modo |
+| No cuenta | lo que RTSS engancha sin ser un juego: navegadores, Discord, Spotify, VS Code, OBS, los launchers (`NO_SON_JUEGOS`) |
+| PC apagado | el sensor queda *no disponible* (Last Will), y eso también termina el modo |
+
+Igual que el monitor, solo publica el nombre de algo a lo que RTSS le cuenta
+cuadros. Sin RTSS abierto, no hay modo juego.
 
 ## Encenderlo: Wake-on-LAN desde Home Assistant
 

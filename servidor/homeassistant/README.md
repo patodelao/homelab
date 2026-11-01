@@ -52,12 +52,14 @@ Dos vistas, con el formato de **secciones** de HA:
 |---|---|---|
 | `living_ampolleta_noche_on` | atardecer + 20 min (nunca antes de las 19:00) · o cuando llega alguien · o cuando la ampolleta recupera WiFi, hasta las 23:00 | Enciende la ampolleta del living **al mínimo y bien cálida** (brillo 1, 2000 K), **solo si hay alguien en casa**. Insiste hasta 6 veces. |
 | `living_ampolleta_noche_off` | 23:00 | La apaga. Insiste 20 minutos, por si en ese momento está sin WiFi. |
+| `living_ampolleta_no_responde` | las mismas horas que la de encenderla, con alguien en casa y la ampolleta *no disponible* | Avisa al celular y al HomeDeck (`labo/alerta/ampolleta`) si a los 5 minutos sigue sin responder: el interruptor de la pared apagado, o le falta WiFi. Una vez por noche, y otra solo si volvió y se volvió a caer. Desde el 01-11-2026 la ampolleta no está en los avisos genéricos de "lleva rato caído": salía de la red cada vez que se apagaba el interruptor, y el aviso era ruido. |
 | `pieza_luz_atardecer` | atardecer + 1 h · o cuando llega alguien | Enciende la luz de techo de la pieza, **solo si hay alguien en casa** y si está activo *Encendido automático* (`input_boolean.pieza_luz_automatica`, en la tarjeta de la pieza). |
 | `pieza_luz_apagar_2am` | 02:00 | La apaga (por si me quedé dormido con la luz prendida). |
 | `pieza_luz_timer_2h` | lleva 2 h encendida, entre las 02:00 y el mediodía | La apaga. Es el caso "la volví a encender porque sigo despierto". |
 | `pieza_tira_led_monitor` | la tira LED deja de estar *no disponible*, **fuera** de la rampa del atardecer | **De día** hace un barrido de brillo y se apaga sola. **De noche** (ya pasada la rampa) se queda en blanco al máximo. |
 | `pieza_tira_led_rampa` | cada minuto entre el atardecer y 2 h después · o cuando aparece la tira dentro de esa franja | Sube la tira **de casi apagada a máximo**, en blanco, a lo largo de dos horas. |
 | `pc_apagado_sirena` | el PC confirma que arrancó la cuenta regresiva | Pone la tira LED en **rojo parpadeando**, como una baliza, los 20 s que dura la cuenta. Sin importar la hora. |
+| `pc_modo_juego` | `binary_sensor.pc_escritorio_jugando` se enciende, o deja de estar encendido (incluye el PC que se apaga) | Con un juego al frente pone la tira LED **morada** al 70 %; al terminar la devuelve a como estaba (`scene.create`, como la sirena). La rampa del atardecer no la pisa: cede ante cualquier color que no sea blanco. El sensor lo publica el agente del PC ([`pc/README.md`](../../pc/README.md#el-modo-juego)). |
 | `pc_apagado_sirena_cancelar` | el PC confirma que se canceló el apagado | Corta el parpadeo en el acto y devuelve la tira como estaba. |
 | `publicar_sol` | el sol sale o se pone · o arranca HA | Publica `arriba` / `abajo` retenido en `labo/estado/sol`, para quien no le puede preguntar a HA: el teclado MK-16 baja su contraste con eso. Dispara solo con el cambio de **estado** (`to: ~`): `sun.sun` cambia atributos cada pocos minutos. |
 | ~~`pc_apagado_apagar_tv_verificado`~~ | | Ya no es de HA: el puente del teclado MK-16 apaga la pantalla 2 s después de que se apaga el PC, aunque HA esté caído. Ver [`servidor/teclado/`](../teclado/README.md#las-teles-con-estado). |
@@ -286,7 +288,7 @@ dispositivo. No molestan, pero confunden al buscar.
 ## Desplegar cambios
 
 ```bash
-scp homelab/homeassistant/{configuration,automations,scripts}.yaml homelab:/home/macmini/homelab/ha-config/
+scp servidor/homeassistant/{configuration,automations,scripts}.yaml homelab:/home/macmini/homelab/ha-config/
 ```
 
 Qué hace falta después de copiar, según lo que se tocó:
@@ -308,7 +310,7 @@ ssh homelab "docker exec homeassistant python -m homeassistant --script check_co
 > **`automations.yaml` es el único de doble vía.** Si se edita una
 > automatización desde la interfaz, HA **reescribe el archivo del servidor** y
 > la copia del repo queda vieja. En ese caso hay que traerla de vuelta:
-> `scp homelab:/home/macmini/homelab/ha-config/automations.yaml homelab/homeassistant/`.
+> `scp homelab:/home/macmini/homelab/ha-config/automations.yaml servidor/homeassistant/`.
 > `configuration.yaml` no tiene ese problema: HA nunca lo escribe.
 - **El panel y el registro de entidades** viven en `.storage`, que HA lee al
   arrancar y reescribe al apagarse: para editarlos a mano hay que **detener HA

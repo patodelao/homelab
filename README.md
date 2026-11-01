@@ -27,13 +27,14 @@ Tailscale, and the router has zero ports open.
 - **The desktop PC is part of the house.** It reports whether it's on within
   seconds. It can be woken from the HomeDeck and logs itself in only when that
   wake-up carried a signed, single-use permit. It can also be locked, unlocked
-  or scheduled to shut down. While a game runs, the HomeDeck shows its FPS, CPU,
-  GPU and temperature live.
+  or scheduled to shut down. When a game starts, the house switches to game
+  mode: the desk LED strip turns purple, and the HomeDeck opens a live view of
+  the game's FPS and the PC's CPU, GPU and temperature by itself.
 - **Keeps working when parts fail.** The desk lamp answers the HomeDeck over
   ESP-NOW even with the router or the broker down. The "all lights off" gesture
   goes straight to MQTT, so it doesn't need Home Assistant.
 - **Watches itself.** The server publishes its own temperature, CPU and disk
-  usage. Alerts reach the phone through ntfy. Configuration changes are checked
+  usage, and tapping a gauge on the HomeDeck shows its last 24 hours. Alerts reach the phone through ntfy. Configuration changes are checked
   in CI before they ship, and backups run every week to an external disk.
 
 ## Architecture

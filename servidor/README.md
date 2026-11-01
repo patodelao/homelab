@@ -49,7 +49,7 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | `homelab-led` | Tira LED por Bluetooth (ELK-BLEDOM) → `light.tira_led` |
 | `homelab-teclado` | Teclado MK-16 por Bluetooth clásico (RFCOMM) → dispositivo **MK-16** en HA (ver [`teclado/`](teclado/README.md)) |
 | `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
-| `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor** |
+| `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor**. Cada 10 min, además, arma desde los CSV del logger las últimas 24 h y las publica retenidas en `labo/historial/macmini/{temp,cpu,disco}`, para el Historial del HomeDeck |
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
 | `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
 | `cron` → `backup-servidor.sh` | Respaldo semanal (domingos 04:00) de HA, broker y `.env` en el **disco externo**, rotando 24 |

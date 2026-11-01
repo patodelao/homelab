@@ -28,12 +28,15 @@ afuera se entra por Tailscale, con cero puertos abiertos en el router.
 - **El PC de escritorio es parte de la casa.** Avisa en segundos si está
   encendido. Se puede encender desde el HomeDeck, y entra solo a su sesión
   únicamente si ese encendido trajo un permiso firmado y de un solo uso. También
-  se puede bloquear, desbloquear o programar su apagado. Mientras corre un
-  juego, el HomeDeck muestra en vivo sus FPS, CPU, GPU y temperatura.
+  se puede bloquear, desbloquear o programar su apagado. Cuando empieza un
+  juego, la casa pasa a modo juego: la tira LED del escritorio se vuelve morada,
+  y el HomeDeck muestra solo, en vivo, los FPS del juego y la CPU, la GPU y la
+  temperatura del PC.
 - **Sigue andando cuando algo falla.** La lámpara del escritorio le responde al
   HomeDeck por ESP-NOW aunque estén caídos el router o el broker. El gesto de
   "apagar todo" va directo por MQTT, así que no necesita a Home Assistant.
-- **Se vigila sola.** El servidor publica su propia temperatura, CPU y disco.
+- **Se vigila sola.** El servidor publica su propia temperatura, CPU y disco,
+  y tocar un aro en el HomeDeck muestra sus últimas 24 horas.
   Las alertas llegan al celular por ntfy. Los cambios de configuración se
   revisan en CI antes de salir, y cada semana se respalda todo en un disco
   externo.

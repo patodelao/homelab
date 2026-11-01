@@ -46,6 +46,11 @@ void ui_notify_push(const char *source, notify_level_t level, const char *msg);
  * reaccione a un aviso sin engancharse a la cola: la mascota lo consulta. */
 uint32_t ui_notify_mostradas(notify_level_t *ultimo);
 
+/* Mientras hay un juego al frente en el PC (modo_juego.c), los avisos que no
+ * son críticos van solo al historial, como en el modo noche. Una marca aparte
+ * del silencio manual, para no tocar el botón que maneja el usuario. */
+void ui_notify_set_juego(bool on);
+
 /* --- Historial -------------------------------------------------------------
  *
  * Un toast dura unos segundos: si no estabas mirando la pantalla, se perdió.

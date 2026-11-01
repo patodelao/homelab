@@ -389,6 +389,80 @@ static void on_pc_monitor(const char *topic, int topic_len,
     cambio();
 }
 
+/* ------------------------------------------------------ el modo juego */
+
+static char s_juego[32];
+static portMUX_TYPE s_juego_mux = portMUX_INITIALIZER_UNLOCKED;
+
+/* labo/nodo/pc/juego -> el nombre del juego, o "ninguno". */
+static void on_pc_juego(const char *topic, int topic_len,
+                        const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[sizeof(s_juego)];
+    copiar(d, sizeof(d), data, data_len);
+    if (strcmp(d, "ninguno") == 0) d[0] = '\0';
+    taskENTER_CRITICAL(&s_juego_mux);
+    memcpy(s_juego, d, sizeof(s_juego));
+    taskEXIT_CRITICAL(&s_juego_mux);
+    ESP_LOGI(TAG, "PC juego: %s", d[0] ? d : "(ninguno)");
+    cambio();
+}
+
+/* --------------------------------------------- historial del servidor */
+
+static ha_historial_t s_hist[HA_HIST_COUNT];
+static bool s_hist_hay[HA_HIST_COUNT];
+static portMUX_TYPE s_hist_mux = portMUX_INITIALIZER_UNLOCKED;
+
+/* labo/historial/macmini/<temp|cpu|disco>: el JSON de pi_monitor.py, ~500
+ * bytes. Los callbacks de MQTT corren todos en la tarea del cliente, de a uno,
+ * así que el buffer puede ser estático: en la pila serían 1 KB más. */
+static void on_historial(const char *topic, int topic_len,
+                         const char *data, int data_len, void *arg)
+{
+    (void)arg;
+    static const char *NOMBRES[HA_HIST_COUNT] = {"temp", "cpu", "disco"};
+    static char d[1024];
+    char t[48];
+    copiar(t, sizeof(t), topic, topic_len);
+    const char *ult = strrchr(t, '/');
+    int que = -1;
+    for (int i = 0; ult && i < HA_HIST_COUNT; i++) {
+        if (strcmp(ult + 1, NOMBRES[i]) == 0) que = i;
+    }
+    if (que < 0 || data_len >= (int)sizeof(d)) return;
+    copiar(d, sizeof(d), data, data_len);
+    cJSON *j = cJSON_Parse(d);
+    if (!j) return;
+
+    ha_historial_t h = { .min = HA_HIST_SIN_DATO, .max = HA_HIST_SIN_DATO };
+    const cJSON *v = cJSON_GetObjectItem(j, "v");
+    int n = cJSON_GetArraySize(v);
+    /* Si viniera con menos tramos, quedan pegados a la derecha: el último
+     * siempre es "ahora". */
+    for (int i = 0; i < HA_HIST_TRAMOS; i++) {
+        int k = i - (HA_HIST_TRAMOS - n);
+        const cJSON *x = (k >= 0) ? cJSON_GetArrayItem(v, k) : NULL;
+        h.v[i] = cJSON_IsNumber(x) ? (int16_t)x->valuedouble : HA_HIST_SIN_DATO;
+    }
+    const cJSON *x = cJSON_GetObjectItem(j, "min");
+    if (cJSON_IsNumber(x)) h.min = (int16_t)x->valuedouble;
+    x = cJSON_GetObjectItem(j, "max");
+    if (cJSON_IsNumber(x)) h.max = (int16_t)x->valuedouble;
+    x = cJSON_GetObjectItem(j, "paso_min");
+    h.paso_min = cJSON_IsNumber(x) ? (uint16_t)x->valuedouble : 10;
+    x = cJSON_GetObjectItem(j, "hasta");
+    h.hasta = cJSON_IsNumber(x) ? (uint32_t)x->valuedouble : 0;
+    cJSON_Delete(j);
+
+    taskENTER_CRITICAL(&s_hist_mux);
+    s_hist[que] = h;
+    s_hist_hay[que] = true;
+    taskEXIT_CRITICAL(&s_hist_mux);
+    cambio();
+}
+
 static void enc_pasar(ha_pc_encender_t e)
 {
     s_pc_enc = e;
@@ -456,6 +530,8 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/nodo/pc/wol", on_pc_wol, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/bloqueado", on_pc_bloqueado, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/monitor", on_pc_monitor, NULL);
+    mqtt_hub_subscribe("labo/historial/macmini/+", on_historial, NULL);
+    mqtt_hub_subscribe("labo/nodo/pc/juego", on_pc_juego, NULL);
     ESP_LOGI(TAG, "escuchando la casa");
 }
 
@@ -531,6 +607,27 @@ bool ha_pc_monitor_get(ha_pc_monitor_t *out)
 void ha_pc_monitor_pedir(void)
 {
     mqtt_hub_publish("labo/nodo/pc/monitor/ver", "1", 0, false);
+}
+
+bool ha_pc_jugando(char *app, size_t n)
+{
+    char d[sizeof(s_juego)];
+    taskENTER_CRITICAL(&s_juego_mux);
+    memcpy(d, s_juego, sizeof(d));
+    taskEXIT_CRITICAL(&s_juego_mux);
+    if (!s_pc_on || !d[0]) return false;
+    if (app && n) strlcpy(app, d, n);
+    return true;
+}
+
+bool ha_historial_get(ha_hist_t que, ha_historial_t *out)
+{
+    if (!out || que >= HA_HIST_COUNT) return false;
+    taskENTER_CRITICAL(&s_hist_mux);
+    bool hay = s_hist_hay[que];
+    if (hay) *out = s_hist[que];
+    taskEXIT_CRITICAL(&s_hist_mux);
+    return hay;
 }
 
 bool ha_pc_encendido(void) { return s_pc_on; }

@@ -15,7 +15,8 @@
  *   - el servidor: si está en línea y hace cuánto, y tres aros (temperatura,
  *     CPU y disco) que se tiñen con los mismos umbrales que usa el monitor del
  *     servidor para mandar alertas al celular. Los datos son los que el Mac
- *     publica en labo/sensor/macmini, así que se ven aunque HA esté caído;
+ *     publica en labo/sensor/macmini, así que se ven aunque HA esté caído.
+ *     Tocar un aro abre su historial de 24 h (tool_historial.c);
  *   - el broker, que es por donde llega todo lo anterior.
  */
 #include "tool.h"
@@ -29,6 +30,7 @@
 #include <string.h>
 
 extern const tool_t tool_luces;
+extern void historial_abrir(ha_hist_t que);
 
 #define ARO_D     64      /* diámetro de los aros del servidor */
 #define ARO_W      6
@@ -63,10 +65,30 @@ static uint32_t color_umbral(float v, float aviso, float alarma)
     return UI_OK;
 }
 
-/* Un aro abierto abajo, como un velocímetro: el nombre va en el hueco y el
- * valor al medio. */
-static void aro_crear(aro_t *a, lv_obj_t *parent, int dx, const char *nombre)
+static void aro_cb(lv_event_t *e)
 {
+    historial_abrir((ha_hist_t)(intptr_t)lv_event_get_user_data(e));
+}
+
+/* Un aro abierto abajo, como un velocímetro: el nombre va en el hueco y el
+ * valor al medio. Debajo, una zona que se toca para abrir su historial: el
+ * arco no puede ser el que se toca, porque un lv_arc tocable cambia de valor
+ * al arrastrarlo. Va antes que el arco, así queda detrás y, apretada, se ve
+ * como un fondo que se ilumina. */
+static void aro_crear(aro_t *a, lv_obj_t *parent, int dx, const char *nombre, ha_hist_t que)
+{
+    lv_obj_t *toque = lv_obj_create(parent);
+    lv_obj_remove_style_all(toque);
+    lv_obj_set_size(toque, ARO_D + 2, ARO_D + 14);
+    lv_obj_align(toque, LV_ALIGN_CENTER, dx, ARO_Y + 6);
+    lv_obj_set_style_radius(toque, 16, 0);
+    lv_obj_set_style_bg_color(toque, lv_color_hex(UI_CARD_PRESS), 0);
+    lv_obj_set_style_bg_opa(toque, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_opa(toque, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_clear_flag(toque, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(toque, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_add_event_cb(toque, aro_cb, LV_EVENT_CLICKED, (void *)(intptr_t)que);
+
     a->arco = lv_arc_create(parent);
     lv_obj_set_size(a->arco, ARO_D, ARO_D);
     lv_obj_align(a->arco, LV_ALIGN_CENTER, dx, ARO_Y);
@@ -244,9 +266,9 @@ static void casa_open(lv_obj_t *parent)
     lv_label_set_text(s_servidor, "");
     lv_obj_align(s_servidor, LV_ALIGN_CENTER, 0, -12);
 
-    aro_crear(&s_temp,  parent, -ARO_DX, "Temp");
-    aro_crear(&s_cpu,   parent, 0,       "CPU");
-    aro_crear(&s_disco, parent, ARO_DX,  "Disco");
+    aro_crear(&s_temp,  parent, -ARO_DX, "Temp",  HA_HIST_TEMP);
+    aro_crear(&s_cpu,   parent, 0,       "CPU",   HA_HIST_CPU);
+    aro_crear(&s_disco, parent, ARO_DX,  "Disco", HA_HIST_DISCO);
 
     /* El broker: un punto y una palabra. */
     lv_obj_t *fila = lv_obj_create(parent);

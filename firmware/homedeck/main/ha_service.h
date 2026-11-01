@@ -20,6 +20,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -290,6 +291,37 @@ bool ha_pc_monitor_get(ha_pc_monitor_t *out);
 
 /* Avisa al agente que alguien esta mirando (labo/nodo/pc/monitor/ver). */
 void ha_pc_monitor_pedir(void);
+
+/* El juego al frente en el PC (labo/nodo/pc/juego, retenido): lo publica
+ * pc_agente.py cuando RTSS le cuenta cuadros por mas de 6 s, y lo saca tras
+ * 20 s sin juego. true y su nombre en 'app' si hay uno y el PC esta
+ * encendido; un "jugando" retenido de un PC que se apago no cuenta. */
+bool ha_pc_jugando(char *app, size_t n);
+
+/* -------------------------------------------------- historial del servidor
+ * Las ultimas 24 h de temperatura, CPU y disco, en tramos de 10 min. Las arma
+ * el monitor del servidor desde los CSV del logger y las publica retenidas en
+ * labo/historial/macmini/<temp|cpu|disco> cada 10 min (pi_monitor.py). Las
+ * dibuja Historial, que se abre tocando un aro en Casa. */
+typedef enum {
+    HA_HIST_TEMP = 0,
+    HA_HIST_CPU,
+    HA_HIST_DISCO,
+    HA_HIST_COUNT
+} ha_hist_t;
+
+#define HA_HIST_TRAMOS   144
+#define HA_HIST_SIN_DATO INT16_MIN      /* un tramo sin lecturas */
+
+typedef struct {
+    int16_t v[HA_HIST_TRAMOS];      /* el promedio de cada tramo, del mas viejo al de ahora */
+    int16_t min, max;               /* de las lecturas, no de los promedios */
+    uint16_t paso_min;
+    uint32_t hasta;                 /* epoch del fin del ultimo tramo */
+} ha_historial_t;
+
+/* Copia el ultimo historial de 'que'. false si todavia no llego ninguno. */
+bool ha_historial_get(ha_hist_t que, ha_historial_t *out);
 
 /* Presencia, publicada por HA en labo/estado/presencia. */
 bool ha_hay_alguien(void);

@@ -22,16 +22,20 @@
 # La tira LED NO esta en la lista: se alimenta del USB del monitor, asi que
 # estar 'unavailable' es su estado normal la mitad del dia. Una alerta que
 # suena cuando todo esta bien deja de leerse a la semana.
+#
+# La ampolleta del living tampoco, desde el 01-11-2026, y por lo mismo: queda
+# fuera de la red cada vez que se apaga el interruptor de la pared, y donde
+# esta le llega poco WiFi. Avisaba de cada una de esas caidas. Ahora avisa
+# living_ampolleta_no_responde, y solo cuando importa: a la hora de prenderla.
 - id: salud_algo_caido
   alias: Salud - avisar cuando algo lleva rato caido
   description: >
-    Los 20 minutos no son redondeo: la ampolleta pierde el WiFi y vuelve sola
-    cada tanto, y avisar de cada parpadeo seria ruido. Si a los 20 minutos
-    sigue sin responder, eso ya no se arregla solo.
+    Los 20 minutos no son redondeo: un puente o un aparato pierde el WiFi y
+    vuelve solo cada tanto, y avisar de cada parpadeo seria ruido. Si a los 20
+    minutos sigue sin responder, eso ya no se arregla solo.
   triggers:
   - trigger: state
     entity_id:
-    - light.ampolleta
     - light.luz_pieza
     to: unavailable
     for: '00:20:00'
@@ -59,7 +63,6 @@
   triggers:
   - trigger: state
     entity_id:
-    - light.ampolleta
     - light.luz_pieza
     from: unavailable
     not_to:
@@ -143,6 +146,60 @@
         - condition: template
           value_template: '{{ repeat.index >= 6 }}'
   mode: single
+
+- id: living_ampolleta_no_responde
+  alias: Living - avisar si la ampolleta no responde al anochecer
+  description: >
+    La ampolleta queda fuera de la red seguido: el interruptor de la pared
+    apagado, o poco WiFi donde esta. Avisar de cada caida era ruido, asi que
+    avisa cuando importa: es hora de prenderla, hay alguien en casa y ella no
+    responde. Espera 5 minutos por si es un parpadeo de la senal, y avisa una
+    vez por noche; otra mas solo si volvio y se volvio a caer. Si vuelve,
+    living_ampolleta_noche_on la prende sola.
+  triggers:
+  - trigger: sun
+    event: sunset
+    offset: '00:20:00'
+  - trigger: time
+    at: '19:00:00'
+  - trigger: state
+    entity_id: binary_sensor.alguien_en_casa
+    to: 'on'
+  conditions:
+  - condition: sun
+    after: sunset
+    after_offset: '00:20:00'
+  - condition: time
+    after: '19:00:00'
+    before: '23:00:00'
+  - condition: state
+    entity_id: binary_sensor.alguien_en_casa
+    state: 'on'
+  - condition: state
+    entity_id: light.ampolleta
+    state: unavailable
+  # Una vez por noche, o por caida si fueron varias: no corrio desde el
+  # mediodia, ni desde que la ampolleta se cayo esta vez.
+  - condition: template
+    value_template: >
+      {{ as_timestamp(this.attributes.last_triggered, 0)
+         < [as_timestamp(today_at('12:00')),
+            as_timestamp(states.light.ampolleta.last_changed)] | max }}
+  actions:
+  - wait_template: "{{ not is_state('light.ampolleta', 'unavailable') }}"
+    timeout: '00:05:00'
+  - if:
+    - condition: template
+      value_template: '{{ not wait.completed }}'
+    then:
+    - action: mqtt.publish
+      data:
+        topic: labo/alerta/ampolleta
+        payload: >
+          {"origen": "Living", "nivel": "aviso",
+           "msg": "Quise prender la ampolleta y no responde: el interruptor de la pared, o le falta WiFi"}
+  mode: single
+  max_exceeded: silent
 
 - id: living_ampolleta_noche_off
   alias: Living - apagar ampolleta (23:00)
@@ -478,6 +535,61 @@
     target:
       entity_id: scene.tira_antes_de_la_sirena
   mode: single
+
+# --- PC de escritorio: el modo juego ----------------------------------------
+# pc_agente.py publica el juego al frente en labo/nodo/pc/juego (lo cuenta
+# RTSS; un Alt-Tab corto no lo corta), y de ahi sale
+# binary_sensor.pc_escritorio_jugando. El HomeDeck escucha el mismo topic y
+# abre Rendimiento solo.
+- id: pc_modo_juego
+  alias: PC - modo juego en la tira LED
+  description: >
+    Mientras hay un juego al frente, la tira del escritorio se pone morada; al
+    terminar, o al apagarse el PC, vuelve a como estaba. La foto de "como
+    estaba" la saca scene.create, igual que la sirena del apagado. La rampa del
+    atardecer no la pisa: cede ante cualquier color que no sea blanco.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.pc_escritorio_jugando
+    to: 'on'
+    id: empieza
+  # De 'on' a cualquier cosa: 'off', o 'unavailable' si el PC se apago.
+  - trigger: state
+    entity_id: binary_sensor.pc_escritorio_jugando
+    from: 'on'
+    id: termina
+  conditions:
+  - condition: template
+    value_template: "{{ states('light.tira_led') not in ['unavailable', 'unknown'] }}"
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: empieza
+      sequence:
+      - action: scene.create
+        data:
+          scene_id: tira_antes_del_juego
+          snapshot_entities:
+          - light.tira_led
+      - action: light.turn_on
+        target:
+          entity_id: light.tira_led
+        data:
+          rgb_color: [140, 60, 255]
+          brightness_pct: 70
+    - conditions:
+      - condition: trigger
+        id: termina
+      - condition: template
+        value_template: "{{ states.scene.tira_antes_del_juego is not none }}"
+      sequence:
+      - action: scene.turn_on
+        continue_on_error: true
+        target:
+          entity_id: scene.tira_antes_del_juego
+  mode: queued
+  max: 3
 
 # --- PC de escritorio: al apagarlo, apagar la TV ----------------------------
 # Ya no vive aca: lo hace el puente del teclado MK-16 (servidor/teclado/), 2 s despues

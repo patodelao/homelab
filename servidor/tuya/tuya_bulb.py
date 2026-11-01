@@ -9,7 +9,10 @@ arrancar, el puente publica el 'config' retenido y HA la agrega sola.
   Tuya: se le habla DIRECTO por la LAN al puerto 6668 (protocolo local), sin
         pasar por la nube ni por la app Smart Life. Hace falta la local_key,
         que se saca UNA sola vez con `python3 -m tinytuya wizard` (ver README).
-  MQTT: broker local 127.0.0.1 (la Mosquitto de la Pi).
+  MQTT: broker local 127.0.0.1 (la Mosquitto del servidor).
+  Anuncios: la ampolleta se anuncia por UDP cada 5 s apenas entra al WiFi. El
+        puente los escucha para saber al tiro que volvio (la apagan seguido
+        en la pared) y con que IP, e insiste hasta que conteste.
 
 Ventaja sobre el puente BLE: aca SI se puede LEER el estado real, asi que el
 poll refleja en HA los cambios hechos desde la app o el interruptor de pared.
@@ -26,6 +29,10 @@ import json
 import logging
 import os
 import queue
+import select
+import socket
+import threading
+import time
 
 import paho.mqtt.client as mqtt
 import tinytuya
@@ -51,7 +58,49 @@ T_AVAIL = "labo/actuador/%s/avail" % SLUG
 T_DISC  = "homeassistant/light/labo_%s/config" % SLUG
 
 POLL_S = 8          # cada cuanto releer el estado real de la ampolleta
-REBUSCAR_CADA = 4   # vueltas sin respuesta antes de rebuscar la IP en la LAN
+REINTENTO_S = 2     # caida pero anunciandose: cada cuanto insistir hasta que conteste
+CAIDA_S = 30        # caida y en silencio: cada cuanto probar igual, por si un anuncio se pierde
+REBUSCAR_S = 300    # sin escucha de anuncios: cada cuanto escanear la LAN buscandola
+PUERTO = 6668       # el del protocolo local de Tuya
+
+
+def abrir_escucha():
+    """Los sockets para escuchar los anuncios de los Tuya, o None.
+
+    Todo Tuya conectado al WiFi se anuncia por difusion, cifrado, con su id y
+    su IP: los 3.3 y 3.5 en el 6667, los viejos en el 6666. Medido el
+    01-11-2026: la ampolleta, uno cada 5,0 s en el 6667. Es lo primero que hace
+    al conectarse, venga con la IP que venga, asi que escucharlo es la forma
+    mas rapida de saber que volvio. SO_REUSEPORT, como el escaneo de tinytuya:
+    asi el puente del interruptor puede seguir escaneando en los mismos puertos.
+    """
+    socks = []
+    try:
+        for puerto in (tinytuya.UDPPORT, tinytuya.UDPPORTS):
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            s.bind(("", puerto))
+            socks.append(s)
+        return socks
+    except OSError as e:
+        log.info("no se pueden escuchar los anuncios (%s): se la busca escaneando", e)
+        for s in socks:
+            s.close()
+        return None
+
+
+def escuchar_anuncios(socks, avisar):
+    """Hilo: llama a avisar(ip) con cada anuncio de esta ampolleta."""
+    while True:
+        listos, _, _ = select.select(socks, [], [])
+        for s in listos:
+            try:
+                d = json.loads(tinytuya.decrypt_udp(s.recvfrom(4096)[0]))
+            except Exception:
+                continue              # otro aparato, o algo que no es un anuncio
+            if d.get("gwId") == DEV_ID and d.get("ip"):
+                avisar(d["ip"])
 
 
 def buscar_ip():
@@ -105,21 +154,55 @@ class Bulb:
     def __init__(self):
         self.dev = None
         self.ip = DEV_IP
-        self.fallos = 0
+        # Arranca como caida: hasta que conteste no se sabe si esta, ni si la
+        # IP del .env sigue siendo la suya. Asi la primera consulta usa la
+        # prueba corta y los anuncios valen desde el principio, y no se pierden
+        # ~30 s con tinytuya reintentando una IP vieja.
+        self.fallos = 1
+        self.escucha = False    # True si el hilo de los anuncios esta escuchando
+        self.anunciada = 0.0    # time.monotonic() del ultimo anuncio, estando caida
+        self.anunciada_desde = 0.0
+        self.rebuscar = 0.0     # time.monotonic() de la proxima busqueda de la IP
 
-    def fallo(self, que):
-        """Una vuelta sin respuesta: busca la IP de nuevo cada tantas.
+    def anuncio(self, ip):
+        """Se anuncio en la LAN con esa IP: ya esta en el WiFi, aunque todavia
+        no conteste. Despues de un corte, le cuesta arrancar."""
+        ahora = time.monotonic()
+        if ip != self.ip:
+            log.info("la ampolleta se anuncia en otra IP: %s -> %s "
+                     "(conviene actualizar el .env)", self.ip, ip)
+            self.ip = ip
+            self.dev = None
+        if not self.anunciada_desde:
+            log.info("la ampolleta se anuncia en %s: insistiendo hasta que conteste", ip)
+            self.anunciada_desde = ahora
+        self.anunciada = ahora
 
-        Rebusca al PRIMER fallo y despues cada REBUSCAR_CADA. Esperar a las 10
-        vueltas son ~6 minutos con la luz muerta, y el caso mas comun es
-        justamente el primero: el puente arranca con la IP del .env y el
-        aparato ya se mudo. Como los fallos solo se reinician cuando el aparato
-        contesta, una racha larga sigue escaneando espaciado y no zumba.
+    def espera(self):
+        """Cuanto esperar ordenes antes de la proxima consulta."""
+        if not self.fallos or not self.escucha:
+            return POLL_S
+        if time.monotonic() - self.anunciada < 60:
+            return REINTENTO_S       # esta en el WiFi y arrancando: insistir
+        return CAIDA_S               # el anuncio la va a despertar antes
+
+    def fallo(self, que, motivo=None):
+        """Una vuelta sin respuesta.
+
+        Del registro, solo el primer fallo de la racha y lo que cambie: la
+        ampolleta queda seguido apagada en la pared, y cada vuelta dejaba dos o
+        tres lineas, unas 3.800 al dia (01-11-2026). La IP nueva, si la hay, la
+        traen los anuncios. Solo si no se pudo escucharlos se escanea la LAN:
+        al PRIMER fallo, el caso mas comun (el puente arranca con la IP del
+        .env y el aparato ya se mudo), y despues cada REBUSCAR_S.
         """
         self.dev = None                  # fuerza reconexion la proxima
+        if self.fallos == 0 and motivo:
+            log.info("%s no contesta: %s", que, motivo)
         self.fallos += 1
-        if self.fallos != 1 and self.fallos % REBUSCAR_CADA:
+        if self.escucha or time.monotonic() < self.rebuscar:
             return
+        self.rebuscar = time.monotonic() + REBUSCAR_S
         ip = buscar_ip()
         if ip and ip != self.ip:
             log.info("%s cambio de IP: %s -> %s (conviene actualizar el .env)",
@@ -128,8 +211,16 @@ class Bulb:
         elif ip:
             log.info("%s responde en %s pero rechaza la clave: "
                      "corre refrescar_clave.py", que, ip)
-        else:
-            log.info("%s no aparece en la red (apagado, o en otra red)", que)
+        elif self.fallos == 1:
+            log.info("%s no aparece en la red (apagada en la pared, o sin WiFi)", que)
+
+    def _puerto_abierto(self):
+        """Un solo intento, de 2 s, contra el puerto local."""
+        try:
+            socket.create_connection((self.ip, PUERTO), timeout=2).close()
+            return True
+        except OSError:
+            return False
 
     def _connect(self):
         d = tinytuya.BulbDevice(DEV_ID, self.ip, LOCAL_KEY)
@@ -143,16 +234,27 @@ class Bulb:
         # preguntar saldria mas barato, pero depende de jugar con los timeouts
         # de tinytuya por dentro.
         d.set_socketPersistent(False)
+        # Crear el objeto no toca la red: tinytuya conecta recien al consultar.
+        # Por eso aca no se anota nada; hasta el 01-11-2026 decia "conectada"
+        # cada 36 s con la ampolleta apagada en la pared.
         self.dev = d
-        log.info("ampolleta Tuya conectada (%s, v%s)", self.ip, VERSION)
 
     def ensure(self):
+        """True si vale la pena preguntarle algo a la ampolleta.
+
+        Mientras esta caida, antes de dejar que tinytuya lo intente se prueba el
+        puerto: tinytuya reintenta por su cuenta, y cada consulta a una
+        ampolleta apagada dejaba el puente ~36 s bloqueado, y con el las
+        ordenes que iban llegando.
+        """
+        if self.fallos and not self._puerto_abierto():
+            self.fallo("la ampolleta")
+            return False
         if self.dev is None:
             try:
                 self._connect()
             except Exception as e:
-                log.info("no se pudo conectar: %s", e)
-                self.fallo("la ampolleta")
+                self.fallo("la ampolleta", "no se pudo preparar: %s" % e)
                 return False
         return True
 
@@ -163,13 +265,19 @@ class Bulb:
         try:
             st = self.dev.status()
             if isinstance(st, dict) and "dps" in st:
+                if self.anunciada_desde:
+                    log.info("contesto %.0f s despues del primer anuncio",
+                             time.monotonic() - self.anunciada_desde)
                 self.fallos = 0
+                self.anunciada = self.anunciada_desde = 0.0
+                self.rebuscar = 0.0
                 return st["dps"]
-            # Un dict con 'Error' significa que respondio pero mal (key/version).
-            log.info("respuesta rara: %s", st)
+            # Un dict con 'Error': no contesto (901 es la red) o contesto mal
+            # (clave, version).
+            motivo = "respuesta rara: %s" % st
         except Exception as e:
-            log.info("status fallo: %s", e)
-        self.fallo("la ampolleta")
+            motivo = "status fallo: %s" % e
+        self.fallo("la ampolleta", motivo)
         return None
 
     def apply(self):
@@ -206,8 +314,7 @@ class Bulb:
             self.dev.set_multiple_values(dps)
             return True
         except Exception as e:
-            log.info("apply fallo: %s", e)
-            self.fallo("la ampolleta")
+            self.fallo("la ampolleta", "apply fallo: %s" % e)
             return False
 
 
@@ -300,6 +407,19 @@ def main():
         if isinstance(cmd, dict):
             ordenes.put(cmd)
 
+    # Los anuncios entran a la misma cola, como una tupla ("anuncio", ip), asi
+    # despiertan al bucle sin esperar el poll. Una orden de MQTT nunca es una
+    # tupla: nadie de afuera puede mandar al puente a hablarle a otra IP.
+    def al_anunciarse(ip):
+        if bulb.fallos:       # en linea se anuncia igual cada 5 s: no interesa
+            ordenes.put(("anuncio", ip))
+
+    socks = abrir_escucha()
+    if socks:
+        bulb.escucha = True
+        threading.Thread(target=escuchar_anuncios, args=(socks, al_anunciarse),
+                         daemon=True).start()
+
     def fundir(cmd):
         """Suma una orden de HA al estado deseado (solo trae lo que cambia)."""
         if "state" in cmd:
@@ -325,15 +445,21 @@ def main():
         # Esperar la orden ES la pausa del poll: si llega una, se atiende al
         # toque, y la lectura de abajo ya sale despues de escribir.
         try:
-            cmd = ordenes.get(timeout=POLL_S)
+            cmd = ordenes.get(timeout=bulb.espera())
         except queue.Empty:
             cmd = None
+        pendientes = []
         if cmd is not None:
-            # Si llegaron varias juntas (una escena, el deslizador del brillo),
-            # se funden y se escribe una sola vez: el resultado es el mismo.
             pendientes = [cmd]
             while not ordenes.empty():
                 pendientes.append(ordenes.get_nowait())
+            for p in pendientes:
+                if isinstance(p, tuple):
+                    bulb.anuncio(p[1])
+            pendientes = [p for p in pendientes if isinstance(p, dict)]
+        if pendientes:
+            # Si llegaron varias juntas (una escena, el deslizador del brillo),
+            # se funden y se escribe una sola vez: el resultado es el mismo.
             for p in pendientes:
                 try:
                     fundir(p)
