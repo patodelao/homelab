@@ -1,7 +1,7 @@
 /*
  * tool_escenas.c — Las escenas de la casa, a un toque.
  *
- * Son los mismos scripts que se piden por voz ("buenas noches", "modo peli").
+ * Son los mismos scripts del panel de HA ("buenas noches", "modo peli").
  * El HomeDeck no los ejecuta: publica el nombre en labo/escena/set y una
  * automatización de Home Assistant lo traduce a script.turn_on. Así la escena
  * vive en un solo lugar —HA— y no hay que reflashear el reloj para cambiarla.

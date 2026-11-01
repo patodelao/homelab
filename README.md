@@ -21,9 +21,8 @@ Tailscale, and the router has zero ports open.
 - **Lights that run themselves.** They follow the sunset and only turn on if
   someone is home. The LED strip on the desk ramps up over the evening, and
   turns into a red beacon while the PC's shutdown countdown runs.
-- **Four ways to control the house.** The HomeDeck on the desk, a homemade
-  16-key keypad (MK-16), the Home Assistant app on the phone, and voice. Speech
-  recognition and speech synthesis run on the server.
+- **Three ways to control the house.** The HomeDeck on the desk, a homemade
+  16-key keypad (MK-16), and the Home Assistant app on the phone.
 - **The desktop PC is part of the house.** It reports whether it's on within
   seconds. It can be woken from the HomeDeck and logs itself in only when that
   wake-up carried a signed, single-use permit. It can also be locked, unlocked
@@ -45,11 +44,11 @@ flowchart TB
     direction LR
     HD["HomeDeck<br/>ESP32-S3 touchscreen"]
     MK["MK-16 keypad<br/>Arduino, OLED, IR"]
-    PHONE["Phone<br/>HA app, voice, ntfy"]
+    PHONE["Phone<br/>HA app, ntfy"]
   end
   subgraph server["Mac mini, Debian 13"]
     direction LR
-    HA["Home Assistant<br/>+ local voice"]
+    HA["Home Assistant<br/>Docker"]
     MQ(("MQTT<br/>broker"))
     BR["Bridges<br/>Tuya, BLE, keypad"]
     SVC["Health monitor,<br/>logger, push"]
@@ -91,9 +90,8 @@ security model are described in [`docs/arquitectura.md`](docs/arquitectura.md).
 | [**MK-16 bridge**](servidor/teclado/README.md) | Connects a homemade 16-key keypad to the house. It also drives the two monitors over infrared | Python asyncio, USB serial or Bluetooth RFCOMM |
 | [**Tuya bridges**](servidor/tuya/README.md) | A smart bulb and a wall switch, controlled locally without the vendor's cloud | Python, tinytuya (protocols 3.3 and 3.5) |
 | [**LED strip bridge**](servidor/led/led_ble.py) | A cheap BLE LED strip, exposed as a normal light | Python, bleak |
-| [**Home Assistant**](servidor/homeassistant/README.md) | Dashboard, automations, presence from the phone's Wi-Fi, scenes, voice sentences | YAML, Jinja templates, GitHub Actions |
+| [**Home Assistant**](servidor/homeassistant/README.md) | Dashboard, automations, presence from the phone's Wi-Fi, scenes | YAML, Jinja templates, GitHub Actions |
 | [**Broker**](servidor/mosquitto/README.md) | Mosquitto, with an ACL that locks only the topics that can do real harm | Mosquitto |
-| [**Voice**](servidor/voz/README.md) | Local speech-to-text and text-to-speech for HA's Assist | Wyoming: Whisper, Piper |
 | [**Server**](servidor/README.md) | Mac mini Late 2014 on Debian 13: systemd units, key-only SSH, weekly backups, restore from scratch | Debian, Docker, systemd, Tailscale |
 
 ## Engineering highlights
@@ -198,11 +196,10 @@ homelab/
 │   ├── esp01_relay/     Lamp relay: ESP-01S, PlatformIO
 │   └── comun/           ESP-NOW frame format shared by both
 ├── servidor/            Everything that runs on the Mac mini
-│   ├── homeassistant/   Configuration, automations, dashboard, voice sentences
+│   ├── homeassistant/   Configuration, automations, dashboard
 │   ├── mosquitto/       Broker configuration and ACL
 │   ├── tuya/  led/      Light bridges: Tuya (local) and BLE
 │   ├── teclado/         MK-16 keypad bridge
-│   ├── voz/             Local voice assistant
 │   ├── push/  monitor/  logger/   Alerts to the phone, server health, sensor log
 │   ├── obsidian/        CouchDB for Obsidian sync over Tailscale
 │   └── systemd/  ssh/   Service units, SSH hardening, backup and restore scripts
@@ -219,6 +216,6 @@ scratch. A good place to start is [`docs/arquitectura.md`](docs/arquitectura.md)
 
 ## By the numbers
 
-About 11,000 lines of C in the HomeDeck, 5,600 of Python, 900 of C++ in the
-relay and 1,000 of Home Assistant YAML, plus 4,400 lines of documentation. In
+About 11,600 lines of C in the HomeDeck, 5,500 of Python, 900 of C++ in the
+relay and 1,000 of Home Assistant YAML, plus 4,800 lines of documentation. In
 daily use since September 2026.

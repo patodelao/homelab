@@ -31,7 +31,7 @@
 #   Una acción puede ser una lista, y se hacen todas a la vez:
 #             toque = ["escena encender_pc", "tele encender"]
 #   apagando  en qué se convierte la tecla mientras corre la cuenta regresiva
-#             del apagado del PC (la pida el teclado, HA, la voz o el HomeDeck)
+#             del apagado del PC (la pida el teclado, HA o el HomeDeck)
 #
 # Acciones:
 #   luz <slug> alternar | encender | apagar
@@ -134,7 +134,7 @@ sony_fuente     = "sony 0001 25 2"     # entrada (TV / video)
 #   testigo         una luz de [luces] cuyos cambios de "disponible" siguen a la tele
 #   apagar_tras_pc  la apaga a los tantos segundos de apagarse el PC (0 = no)
 #   prender_con_pc  true: la prende cuando el PC se prende, desde donde sea
-#                   (HomeDeck, teclado, HA, voz o el botón del PC)
+#                   (HomeDeck, teclado, HA o el botón del PC)
 #   edid            el código del monitor (fabricante y modelo) que el PC ve
 #                   cuando el switch HDMI está en esta tele. Con él,
 #                   prender_con_pc solo la prende si el switch está en ella

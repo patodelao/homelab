@@ -223,7 +223,7 @@ typedef enum {
 bool ha_pc_encender(void);
 
 /* En que anda el encendido. Da lo mismo quien lo haya pedido: si fue el panel
- * o la voz, el reloj tambien lo muestra. */
+ * de HA, el reloj tambien lo muestra. */
 ha_pc_encender_t ha_pc_encender_estado(void);
 
 /* Segundos desde que salio el paquete; 0 si no se esta despertando. */

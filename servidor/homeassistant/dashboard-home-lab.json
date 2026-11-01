@@ -197,10 +197,6 @@
                   "entity_id": "script.modo_escritorio"
                 }
               }
-            },
-            {
-              "type": "markdown",
-              "content": "Por voz, abriendo el asistente en la app: **\"buenas noches\"**, **\"modo peli\"**, **\"modo escritorio\"**.\n\nLa palabra de activación quedó sin micrófono, así que por ahora hay que abrirlo a mano."
             }
           ]
         },
@@ -240,7 +236,7 @@
             },
             {
               "type": "markdown",
-              "content": "**Encender** manda un paquete Wake-on-LAN; el interruptor se pone verde recién cuando el PC avisa (~1 min, **al iniciar sesión**).\n\n**Apagar** da **20 s** de aviso: Windows muestra su cartel y la tira LED parpadea en rojo. *Cancelar apagado* lo frena.\n\nPor voz: **\"prende el PC\"**."
+              "content": "**Encender** manda un paquete Wake-on-LAN; el interruptor se pone verde recién cuando el PC avisa (~1 min, **al iniciar sesión**).\n\n**Apagar** da **20 s** de aviso: Windows muestra su cartel y la tira LED parpadea en rojo. *Cancelar apagado* lo frena."
             }
           ]
         }

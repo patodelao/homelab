@@ -272,7 +272,7 @@ static void on_pc_ack(const char *topic, int topic_len,
 
     if (strcmp(d, "apagar:ok") == 0) {
         /* Si no estabamos esperando, este apagado no salio del reloj (lo
-         * pidio HA o la voz): esos van con la gracia por defecto, y usar la
+         * pidio HA): esos van con la gracia por defecto, y usar la
          * que quedo del ultimo dial dibujaria una cuenta que no existe. */
         if (s_pc_apagado != HA_PC_ESPERANDO) s_pc_gracia_s = HA_PC_GRACIA_S;
         s_pc_apagado = HA_PC_EN_CURSO;

@@ -192,12 +192,11 @@ cuadros. Sin RTSS abierto, no hay modo juego.
 
 El agente no puede prender el PC —si está apagado, no corre—, así que el
 encendido lo hace **HA con un paquete mágico** (`script.encender_pc`). Se pide
-de tres formas, y las tres terminan en ese script:
+de dos formas, y las dos terminan en ese script:
 
 | Desde | Cómo |
 |---|---|
 | Panel | *Home-lab → Casa → PC escritorio → Encender PC* |
-| Voz | *"prende el PC"*, *"enciende mi computador"*, *"despierta el pc"* |
 | HomeDeck | herramienta **PC** → *Encender PC* (aparece donde va *Apagar PC* cuando el PC está apagado) |
 
 El script cuenta lo que pasa en `labo/nodo/pc/wol`: `enviado`, y después
@@ -234,7 +233,7 @@ HomeDeck, que así no da por hecho nada que no pasó.
 - **Si cambia la tarjeta de red** cambia la MAC, y hay que actualizarla en
   `script.encender_pc` ([`servidor/homeassistant/scripts.yaml`](../servidor/homeassistant/scripts.yaml)).
 
-Desde fuera de la casa funciona igual (por Tailscale al panel o a la voz): el
+Desde fuera de la casa funciona igual (por Tailscale al panel): el
 paquete sale desde el servidor, que está dentro de la LAN.
 
 Encender **no pide llave**: `labo/escena/set` sigue abierto a los clientes
@@ -261,7 +260,7 @@ decide en segundos si la deja abierta:
    red, sin broker, firma mala, vencido, una excepción, o si pasan 8 segundos
    sin veredicto.
 
-Encendido desde el botón, el panel, la voz o tras un corte de luz: entra, el
+Encendido desde el botón, el panel o tras un corte de luz: entra, el
 guardia no encuentra permiso y bloquea a los pocos segundos. Pide el PIN como
 siempre.
 

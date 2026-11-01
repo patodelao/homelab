@@ -24,7 +24,7 @@ que no quedó nada de eso: las herramientas de la casa.
 | **Casa** | De un vistazo: si hay alguien; las luces, con un punto del color de cada una y cuántas quedaron prendidas (un toque abre Luces); el servidor, en línea y hace cuánto, con tres aros (temperatura, CPU y disco) teñidos con los umbrales del monitor que manda las alertas (tocar uno abre su **Historial** de 24 h, ver abajo); y el broker. Hasta el 28-10-2026 el servidor tenía su propia herramienta, **Servidor**: era una tabla de texto que el círculo recortaba, y repetía la temperatura de Casa. |
 | **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. La lámpara se maneja **aunque no haya router ni broker** (ver *La lámpara sin router*). |
 | **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Con el PC encendido, tocar la ficha abre **Rendimiento**: el monitor de recursos, con los FPS. Con un juego al frente se abre solo (ver *El modo juego*). |
-| **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts que se piden por voz. |
+| **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts del panel de HA. |
 | **Ajustes** | Pantalla (brillo, apagado, orientación, modo noche), Movimiento (despertar al mover, con la sensibilidad a prueba en vivo), Conexiones (mapa de enlaces, Wi-Fi) y Sistema (memoria, información, reiniciar). Ver abajo. |
 | **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Conexiones*. |
 
@@ -274,7 +274,7 @@ muestra *pidiendo a HA...*, *encendiendo... 42 s* y, al final, el aviso **PC
 encendido**, **HA no contestó** (no llegó el `enviado` en 3 s) o **El PC no
 avisó** (pasaron 3 min sin que apareciera el agente; lo más común es que esté en
 la pantalla de login, ver [`pc/README.md`](../../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)).
-Si el encendido lo pidió el panel o la voz, el reloj lo muestra igual.
+Si el encendido lo pidió el panel de HA, el reloj lo muestra igual.
 
 Antes de pedir el encendido, el reloj deja en `labo/nodo/pc/permiso` un
 **permiso firmado** (HMAC-SHA256 con `PC_PERMISO_KEY` de `secrets.h`) para que
@@ -725,8 +725,8 @@ bus de alertas como todos: de eso se trata que el bus sea agnóstico.
   sacamos a las luces. El dato ya está en el bus desde el 06-10-2026: HA publica
   `arriba` / `abajo`, retenido, en `labo/estado/sol` (automatización
   `publicar_sol`). Falta que el firmware lo lea.
-- Mostrar la cuenta regresiva del PC cuando el apagado se dispara desde HA o
-  por voz: hoy el reloj sólo lo sabe si la orden salió de él.
+- Mostrar la cuenta regresiva del PC cuando el apagado se dispara desde HA:
+  hoy el reloj sólo lo sabe si la orden salió de él.
 - Probar el camino directo **con la casa caída**. Está probado de punta a punta
   con todo andando (28-10-2026: consultas, orden firmada, confirmación), y no
   usa el broker. Falta verlo con el broker apagado (que Luces muestre la

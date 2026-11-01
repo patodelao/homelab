@@ -1,8 +1,8 @@
 # scripts.yaml - escenas: una orden, varias cosas a la vez.
 #
-# Cada una se puede pedir por voz (ver custom_sentences/es/casa.yaml) o tocar
-# en el panel. Van con continue_on_error porque la ampolleta del living a veces
-# esta sin WiFi: que falle esa no debe cortar el resto de la escena.
+# Cada una se toca en el panel de HA o en el HomeDeck. Van con
+# continue_on_error porque la ampolleta del living a veces esta sin WiFi: que
+# falle esa no debe cortar el resto de la escena.
 buenas_noches:
   alias: Buenas noches
   icon: mdi:sleep
@@ -158,7 +158,7 @@ saludo_tira:
         entity_id: light.tira_led
 
 # --- Encender el PC de escritorio (Wake-on-LAN) -----------------------------
-# Lo piden el panel, la voz ("prende el PC") y el HomeDeck (por labo/escena/set).
+# Lo piden el panel y el HomeDeck (por labo/escena/set).
 #
 # Cuenta lo que va pasando en labo/nodo/pc/wol, para que el HomeDeck muestre lo
 # que ocurrio y no lo que supone:

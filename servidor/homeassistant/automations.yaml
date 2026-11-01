@@ -484,7 +484,7 @@
 # El disparador es el ACK y no el comando: pc_agente.py publica "apagar:ok"
 # recien DESPUES de que Windows acepto el shutdown, asi que la sirena no puede
 # mentir avisando de una cuenta que nunca arranco. Y como escucha el ack, da lo
-# mismo de donde vino la orden: HomeDeck, panel o voz.
+# mismo de donde vino la orden: el HomeDeck o el panel.
 #
 # Sin hora: si el PC se esta apagando importa a las 4 de la tarde igual que a
 # las 3 de la manana.

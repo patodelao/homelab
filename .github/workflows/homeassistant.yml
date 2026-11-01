@@ -42,7 +42,6 @@ jobs:
           cp servidor/homeassistant/configuration.yaml config/
           cp servidor/homeassistant/automations.yaml   config/
           cp servidor/homeassistant/scripts.yaml       config/
-          cp -r servidor/homeassistant/custom_sentences config/ 2>/dev/null || true
           : > config/scenes.yaml
 
       - name: Validar con el contenedor de HA

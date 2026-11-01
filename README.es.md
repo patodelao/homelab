@@ -22,9 +22,8 @@ afuera se entra por Tailscale, con cero puertos abiertos en el router.
   hay alguien en casa. La tira LED del escritorio sube a lo largo de la tarde y
   se vuelve una baliza roja mientras corre la cuenta regresiva de apagado del
   PC.
-- **Cuatro formas de mandar.** El HomeDeck en el escritorio, un teclado casero
-  de 16 teclas (MK-16), la app de Home Assistant en el celular y la voz. El
-  reconocimiento y la síntesis de voz corren en el servidor.
+- **Tres formas de mandar.** El HomeDeck en el escritorio, un teclado casero
+  de 16 teclas (MK-16) y la app de Home Assistant en el celular.
 - **El PC de escritorio es parte de la casa.** Avisa en segundos si está
   encendido. Se puede encender desde el HomeDeck, y entra solo a su sesión
   únicamente si ese encendido trajo un permiso firmado y de un solo uso. También
@@ -49,11 +48,11 @@ flowchart TB
     direction LR
     HD["HomeDeck<br/>ESP32-S3 táctil"]
     MK["Teclado MK-16<br/>Arduino, OLED, IR"]
-    PHONE["Celular<br/>app de HA, voz, ntfy"]
+    PHONE["Celular<br/>app de HA, ntfy"]
   end
   subgraph server["Mac mini, Debian 13"]
     direction LR
-    HA["Home Assistant<br/>+ voz local"]
+    HA["Home Assistant<br/>Docker"]
     MQ(("Broker<br/>MQTT"))
     BR["Puentes<br/>Tuya, BLE, teclado"]
     SVC["Monitor, registro,<br/>avisos"]
@@ -96,9 +95,8 @@ flujos y el modelo de seguridad están en
 | [**Puente del MK-16**](servidor/teclado/README.md) | Conecta un teclado casero de 16 teclas con la casa. También maneja los dos monitores por infrarrojo | Python asyncio, serie por USB o Bluetooth RFCOMM |
 | [**Puentes Tuya**](servidor/tuya/README.md) | Una ampolleta y un interruptor de pared, manejados en local sin la nube del fabricante | Python, tinytuya (protocolos 3.3 y 3.5) |
 | [**Puente de la tira LED**](servidor/led/led_ble.py) | Una tira LED BLE barata, convertida en una luz normal | Python, bleak |
-| [**Home Assistant**](servidor/homeassistant/README.md) | Panel, automatizaciones, presencia por el WiFi del celular, escenas, frases para la voz | YAML, plantillas Jinja, GitHub Actions |
+| [**Home Assistant**](servidor/homeassistant/README.md) | Panel, automatizaciones, presencia por el WiFi del celular, escenas | YAML, plantillas Jinja, GitHub Actions |
 | [**Broker**](servidor/mosquitto/README.md) | Mosquitto, con un ACL que cierra solo los topics que pueden hacer daño de verdad | Mosquitto |
-| [**Voz**](servidor/voz/README.md) | Voz a texto y texto a voz locales para Assist de HA | Wyoming: Whisper, Piper |
 | [**Servidor**](servidor/README.md) | Mac mini Late 2014 con Debian 13: unidades de systemd, SSH solo con clave, respaldos semanales, reconstrucción desde cero | Debian, Docker, systemd, Tailscale |
 
 ## Decisiones de ingeniería
@@ -203,11 +201,10 @@ homelab/
 │   ├── esp01_relay/     Relé de la lámpara: ESP-01S, PlatformIO
 │   └── comun/           Formato de las tramas ESP-NOW, compartido por los dos
 ├── servidor/            Todo lo que corre en el Mac mini
-│   ├── homeassistant/   Configuración, automatizaciones, panel, frases de voz
+│   ├── homeassistant/   Configuración, automatizaciones, panel
 │   ├── mosquitto/       Configuración del broker y ACL
 │   ├── tuya/  led/      Puentes de luces: Tuya (local) y BLE
 │   ├── teclado/         Puente del teclado MK-16
-│   ├── voz/             Asistente de voz local
 │   ├── push/  monitor/  logger/   Avisos al celular, salud del servidor, registro de sensores
 │   ├── obsidian/        CouchDB para sincronizar Obsidian por Tailscale
 │   └── systemd/  ssh/   Unidades de servicio, SSH, scripts de respaldo y restauración
@@ -224,6 +221,6 @@ salió mal en el camino y cómo rearmar esa parte desde cero. Para empezar,
 
 ## En números
 
-Cerca de 11.000 líneas de C en el HomeDeck, 5.600 de Python, 900 de C++ en el
-relé y 1.000 de YAML de Home Assistant, más 4.400 líneas de documentación. En
+Cerca de 11.600 líneas de C en el HomeDeck, 5.500 de Python, 900 de C++ en el
+relé y 1.000 de YAML de Home Assistant, más 4.800 líneas de documentación. En
 uso diario desde septiembre de 2026.

@@ -17,11 +17,9 @@ está cerrado y por qué. El detalle de cada pieza está en su propio README.
 | **MK-16** (teclado de 16 teclas) | escritorio | USB o Bluetooth clásico, al servidor | dispositivo `MK-16` | [`servidor/teclado/`](../servidor/teclado) |
 | PC de escritorio | escritorio | MQTT, desde `pc_agente.py` | `binary_sensor.pc_escritorio` | [`pc/`](../pc) |
 
-La casa se manda de cuatro formas: por **voz**
-([`servidor/voz/`](../servidor/voz/README.md)), desde el **panel de HA** en el
-celular, desde el **HomeDeck**
-([`firmware/homedeck/`](../firmware/homedeck/README.md)) o con las teclas del
-**MK-16** ([`servidor/teclado/`](../servidor/teclado/README.md)).
+La casa se manda de tres formas: desde el **panel de HA** en el celular, desde
+el **HomeDeck** ([`firmware/homedeck/`](../firmware/homedeck/README.md)) o con
+las teclas del **MK-16** ([`servidor/teclado/`](../servidor/teclado/README.md)).
 
 ## Lo que hace la casa sola
 

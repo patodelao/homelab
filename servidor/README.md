@@ -19,12 +19,11 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 
 | Carpeta | Qué hay | Corre como |
 |---|---|---|
-| [`homeassistant/`](homeassistant/README.md) | La configuración de HA: automatizaciones, scripts, panel, frases para la voz | contenedor `homeassistant` |
+| [`homeassistant/`](homeassistant/README.md) | La configuración de HA: automatizaciones, scripts y panel | contenedor `homeassistant` |
 | [`mosquitto/`](mosquitto/README.md) | La configuración del broker y su ACL | `mosquitto` |
 | [`tuya/`](tuya/README.md) | Los puentes locales de la ampolleta y el interruptor, y el ayudante para sumar uno | `homelab-tuya`, `homelab-tuya-switch@` |
 | [`led/`](led) | El puente BLE de la tira LED, y dos scripts para probarla | `homelab-led` |
 | [`teclado/`](teclado/README.md) | El puente del MK-16 y su mapa de teclas | `homelab-teclado` |
-| [`voz/`](voz/README.md) | La instalación y las pruebas del asistente de voz local | contenedores `whisper`, `piper`, `openwakeword` |
 | [`push/`](push) | El reenvío de alertas al celular, por ntfy | `homelab-push` |
 | [`monitor/`](monitor) | La salud del servidor, por MQTT | `homelab-monitor` |
 | [`logger/`](logger) | El registro de sensores en CSV, y un script para graficarlo | `homelab-logger` |
@@ -115,10 +114,6 @@ Los puertos que el Mac expone **a toda la LAN**, y por qué:
 Todo lo demás escucha **solo en `127.0.0.1`**, aunque el cliente que lo usa
 viva en el mismo Mac:
 
-- **10200 / 10300 / 10400** — Piper, Whisper y openWakeWord. Son contenedores
-  Docker, y `docker run -p 10300:10300` publica en *todas* las interfaces sin
-  avisar. Van con `-p 127.0.0.1:10300:10300`. HA los consume por localhost, así
-  que atarlos no le cambia nada.
 - **5984** — CouchDB (Obsidian). Desde afuera se entra solo por
   `tailscale serve`, en `https://homelab.<tailnet>.ts.net:6984`, que existe
   únicamente dentro de la tailnet.

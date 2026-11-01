@@ -21,7 +21,6 @@ Todos son **copias de lo que corre en el servidor**, en
 | `configuration.yaml` | La base: `binary_sensor.alguien_en_casa`, `sensor.rampa_tira_led`, `switch.pc_escritorio`, el interruptor `input_boolean.pieza_luz_automatica`, las frases del asistente, Wake-on-LAN y el baneo por intentos fallidos. |
 | `automations.yaml` | Copia de las automatizaciones (abajo se explican una por una). |
 | `scripts.yaml` | Las tres escenas (buenas noches, modo peli, modo escritorio), la sirena y el saludo de la tira, y `encender_pc` (Wake-on-LAN, ver [`pc/README.md`](../../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)). |
-| `custom_sentences/es/` | Las frases propias que entiende el asistente de voz. |
 | `dashboard-home-lab.json` | El panel **Home-lab**: dos vistas, *Casa* y *Sistema*. |
 | `ha_discovery.py` | Publica el discovery de los sensores de los nodos ESP (de la etapa anterior). |
 
@@ -83,7 +82,7 @@ Detalles que no se ven en el YAML:
 - **El disparador es el `ack` del PC, no el comando.** `pc_agente.py` publica
   `apagar:ok` recién *después* de que Windows aceptó el `shutdown`, así que la
   sirena no puede avisar de una cuenta que nunca arrancó. Y como escucha la
-  confirmación, da igual de dónde vino la orden: HomeDeck, panel o voz.
+  confirmación, da igual de dónde vino la orden: el HomeDeck o el panel.
 
 - **Probarla sin apagar nada.** El `ack` es un aviso, no una orden: publicarlo
   a mano dispara la sirena y no hay PC que se entere. Con el monitor encendido
@@ -298,7 +297,7 @@ Qué hace falta después de copiar, según lo que se tocó:
 | `automations.yaml` | *Herramientas para desarrolladores → YAML → Recargar automatizaciones* |
 | `scripts.yaml` | ídem, *Recargar scripts* |
 | `template:` en `configuration.yaml` | ídem, *Recargar plantillas* |
-| `http:`, `intent_script:`, `default_config:` | **reiniciar HA** (`sudo docker restart homeassistant`) |
+| `http:`, `default_config:` | **reiniciar HA** (`sudo docker restart homeassistant`) |
 
 Antes de reiniciar conviene validar, que avisa de un YAML roto sin dejar HA
 caído:

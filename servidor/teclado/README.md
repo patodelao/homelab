@@ -153,7 +153,7 @@ tocar nada más.
 ### Las pantallas se prenden y se apagan con el PC
 
 **Se prende con el PC**, lo prenda quien lo prenda: el HomeDeck, la tecla PC,
-HA, la voz o el botón del propio PC. Cuando el agente del PC aparece en el
+HA o el botón del propio PC. Cuando el agente del PC aparece en el
 broker (`labo/nodo/pc/estado` pasa a `online`), el puente le manda a la
 Samsung su código de solo prender (`prender_con_pc` en `[teles.samsung]`). Llega
 con el escritorio ya cargando. Si el PC vuelve tras un corte de red (y la
@@ -175,8 +175,8 @@ pantallas, y entonces se prende como antes.
 La Samsung es la pantalla del PC, y era lo único que quedaba prendido al
 apagarlo: seguía con "sin señal" hasta que su propio ahorro la apagaba a los
 15 minutos. El teclado vive al pie de ella y la apaga **2 segundos después de
-que se apaga el PC**, venga el apagado de donde venga (APG, HA, el HomeDeck,
-la voz o el menú de Windows): todos terminan en el Last Will del agente del
+que se apaga el PC**, venga el apagado de donde venga (APG, HA, el HomeDeck
+o el menú de Windows): todos terminan en el Last Will del agente del
 PC, que el puente escucha. Espera esos 2 s y mira de nuevo antes de emitir,
 así un agente que se reinicia o un corte de red de un segundo no la apagan.
 Vive en el puente y no en HA (`apagar_tras_pc` en `[teles.samsung]`), así anda

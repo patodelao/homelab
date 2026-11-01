@@ -15,7 +15,7 @@
  *     las que se pueden regular.
  *
  * El estado es el REAL, que vuelve por MQTT: la baldosa se tiñe del color de
- * la luz cuando está encendida, aunque el cambio venga de la voz, del celular
+ * la luz cuando está encendida, aunque el cambio venga del celular
  * o del interruptor de pared. Y mientras una orden no tiene eco lo dice
  * —"enviando", y "no llegó" si pasa el plazo— en vez de quedarse igual y dejar
  * la duda de si volver a tocar. Ver ha_luz_orden().

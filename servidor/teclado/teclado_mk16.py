@@ -61,7 +61,7 @@ Qué hace con eso:
   - Las pantallas se apagan solas 2 s después que el PC: eran lo único que
     quedaba prendido, hasta que su propio ahorro las apagaba a los 15 minutos.
     Y se prenden cuando el PC aparece, lo haya prendido quien lo haya
-    prendido (el HomeDeck, el teclado, HA, la voz o su propio botón), si el
+    prendido (el HomeDeck, el teclado, HA o su propio botón), si el
     switch HDMI está en ellas: el agente del PC dice qué pantallas ve.
   - Prender el PC desde el teclado deja, como el HomeDeck, el permiso firmado
     que pc/guardia.py pide para dejar la sesión abierta: entra al escritorio
@@ -1175,7 +1175,7 @@ class Puente:
         guardia del PC lo busca, y sin él bloquea la pantalla y pide el PIN. Lo
         firma con la misma clave que el HomeDeck (permiso-pc.key, al lado de
         este archivo, chmod 600), así que solo lo dan el HomeDeck y la tecla
-        PC: la voz, el panel de HA o el botón del PC siguen pidiendo el PIN.
+        PC: el panel de HA o el botón del PC siguen pidiendo el PIN.
         Vale 3 minutos y una sola vez, y se publica ANTES del paquete mágico."""
         try:
             clave = PERMISO.read_text(encoding="utf-8").strip()
@@ -1266,7 +1266,7 @@ class Puente:
 
     async def prender_teles_con_pc(self):
         """El PC se prendió. Las teles con prender_con_pc se prenden, venga el
-        encendido de donde venga: el HomeDeck y la voz piden el paquete mágico a
+        encendido de donde venga: el HomeDeck y el panel piden el paquete mágico a
         HA y no pasan por el teclado. Llega cuando aparece el agente, o sea con
         el escritorio ya cargando: la pantalla no hace falta antes.
 
