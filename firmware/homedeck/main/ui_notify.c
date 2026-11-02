@@ -48,6 +48,8 @@ static QueueHandle_t s_queue = NULL;
 static volatile uint32_t s_mostradas;
 static volatile notify_level_t s_ultimo_nivel;
 static volatile bool s_juego;       /* un juego al frente en el PC */
+static volatile bool s_foco;        /* un rato de trabajo del modo foco */
+static volatile uint32_t s_retenidos;   /* guardados sin mostrar por juego o foco */
 
 static lv_timer_t   *s_drain_timer = NULL;
 
@@ -374,8 +376,9 @@ void ui_notify_push(const char *source, notify_level_t level, const char *msg)
     /* Modo noche: no interrumpir. La notificación queda registrada (se lee
      * después en la tool Alertas) pero no se dibuja ni enciende la pantalla.
      * Las críticas pasan igual: para eso son críticas. */
-    if (level != NOTIFY_ALERT && (ui_power_quiet_now() || s_juego)) {
+    if (level != NOTIFY_ALERT && (ui_power_quiet_now() || s_juego || s_foco)) {
         ESP_LOGI(TAG, "En silencio: [%s] %s va solo al historial", it.source, it.msg);
+        if (s_juego || s_foco) s_retenidos++;
         return;
     }
 
@@ -392,6 +395,18 @@ void ui_notify_push(const char *source, notify_level_t level, const char *msg)
 void ui_notify_set_juego(bool on)
 {
     s_juego = on;
+}
+
+void ui_notify_set_foco(bool on)
+{
+    s_foco = on;
+}
+
+uint32_t ui_notify_retenidos_tomar(void)
+{
+    uint32_t n = s_retenidos;
+    s_retenidos = 0;
+    return n;
 }
 
 uint32_t ui_notify_mostradas(notify_level_t *ultimo)

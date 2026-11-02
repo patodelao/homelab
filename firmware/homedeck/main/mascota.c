@@ -37,6 +37,7 @@
 #include "esp_random.h"
 #include "nvs.h"
 
+#include "foco.h"
 #include "ha_service.h"
 #include "mqtt_hub.h"
 #include "qmi8658.h"
@@ -99,7 +100,7 @@ static const piel_t PIELES[] = {
 
 typedef enum {
     F_NEUTRA, F_CONTENTA, F_FELIZ, F_SORPRESA, F_MAREADA, F_SUENO,
-    F_DORMIDA, F_PREOCUPADA, F_PERDIDA, F_ALERTA, F_CURIOSA, F_N
+    F_DORMIDA, F_PREOCUPADA, F_PERDIDA, F_ALERTA, F_CURIOSA, F_CONCENTRADA, F_N
 } gesto_id_t;
 
 typedef enum {
@@ -133,6 +134,9 @@ static const gesto_t GESTO[F_N] = {
     [F_PERDIDA]    = { 12, 16, 0,  3, OJO_ABIERTO, BOCA_TRISTE,  true,  0, false, "?" },
     [F_ALERTA]     = { 16, 20, 0,  0, OJO_ABIERTO, BOCA_O,       true,  0, false, "!" },
     [F_CURIOSA]    = { 15, 19, 0, -5, OJO_ABIERTO, BOCA_SONRISA, false, 1, false, NULL },
+    /* El modo foco: los ojos entornados y mirando hacia abajo, como a un
+     * cuaderno, y la boca recta. Sin rubor: está en lo suyo. */
+    [F_CONCENTRADA] = { 14,  9, 0,  3, OJO_ABIERTO, BOCA_PLANA,   false, 0, false, NULL },
 };
 
 /* --- Las partes ----------------------------------------------------------- */
@@ -177,6 +181,7 @@ static bool s_sentir_ok;
 static uint32_t s_quieta_desde;
 static bool s_pantalla_dormida;
 static uint32_t s_avisos_vistos;
+static uint32_t s_festejo_hasta;      /* un festejo pendiente, válido hasta acá */
 
 static int s_piel = 1;                /* 0: sin mascota; 1..N_PIELES */
 static bool s_piel_leida;
@@ -252,6 +257,11 @@ static gesto_id_t calcular_animo(void)
      * avisa al celular. */
     ha_servidor_t sv;
     if (ha_servidor_get(&sv) && sv.online && sv.temp_c >= 70.0f) return F_PREOCUPADA;
+
+    /* El modo foco manda sobre la hora y las luces: trabajando de noche no
+     * tiene sueño, se concentra. */
+    if (foco_estado() == FOCO_TRABAJO) return F_CONCENTRADA;
+    if (foco_estado() == FOCO_PAUSA)   return F_CONTENTA;
 
     bool noche = false;
     time_t t = time(NULL);
@@ -510,6 +520,12 @@ static void tick_cb(lv_timer_t *tm)
         s_animo = calcular_animo();
     }
     avisos();
+    /* Después de avisos(): el aviso de fin del foco llega junto con el
+     * festejo, y su reacción (curiosa y feliz) lo pisaría. */
+    if (s_festejo_hasta) {
+        if (falta(s_festejo_hasta)) momento(F_FELIZ, 3500, F_CONTENTA, 2500);
+        s_festejo_hasta = 0;
+    }
     sentir();
 
     gesto_id_t id = gesto_actual();
@@ -660,6 +676,14 @@ void mascota_caricia(void)
     else                      momento(F_FELIZ, 2200, F_N, 0);
 }
 
+void mascota_festejar(void)
+{
+    /* Si no está a la vista (otra tool, la pantalla apagada), espera a que se
+     * la mire, pero no más de 5 min: después ya no se entiende por qué. */
+    s_festejo_hasta = ahora() + 5 * 60 * 1000;
+    if (!s_festejo_hasta) s_festejo_hasta = 1;
+}
+
 void mascota_buenas_noches(void)
 {
     if (!s_cara) return;
@@ -684,7 +708,7 @@ bool mascota_actuar(const char *gesto)
         [F_NEUTRA] = "neutra", [F_CONTENTA] = "contenta", [F_FELIZ] = "feliz",
         [F_SORPRESA] = "sorpresa", [F_MAREADA] = "mareada", [F_SUENO] = "sueno",
         [F_DORMIDA] = "dormida", [F_PREOCUPADA] = "preocupada", [F_PERDIDA] = "perdida",
-        [F_ALERTA] = "alerta", [F_CURIOSA] = "curiosa",
+        [F_ALERTA] = "alerta", [F_CURIOSA] = "curiosa", [F_CONCENTRADA] = "concentrada",
     };
     if (!s_cara || !gesto) return false;
     for (int i = 0; i < F_N; i++) {

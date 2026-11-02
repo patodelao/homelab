@@ -10,6 +10,7 @@
 #include "lvgl.h"
 
 #include "ui_theme.h"
+#include "foco.h"
 #include "ha_service.h"
 #include "mascota.h"
 #include "wifi_manager.h"
@@ -22,6 +23,7 @@ static lv_obj_t *s_anillo[HA_LUZ_COUNT];
 static lv_obj_t *s_pista;
 static lv_timer_t *s_timer;
 static uint32_t s_gen_vista;
+static int s_foco_visto;      /* estado y minutos del foco que muestra la línea */
 static bool s_con_mascota;
 
 /* Cada luz, si estaba prendida la ultima vez que se pinto el anillo: para que
@@ -209,7 +211,14 @@ static void pintar_casa(void)
     char buf[64];
     int n = ha_luces_encendidas();
 
-    if (!mqtt_hub_connected()) {
+    foco_estado_t foco = foco_estado();
+    if (foco != FOCO_NADA) {
+        /* El modo foco manda sobre las luces: es lo que importa mientras dura.
+         * Minutos redondeados para arriba: "1 min" hasta el final. */
+        int min = (int)((foco_restante_ms() + 59999) / 60000);
+        snprintf(buf, sizeof(buf), "%s %d min", foco == FOCO_TRABAJO ? "foco" : "pausa", min);
+        lv_obj_set_style_text_color(s_resumen, lv_color_hex(foco == FOCO_TRABAJO ? UI_INFO : UI_OK), 0);
+    } else if (!mqtt_hub_connected()) {
         snprintf(buf, sizeof(buf), "sin conexión");
         lv_obj_set_style_text_color(s_resumen, lv_color_hex(UI_ALERT), 0);
     } else if (n == 0) {
@@ -241,8 +250,12 @@ static void tick_cb(lv_timer_t *t)
     (void)t;
     pintar_hora();
     uint32_t g = ha_generacion();
-    if (g != s_gen_vista) {
+    /* El foco no sube la generación de la casa: se mira aparte, y se repinta
+     * cuando cambia el minuto que se muestra o cuando empieza o termina. */
+    int foco = foco_estado() * 1000 + (int)((foco_restante_ms() + 59999) / 60000);
+    if (g != s_gen_vista || foco != s_foco_visto) {
         s_gen_vista = g;
+        s_foco_visto = foco;
         pintar_casa();
     }
 }

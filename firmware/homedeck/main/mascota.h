@@ -31,6 +31,7 @@ void mascota_destruir(void);
 /* Gestos que le pasa la pantalla que la contiene. */
 void mascota_caricia(void);         /* un dedo que la recorre */
 void mascota_buenas_noches(void);   /* se acaban de apagar todas las luces */
+void mascota_festejar(void);        /* terminó un rato de foco (foco.c) */
 
 /* Algo pasó en ese punto del borde (en grados de LVGL: 0 a las 3, creciendo
  * en el sentido del reloj): lo mira un rato. La pantalla de reposo lo usa

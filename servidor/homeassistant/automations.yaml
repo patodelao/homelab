@@ -591,6 +591,61 @@
   mode: queued
   max: 3
 
+# --- Escritorio: el modo foco del HomeDeck -----------------------------------
+# El HomeDeck publica retenido en labo/estado/foco "trabajo", "pausa" o "nada"
+# (firmware/homedeck/main/foco.c), y la tira acompaña: azul trabajando, verde
+# en la pausa, y al terminar vuelve a como estaba.
+- id: foco_tira
+  alias: Escritorio - la tira LED acompaña el modo foco
+  description: >
+    La foto de "como estaba" se saca al empezar, y solo si no hay una: la pausa
+    no tiene que guardar el azul del trabajo como el estado de antes. Al
+    terminar se restaura y se borra, para que el proximo foco saque la suya.
+    La rampa del atardecer no la pisa: cede ante cualquier color que no sea
+    blanco.
+  triggers:
+  - trigger: mqtt
+    topic: labo/estado/foco
+  conditions:
+  - condition: template
+    value_template: "{{ states('light.tira_led') not in ['unavailable', 'unknown'] }}"
+  actions:
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: "{{ trigger.payload in ['trabajo', 'pausa'] }}"
+      sequence:
+      - if:
+        - condition: template
+          value_template: "{{ states.scene.tira_antes_del_foco is none }}"
+        then:
+        - action: scene.create
+          data:
+            scene_id: tira_antes_del_foco
+            snapshot_entities:
+            - light.tira_led
+      - action: light.turn_on
+        target:
+          entity_id: light.tira_led
+        data:
+          rgb_color: "{{ [60, 120, 255] if trigger.payload == 'trabajo' else [60, 220, 120] }}"
+          brightness_pct: 60
+    - conditions:
+      - condition: template
+        value_template: >
+          {{ trigger.payload == 'nada' and states.scene.tira_antes_del_foco is not none }}
+      sequence:
+      - action: scene.turn_on
+        continue_on_error: true
+        target:
+          entity_id: scene.tira_antes_del_foco
+      - action: scene.delete
+        continue_on_error: true
+        target:
+          entity_id: scene.tira_antes_del_foco
+  mode: queued
+  max: 3
+
 # --- PC de escritorio: al apagarlo, apagar la TV ----------------------------
 # Ya no vive aca: lo hace el puente del teclado MK-16 (servidor/teclado/), 2 s despues
 # de que el PC se desconecta, sin depender de HA. Ver [tele] apagar_tras_pc en

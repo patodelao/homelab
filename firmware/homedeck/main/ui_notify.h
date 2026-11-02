@@ -51,6 +51,14 @@ uint32_t ui_notify_mostradas(notify_level_t *ultimo);
  * del silencio manual, para no tocar el botón que maneja el usuario. */
 void ui_notify_set_juego(bool on);
 
+/* Lo mismo durante un rato de trabajo del modo foco (foco.c). */
+void ui_notify_set_foco(bool on);
+
+/* Cuántos avisos se guardaron sin mostrar por el juego o el foco desde la
+ * última vez que se preguntó, y vuelve a cero. El foco lo usa al llegar la
+ * pausa: "3 avisos mientras trabajabas". */
+uint32_t ui_notify_retenidos_tomar(void);
+
 /* --- Historial -------------------------------------------------------------
  *
  * Un toast dura unos segundos: si no estabas mirando la pantalla, se perdió.

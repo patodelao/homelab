@@ -31,6 +31,9 @@ afuera se entra por Tailscale, con cero puertos abiertos en el router.
   juego, la casa pasa a modo juego: la tira LED del escritorio se vuelve morada,
   y el HomeDeck muestra solo, en vivo, los FPS del juego y la CPU, la GPU y la
   temperatura del PC.
+- **Un temporizador de foco con compañía.** Eliges un rato de trabajo en el
+  HomeDeck: la mascota se concentra, los avisos que no urgen esperan, la tira
+  del escritorio se pone azul y después viene sola una pausa.
 - **Sigue andando cuando algo falla.** La lámpara del escritorio le responde al
   HomeDeck por ESP-NOW aunque estén caídos el router o el broker. El gesto de
   "apagar todo" va directo por MQTT, así que no necesita a Home Assistant.

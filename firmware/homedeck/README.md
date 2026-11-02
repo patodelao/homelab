@@ -25,6 +25,7 @@ que no quedó nada de eso: las herramientas de la casa.
 | **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. La lámpara se maneja **aunque no haya router ni broker** (ver *La lámpara sin router*). |
 | **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Con el PC encendido, tocar la ficha abre **Rendimiento**: el monitor de recursos, con los FPS. Con un juego al frente se abre solo (ver *El modo juego*). |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts del panel de HA. |
+| **Foco** | Un rato de trabajo y después una pausa, como un pomodoro: se elige cuánto con una rueda y el borde se vacía mientras corre. La mascota se concentra, los avisos esperan y la tira LED acompaña. Ver *El modo foco*. |
 | **Ajustes** | Pantalla (brillo, apagado, orientación, modo noche), Movimiento (despertar al mover, con la sensibilidad a prueba en vivo), Conexiones (mapa de enlaces, Wi-Fi) y Sistema (memoria, información, reiniciar). Ver abajo. |
 | **WiFi** | Elegir red y cargar la clave. También se llega desde *Ajustes → Conexiones*. |
 
@@ -388,6 +389,35 @@ puesto (empieza tras 6 s al frente, termina tras 20 s sin juego: un Alt-Tab no
 abre ni cierra nada). La tira LED la maneja HA con el mismo dato. Ver
 [`pc/README.md`](../../pc/README.md#el-modo-juego).
 
+## El modo foco
+
+La tool **Foco** es un temporizador de trabajo con pausa, como un pomodoro
+([`tool_foco.c`](main/tools/tool_foco.c)). La cuenta la lleva
+[`foco.c`](main/foco.c), no la pantalla: corre aunque se cierre la tool, se
+vaya a otra o se apague la pantalla.
+
+- **Se elige cuánto con una rueda**, como la del apagado del PC: 10, 15, 20,
+  25, 30, 45, 50, 60 o 90 min, 25 por defecto. Debajo dice la pausa que toca:
+  5 min hasta 30 de trabajo, 10 si fue más.
+- **Mientras corre**, el borde se vacía como un reloj de arena (azul trabajando,
+  verde en la pausa) y al centro va lo que falta. *Terminar* lo corta.
+- **La mascota se concentra** (ojos entornados mirando hacia abajo, como a un
+  cuaderno) y en la pausa está contenta. El reposo dice cuánto falta en la
+  línea de abajo: *foco 18 min*, *pausa 3 min*.
+- **Los avisos que no son críticos esperan**: van al historial, como en el modo
+  noche, y el aviso del fin dice cuántos hubo ("Pausa de 5 min. 2 avisos
+  esperaron"). Los críticos pasan igual.
+- **Al terminar el trabajo, la mascota festeja** y empieza sola la pausa. Al
+  terminar la pausa, un aviso, y listo.
+- **La tira LED acompaña**: el reloj publica retenido `labo/estado/foco`
+  (`trabajo`, `pausa` o `nada`) y HA la pone azul, verde, y al final como
+  estaba (automatización `foco_tira`, con `scene.create`).
+
+Si el reloj se reinicia a mitad de un rato, el foco se pierde y publica `nada`:
+la tira no queda de un color para siempre. La rueda va en la pantalla de la
+tool y no en una capa aparte, como la del apagado, así que no pasa sus gestos a
+la pantalla: arrastrarla hacia la derecha era el gesto de volver.
+
 ## El temporizador de apagado
 
 Tocar *Apagar PC* ya no abre un cartel de sí/no: abre un **dial**. Se arrastra
@@ -564,6 +594,7 @@ segundo:
 |---|---|
 | perdida (`?`, cejas, boca triste) | sin Wi-Fi o sin broker |
 | preocupada (cejas, sudor) | el servidor a 70 °C o más, el mismo umbral del monitor |
+| concentrada (ojos entornados mirando abajo, boca recta) | un rato de trabajo del modo foco; en su pausa, contenta. Manda sobre la hora: trabajando de noche no tiene sueño |
 | dormida (ojos `u u`, `z z Z`) | modo noche/silencio, o de 23 a 7 con todo apagado |
 | con sueño (ojos entrecerrados) | de 23 a 7 con algo prendido, o si no hay nadie en casa |
 | contenta (sonrisa grande) | hay luces prendidas |
@@ -580,6 +611,7 @@ Encima del ánimo van las **reacciones**, que duran unos segundos:
 | llega un aviso | lo mira, porque aparece arriba. Si es crítico, alarma con `!` |
 | se prende una luz | mira el arco de esa luz en el borde, contenta |
 | "apagar todo" | bosteza y se duerme |
+| termina un rato de foco | festeja: ojos `^ ^`, sonrisa grande y rubor. Si no está a la vista, festeja cuando se la mira, hasta 5 min después |
 
 Y siempre parpadea (cada 2 a 6 s, a veces doble), mira a los costados y
 respira (1 px arriba y abajo cada 4 s; dormida, más hondo).

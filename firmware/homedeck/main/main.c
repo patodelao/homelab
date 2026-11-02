@@ -28,6 +28,7 @@
 #include "ui_home.h"
 #include "ui_menu.h"
 #include "modo_juego.h"
+#include "foco.h"
 #include "ui_notify.h"
 #include "ui_power.h"
 #include "ui_rotacion.h"
@@ -155,6 +156,7 @@ void app_main(void)
         ui_power_init();                    /* apagar pantalla + gesto     */
         create_main_menu();
         modo_juego_init();                  /* juego en el PC -> Rendimiento */
+        foco_init();                        /* el modo foco                */
         bsp_lvgl_unlock();
     }
 

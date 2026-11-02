@@ -9,6 +9,7 @@
 extern const tool_t tool_casa;      /* la casa y el servidor       */
 extern const tool_t tool_luces;     /* control de las luces        */
 extern const tool_t tool_escenas;   /* escenas de Home Assistant   */
+extern const tool_t tool_foco;      /* trabajo y pausa, con la mascota */
 extern const tool_t tool_pc;        /* apagar el PC de escritorio  */
 extern const tool_t tool_ajustes;   /* pantalla, movimiento, red, sistema */
 extern const tool_t tool_wifi;      /* elegir red WiFi             */
@@ -20,6 +21,7 @@ const tool_t *const g_tools[] = {
     &tool_casa,
     &tool_luces,
     &tool_escenas,
+    &tool_foco,
     &tool_pc,
     &tool_ajustes,
     &tool_wifi,

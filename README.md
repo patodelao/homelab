@@ -29,6 +29,9 @@ Tailscale, and the router has zero ports open.
   or scheduled to shut down. When a game starts, the house switches to game
   mode: the desk LED strip turns purple, and the HomeDeck opens a live view of
   the game's FPS and the PC's CPU, GPU and temperature by itself.
+- **A focus timer with company.** Pick a work session on the HomeDeck: the
+  mascot concentrates, non-urgent alerts wait, the desk strip turns blue, and a
+  break follows on its own.
 - **Keeps working when parts fail.** The desk lamp answers the HomeDeck over
   ESP-NOW even with the router or the broker down. The "all lights off" gesture
   goes straight to MQTT, so it doesn't need Home Assistant.
