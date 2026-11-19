@@ -31,3 +31,6 @@ privado/
 
 # Datos de la casa (red, MAC, pendientes): solo en local
 privado/
+
+# Logs locales
+*.log
