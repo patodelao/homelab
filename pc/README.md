@@ -276,11 +276,12 @@ se falsifica con un comando.
   estando sentado frente a él ve el escritorio un momento.
 - **La contraseña guardada.** El secreto LSA protege contra quien mira el
   registro, **no** contra quien se lleva el disco: sin BitLocker (hoy está
-  apagado) se descifra desde otro sistema en minutos. Es la clave de la cuenta
-  de la universidad, con su correo y su OneDrive. Activar BitLocker cierra eso;
-  su clave de recuperación queda respaldada en la cuenta USM.
-- **Si cambias la contraseña de la USM**, el inicio automático falla y aparece
-  la pantalla de login de siempre. Vuelve a correr el instalador.
+  apagado) se descifra desde otro sistema en minutos. Desde el 20-11-2026 es
+  la de una cuenta local (antes era la de la universidad, con su correo y su
+  OneDrive). Activar BitLocker cierra eso; con una cuenta local la clave de
+  recuperación no se respalda sola en ninguna parte, hay que guardarla aparte.
+- **Si cambias la contraseña de la cuenta**, el inicio automático falla y
+  aparece la pantalla de login de siempre. Vuelve a correr el instalador.
 - **El HomeDeck no tiene PIN**: quien lo toque puede entrar al PC. Lo mismo
   la tecla PC del teclado, desde el 14-10-2026.
 - **Las tres copias de la clave tienen que ser la misma.** Del 30-09 al
@@ -306,7 +307,10 @@ se falsifica con un comando.
 
 Requisito: *Configuración → Cuentas → Opciones de inicio de sesión → "Requerir
 el inicio de sesión con Windows Hello"* **desactivado**. Con eso activo Windows
-ignora el inicio automático, y el instalador se niega a seguir.
+ignora el inicio automático, y el instalador se niega a seguir. Con una cuenta
+local Configuración no deja cambiarlo; es `DevicePasswordLessBuildVersion` en
+`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device`, que
+tiene que quedar en `0` (el instalador muestra el comando).
 
 Antes tiene que estar instalado el agente (`instalar.ps1`: deja `pc_agente.py` y
 `mqtt.env` en `%LOCALAPPDATA%\homelab`). El instalador copia `guardia.py` desde
@@ -319,8 +323,10 @@ y al `secrets.h` del HomeDeck. En PowerShell **como administrador**, desde
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1
 ```
 
-Pide la contraseña de la cuenta (no el PIN) dos veces y no la muestra ni la
-deja en el registro. `-Deshacer` borra el secreto, apaga el inicio automático y
+Sirve con una cuenta local (usuario y nombre del equipo) o con una de Entra ID
+(UPN y `AzureAD`), y antes de pedir nada muestra cuál va a configurar. Pide la
+contraseña de la cuenta (no el PIN) dos veces y no la muestra ni la deja en el
+registro. `-Deshacer` borra el secreto, apaga el inicio automático y
 quita la tarea. Lo que hizo queda en `instalar-inicio.log` y lo que decide el
 guardia en `agente.log`:
 

@@ -126,7 +126,7 @@ Comprueba tres cosas en orden y dice cuál falla. Usa el comando `probar`, que
 Sólo si querés que el PC entre solo a la sesión al encenderlo desde el reloj.
 
 Antes de correr el instalador, poné la clave del paso 3 en su lugar, para que
-**no genere una nueva**:
+**no genere una nueva** (si usaste el atajo del paso 3 ya está: saltate esto):
 
 ```powershell
 $dir = "$env:LOCALAPPDATA\homelab"
@@ -134,12 +134,36 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 Set-Content -Path "$dir\permiso.key" -Value "<la-clave-del-paso-3>" -NoNewline
 ```
 
-Y recién ahí:
+Desactivá *Configuración → Cuentas → Opciones de inicio de sesión → "Requerir
+el inicio de sesión con Windows Hello"* (el PIN sigue funcionando). Un Windows
+recién instalado lo trae activado, y con eso Windows ignora el inicio
+automático; el instalador se niega a seguir. Para comprobarlo, esto tiene que
+dar `0`:
+
+```powershell
+(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device').DevicePasswordLessBuildVersion
+```
+
+Con una **cuenta local**, Configuración no deja desactivarlo: el interruptor
+es el de "solo cuentas Microsoft" (pasó el 20-11-2026). Es el mismo valor, así
+que se cambia directo en el registro, en la PowerShell de administrador del
+paso siguiente (para volver atrás, `-Value 2`):
+
+```
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device' -Name DevicePasswordLessBuildVersion -Value 0
+```
+
+Y recién ahí, en una PowerShell **como administrador** (al revés que el paso 4,
+y nunca desde la terminal de la app de Claude):
 
 ```powershell
 cd $env:USERPROFILE\repos\homelab\pc
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1
 ```
+
+Antes de pedir la contraseña muestra la cuenta que va a configurar: con una
+cuenta local es `EQUIPO\usuario`; con la de la universidad (Entra ID), el
+correo. La contraseña es la de esa cuenta, no el PIN.
 
 Si dice *"permiso.key ya existía: se usa esa"*, quedó bien. Si dice *"Clave del
 permiso NUEVA"*, la pusiste tarde: hay que llevar la nueva al servidor y al

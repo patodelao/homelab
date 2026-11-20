@@ -146,10 +146,17 @@ if ((Read-Host '¿Es el PC de escritorio y quieres seguir? (s/N)') -notmatch '^[
 }
 
 # Con "Requerir Windows Hello" activo, Windows ignora el inicio automático.
-$hello = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device' -ErrorAction SilentlyContinue).DevicePasswordLessBuildVersion
+# El interruptor de Configuración es el de "solo cuentas Microsoft", y con una
+# cuenta local no deja cambiarlo (20-11-2026, Windows 11 recien instalado). Es
+# el mismo valor del registro: se cambia a mano, no lo toca este script.
+$hkHello = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
+$hello = (Get-ItemProperty $hkHello -ErrorAction SilentlyContinue).DevicePasswordLessBuildVersion
 if ($hello -eq 2) {
     Salir ('Sigue activo "Requerir el inicio de sesión con Windows Hello". Desactívalo en ' +
-           'Configuración > Cuentas > Opciones de inicio de sesión y vuelve a correr esto.')
+           'Configuración > Cuentas > Opciones de inicio de sesión. Si ahí no se puede ' +
+           '(pasa con cuentas locales), en esta misma consola de administrador:' + "`n`n" +
+           "    Set-ItemProperty '$hkHello' -Name DevicePasswordLessBuildVersion -Value 0" + "`n`n" +
+           'y vuelve a correr esto. El PIN sigue funcionando igual.')
 }
 
 foreach ($f in 'pc_agente.py', 'mqtt.env') {
@@ -183,11 +190,34 @@ $lnk = Get-ChildItem ([Environment]::GetFolderPath('Startup')) -Filter 'HomeLab*
 if (-not $lnk) { Salir 'No encuentro el acceso directo del agente en Inicio (instalar.ps1).' }
 $pythonw = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk.FullName).TargetPath
 
+# --- la cuenta -----------------------------------------------------------------
+# Winlogon necesita usuario y dominio tal como los espera cada tipo de cuenta:
+#   Entra ID (la de la universidad): usuario = UPN,        dominio = AzureAD
+#   local:                           usuario = nombre SAM, dominio = el equipo
+# Hasta el 20-11-2026 el PC usaba la de Entra ID; el Windows 11 nuevo quedo con
+# una cuenta local, y ahi "whoami /upn" falla y el script moria sin explicar.
+# El SID dice cual es sin depender de whoami: los de Entra ID son S-1-12-1-*.
+# Las cuentas Microsoft (outlook/hotmail) no estan probadas: mejor no adivinar.
+$sid = $yo.User.Value
+if ($sid -like 'S-1-12-1-*') {
+    $usuario = "$(whoami /upn)".Trim()
+    $dominio = 'AzureAD'
+} else {
+    $cuenta = Get-LocalUser -SID $sid -ErrorAction SilentlyContinue
+    if (-not $cuenta -or "$($cuenta.PrincipalSource)" -ne 'Local') {
+        Salir ("No sé configurar el inicio automático para $($yo.Name) " +
+               "(tipo: $(if ($cuenta) { $cuenta.PrincipalSource } else { 'desconocido' })). " +
+               'Sirve con una cuenta local o una de Entra ID. No se tocó nada.')
+    }
+    $usuario = $cuenta.Name
+    $dominio = $env:COMPUTERNAME
+}
+if (-not $usuario) { Salir 'No pude averiguar el nombre de la cuenta. No se tocó nada.' }
+
 # --- la contraseña -------------------------------------------------------------
-# Cuenta de Entra ID (la de la universidad): usuario = UPN, dominio = AzureAD.
-$upn = (whoami /upn).Trim()
 Write-Host ''
-Write-Host "Contraseña de $upn (la de la cuenta, NO el PIN):"
+Write-Host "Cuenta: $dominio\$usuario"
+Write-Host 'Contraseña de la cuenta (NO el PIN):'
 $c1 = Read-Host 'Contraseña' -AsSecureString
 $c2 = Read-Host 'Repítela' -AsSecureString
 $b1 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($c1)
@@ -205,8 +235,8 @@ try {
 Write-Host 'Contraseña guardada como secreto LSA.'
 
 # --- inicio automático ------------------------------------------------------------
-Set-ItemProperty $wl -Name DefaultUserName   -Value $upn
-Set-ItemProperty $wl -Name DefaultDomainName -Value 'AzureAD'
+Set-ItemProperty $wl -Name DefaultUserName   -Value $usuario
+Set-ItemProperty $wl -Name DefaultDomainName -Value $dominio
 Set-ItemProperty $wl -Name AutoAdminLogon    -Value '1'
 # Nunca en texto plano, y sin contador que lo apague solo.
 Remove-ItemProperty $wl -Name DefaultPassword -ErrorAction SilentlyContinue
