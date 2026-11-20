@@ -1,7 +1,7 @@
 # obsidian/ — la bóveda sincronizada (Self-hosted LiveSync)
 
-Las bóvedas de Obsidian se sincronizan en tiempo real entre el PC, el celular
-y la tablet con el plugin **Self-hosted LiveSync**, contra un **CouchDB
+Las bóvedas de Obsidian se sincronizan en tiempo real entre el PC, el
+notebook, el celular y la tablet con el plugin **Self-hosted LiveSync**, contra un **CouchDB
 propio** en el servidor. El plugin cifra todo antes de subirlo, así que el
 servidor guarda bloques que no puede leer.
 
@@ -11,7 +11,8 @@ servidor guarda bloques que no puede leer.
 | URL para Obsidian | **`https://homelab.<tailnet>.ts.net:6984`**, solo dentro de la tailnet |
 | Usuario | `obsidian`. La clave vive solo en el servidor: `ssh homelab cat homelab/obsidian/couchdb.env` |
 | Bóvedas → bases | `Memoria de Título` → **`memoria`** · `homelab` → **`homelab`**. Una base por bóveda |
-| En el PC | `%USERPROFILE%\Documents\Obsidian\<bóveda>`. Fuera de Google Drive y OneDrive |
+| En el PC (Windows) | `%USERPROFILE%\Documents\Obsidian\<bóveda>`. Fuera de Google Drive y OneDrive |
+| En el notebook (Ubuntu) | `~/Documentos/Obsidian/<bóveda>`. Obsidian por Flatpak, dispositivo secundario |
 | Plugin | 1.0.33 (02-10-2026) |
 | Cifrado | E2EE + nombres de archivo ofuscados, en el plugin |
 
@@ -242,6 +243,10 @@ verdad. Los demás la bajan del servidor.
   salvo que se active *Customization sync*.
 - El setup URI es el mismo del celular y no vence. En escritorio, el modo
   LiveSync funciona todo el rato mientras Obsidian esté abierto.
+- **En Ubuntu** (el notebook): Obsidian va por Flatpak (`md.obsidian.Obsidian`),
+  que ya puede leer `~`, y las bóvedas en `~/Documentos/Obsidian`. El URI
+  llega por Taildrop con `tailscale file get ~/Descargas`. Hace falta
+  `sudo tailscale set --operator=$USER` una vez para no tener que usar sudo.
 
 ## Pendiente
 
