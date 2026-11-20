@@ -11,7 +11,7 @@ para trabajar.
 |---|---|---|
 | **Servidor** | Mac mini, Debian 13, usuario `macmini`, IP fija `192.168.1.104` | `ssh homelab` (solo clave, `~/.ssh/id_ed25519_homelab`) |
 | **Notebook** | Este Ubuntu: desde aquí se desarrolla. Repos en `~/repos` | local |
-| **PC gamer** | Windows 10 (pronto 11). Corre `pc/pc_agente.py` | no hay ssh: se instala con `pc/instalar.ps1` |
+| **PC gamer** | Windows 11 (desde el 20-11-2026). Corre `pc/pc_agente.py`; repo en `%USERPROFILE%\repos\homelab` | no hay ssh: se instala con `pc/instalar.ps1` (sin admin); tras formatear, `pc/RECUPERAR.md` |
 | **RetroPie** | Raspberry Pi, solo consola | `ssh retropie` (`retropie.local`) |
 
 ## Trabajar en el servidor

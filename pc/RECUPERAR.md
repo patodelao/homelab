@@ -46,10 +46,11 @@ primer instalador alcanza.
 ## Paso 1 — Python
 
 ```powershell
-winget install Python.Python.3.12
+winget install Python.Python.3.14 Python.Launcher
 ```
 
 Cerrá y abrí la terminal para que tome el PATH. Comprobá con `py --version`.
+Probado el 20-11-2026 en Windows 11 25H2 con Python 3.14 y paho-mqtt 2.2.0.
 
 ## Paso 2 — El repo
 
@@ -63,6 +64,14 @@ git clone https://github.com/patodelao/homelab.git
 ## Paso 3 — Las dos claves
 
 Son lo único que no está en el repo, a propósito: son secretos.
+
+> **Atajo si respaldaste el PC antes de formatear.** Si el respaldo local
+> incluye la carpeta `%LOCALAPPDATA%\homelab` del Windows anterior, copiá sus
+> dos archivos (`mqtt.env` y `permiso.key`) a esa misma carpeta en el Windows
+> nuevo **antes** del paso 4. El instalador los ve, no pide nada, y el paso 5
+> reusa la clave del permiso (no hay que regrabar el HomeDeck). Así se
+> recuperó el PC al pasar a Windows 11. Si no tenés ese respaldo, seguí con lo
+> de abajo.
 
 **La del broker.** Es la del usuario `fleet`. La tenés en el `secrets.h` del
 HomeDeck (en la máquina donde compilás el firmware, `MQTT_PASS`) o en Home
@@ -89,12 +98,19 @@ cd $env:USERPROFILE\repos\homelab\pc
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
 ```
 
+Correlo **sin administrador**: el acceso directo de inicio, el registro y el
+agente son del usuario, y un agente lanzado desde una consola de administrador
+queda corriendo con esos permisos hasta el próximo reinicio.
+
 Va a preguntar dos cosas:
 
 - **Si ésta es la máquina correcta.** Tiene que decir el nombre del PC de
   escritorio. Esa pregunta existe porque el instalador se corrió una vez en el
-  equipo equivocado y apagó el que no era.
-- **El usuario y la clave del broker**: `fleet` y la del paso 3.
+  equipo equivocado y apagó el que no era. Ojo: al formatear, Windows le pone
+  un nombre nuevo al equipo (`DESKTOP-XXXXXXX`), así que el que muestra no va a
+  ser el de antes. Lo que importa es que sea el PC de escritorio.
+- **El usuario y la clave del broker**: `fleet` y la del paso 3. (No los
+  pide si ya están guardados, por ejemplo si usaste el atajo del paso 3.)
 
 Con esto ya funcionan la presencia y el apagado desde el reloj. Verificá:
 
