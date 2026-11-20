@@ -212,8 +212,7 @@ homelab/
 │   ├── obsidian/        CouchDB para sincronizar Obsidian por Tailscale
 │   └── systemd/  ssh/   Unidades de servicio, SSH, scripts de respaldo y restauración
 ├── pc/                  Agente de Windows
-├── docs/                Arquitectura e imágenes
-└── archivo/             Retirado: nodo ESP32-CAM, consola RetroPie, notas viejas
+└── docs/                Arquitectura e imágenes
 ```
 
 ## Documentación

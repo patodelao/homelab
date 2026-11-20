@@ -411,7 +411,7 @@ anillo, y avisa "No se pudo cancelar". Antes no procesaba ese ack y lo
 terminaba mostrando como "El PC no contestó", que era justo al revés —el PC
 contestaba, y contestaba que no podía—. Ese malentendido es el que hizo creer
 durante una semana que había un cancelar roto; el detalle está en
-[`../RETOMAR-EN-EL-PC.md`](../archivo/RETOMAR-EN-EL-PC.md).
+`archivo/RETOMAR-EN-EL-PC.md`, en el historial de git (`git log --all -- archivo/`).
 
 No es paranoia: el HomeDeck es una pantalla táctil que vive sobre el escritorio,
 y un roce no puede costarte lo que estabas haciendo.

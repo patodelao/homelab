@@ -176,4 +176,5 @@ etapa se retiraron. De ahí salieron:
 - el **agente del PC**, que empezó avisando si el PC estaba encendido y hoy lo
   enciende, lo apaga, lo bloquea y mide sus recursos.
 
-Lo que se retiró está en [`archivo/`](../archivo).
+Lo que se retiró (nodo ESP32-CAM, la Pi como servidor, notas viejas) se borró
+el 20-11-2026 y queda en el historial de git: `git log --all -- archivo/`.

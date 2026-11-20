@@ -42,10 +42,10 @@ systemctl daemon-reload
 usermod -aG docker $U
 
 echo "== 4. arrancar servicios =="
-for s in homelab-push homelab-tuya homelab-logger homelab-monitor homelab-gallery homelab-cam homelab-led; do
+for s in homelab-push homelab-tuya homelab-logger homelab-monitor homelab-led; do
     systemctl enable --now $s.service >/dev/null 2>&1 || echo "  (fallo al activar $s)"
 done
 sleep 8
-for s in mosquitto homelab-push homelab-tuya homelab-logger homelab-monitor homelab-gallery homelab-cam homelab-led; do
+for s in mosquitto homelab-push homelab-tuya homelab-logger homelab-monitor homelab-led; do
     printf "  %-18s %s\n" $s "$(systemctl is-active $s)"
 done
