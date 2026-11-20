@@ -12,7 +12,7 @@ la confirmación en la pantalla.
 | | |
 |---|---|
 | Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06**, receptor y LED **infrarrojos** |
-| Firmware | en el proyecto de KiCad: `Documents\KiCad\teclado custom\firmware\mk16_v2` (v2.7.0, en git). La mascota se elige al compilar: amebas o capibara. Se flashea desde el servidor ([`flashear_mk16.sh`](flashear_mk16.sh)) |
+| Firmware | en `~/repos/teclado-mk16/firmware/mk16_v2` (repo [teclado-mk16](https://github.com/patodelao/teclado-mk16), v2.7.0, en git). La mascota se elige al compilar: amebas o capibara. Se flashea desde el servidor ([`flashear_mk16.sh`](flashear_mk16.sh)) |
 | Se conecta a | el Mac mini: por **USB** (`/dev/serial/by-id/usb-1a86_USB2.0-Serial-if00-port0`, el CH340 del Uno) y, sin el cable, por **RFCOMM** (el "puerto serie" del HC-06) |
 | Puente | [`teclado_mk16.py`](teclado_mk16.py) → servicio `homelab-teclado` |
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |

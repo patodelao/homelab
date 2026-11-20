@@ -23,7 +23,7 @@ from PIL import Image
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SALIDA_C = os.path.join(AQUI, "..", "main", "mascotas")
 SALIDA_PNG = os.path.join(AQUI, "png")
-INKSCAPE = os.environ.get("INKSCAPE", r"C:\Program Files\Inkscape\bin\inkscape.exe")
+INKSCAPE = os.environ.get("INKSCAPE", "inkscape")   # el del PATH (/usr/bin/inkscape)
 ANCHO, ALTO = 200, 136   # CARA_W x CARA_H de mascota.c
 
 

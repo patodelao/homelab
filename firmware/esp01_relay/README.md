@@ -201,15 +201,16 @@ pio device monitor -e prueba
      no estorba, y así no depende de sacarlo justo a tiempo.
 
    ```bash
-   pio run -e esp01s -t upload --upload-port COM7
+   pio run -e esp01s -t upload --upload-port /dev/ttyUSB0
    ```
 
    Al terminar, saca el puente y aprieta reset.
 
 Gotchas reales (20-10-2026):
 
-- **El puerto cambia de número** al re-enchufar el adaptador (salió como COM10
-  y como COM7). Míralo en el Administrador de dispositivos: *USB-SERIAL CH340*.
+- **El puerto cambia de número** al re-enchufar el adaptador (`/dev/ttyUSB0`,
+  `/dev/ttyUSB1`…). Míralo con `ls /dev/ttyUSB*` o, para confirmar que es el
+  CH340, `sudo dmesg | tail` justo después de enchufarlo.
 - **`Failed to connect … Timed out waiting for packet header`**: no está en modo
   flasheo, porque el puente no hizo contacto al arrancar. Se confirma escuchando
   el puerto: en modo flasheo el chip **no imprime nada**; si sigue escribiendo,

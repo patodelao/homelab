@@ -5,10 +5,10 @@ graficar_sensores.py — Lee los CSV del logger y hace UN grafico por sensor.
 Cada grafico: titulo legible ("Suelo Pieza"), unidad en el eje Y y el tiempo en
 el eje X. Se guardan como PNG (listos para imprimir) en la subcarpeta 'graficos'.
 
-Uso (con el launcher py, que es el Python real de la PC):
-  py graficar_sensores.py                # todos los CSV de ~/Documents/homelab-logs
-  py graficar_sensores.py archivo.csv    # solo ese archivo
-  py graficar_sensores.py C:/ruta/carpeta   # todos los CSV de esa carpeta
+Uso:
+  python3 graficar_sensores.py                 # todos los CSV de ~/Documentos/homelab-logs
+  python3 graficar_sensores.py archivo.csv     # solo ese archivo
+  python3 graficar_sensores.py ~/ruta/carpeta  # todos los CSV de esa carpeta
 
 Combina varios dias si hay varios CSV: asi ves de minutos a dias en un mismo
 grafico. Solo necesita matplotlib (no pandas).
@@ -25,7 +25,7 @@ matplotlib.use("Agg")          # sin ventana: solo guarda PNG
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 
-DEFAULT_DIR = os.path.expanduser("~/Documents/homelab-logs")
+DEFAULT_DIR = os.path.expanduser("~/Documentos/homelab-logs")
 
 # --- Nombres y unidades (mismos criterios que el firmware) -------------------
 NODOS = {"pieza": "Pieza", "refri": "Refri", "pi": "RetroPi",
