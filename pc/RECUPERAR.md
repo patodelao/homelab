@@ -55,7 +55,8 @@ Cerrá y abrí la terminal para que tome el PATH. Comprobá con `py --version`.
 
 ```powershell
 winget install Git.Git
-cd $env:USERPROFILE\Documents
+New-Item -ItemType Directory -Force $env:USERPROFILE\repos | Out-Null
+cd $env:USERPROFILE\repos
 git clone https://github.com/patodelao/homelab.git
 ```
 
@@ -84,7 +85,7 @@ Guardala, la vas a necesitar en el paso 5.
 ## Paso 4 — El agente
 
 ```powershell
-cd $env:USERPROFILE\Documents\homelab\pc
+cd $env:USERPROFILE\repos\homelab\pc
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
 ```
 
@@ -120,7 +121,7 @@ Set-Content -Path "$dir\permiso.key" -Value "<la-clave-del-paso-3>" -NoNewline
 Y recién ahí:
 
 ```powershell
-cd $env:USERPROFILE\Documents\homelab\pc
+cd $env:USERPROFILE\repos\homelab\pc
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1
 ```
 
