@@ -139,7 +139,7 @@ locales de Tuya viven **solo en el Mac**: `~/homelab/tuya*.env` (chmod 600) y
 `~/devices.json`. Para sumar un dispositivo:
 [`tuya/AGREGAR-AMPOLLETA.txt`](tuya/AGREGAR-AMPOLLETA.txt).
 
-Si el Mac cambia de IP: actualizar `HostName` en `%USERPROFILE%\.ssh\config`,
+Si el Mac cambia de IP: actualizar `HostName` en `~/.ssh/config`,
 limpiar la huella vieja con `ssh-keygen -R <ip>`, y recordar que el firmware de
 los nodos ESP y `pc/pc_agente.py` llevan la IP del broker fija.
 

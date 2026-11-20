@@ -118,19 +118,16 @@ cómo está y le manda eso mismo como orden.
 
 ## Compilar
 
-Ojo con el entorno en Windows: `export.ps1` toma un Python equivocado si no se
-fija antes `IDF_TOOLS_PATH`.
+Con ESP-IDF 5.3.2 en `~/esp/v5.3.2/esp-idf` (las herramientas quedan en
+`~/.espressif`):
 
-```powershell
-$env:IDF_TOOLS_PATH="$env:USERPROFILE/.espressif"
-$env:PATH="$env:USERPROFILE/.espressif/python_env/idf5.3_py3.12_env/Scripts;" + $env:PATH
-. "$env:USERPROFILE/esp/v5.3.2/esp-idf/export.ps1"
+```bash
+. ~/esp/v5.3.2/esp-idf/export.sh    # o el alias: get_idf
 idf.py build
 ```
 
-Tiene que ser el entorno de `.espressif` (Python 3.12): con ese se configuró
-`build/`. Con el de `%USERPROFILE%/Espressif` (3.11), `idf.py` se niega y pide
-`fullclean`.
+Si `build/` viene de otro equipo o de otro Python, `idf.py` se niega y pide
+`idf.py fullclean`: es lo esperado, no un error del proyecto.
 
 - **El target va fijo en `sdkconfig.defaults`** (`CONFIG_IDF_TARGET="esp32s3"`).
   Sin eso, un checkout nuevo genera un `sdkconfig` para `esp32` normal y el link

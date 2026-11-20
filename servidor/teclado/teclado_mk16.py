@@ -2,7 +2,7 @@
 """
 teclado_mk16.py — puente Bluetooth <-> MQTT del teclado MK-16.
 
-El MK-16 (Arduino Uno + HC-06, firmware en el proyecto de KiCad) vive en la
+El MK-16 (Arduino Uno + HC-06, firmware en el repo teclado-mk16) vive en la
 misma pieza que el servidor, así que le habla DIRECTO al Mac mini: por el
 cable USB si está enchufado (115200, sin líneas perdidas), y si no, por
 Bluetooth clásico: RFCOMM, el "puerto serie" del HC-06. Sin PC de por medio y
