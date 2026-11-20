@@ -1,7 +1,9 @@
 # LiveSync desde cero
 
 > Paso a paso para dejar Obsidian sincronizando en un **PC recién formateado**
-> (o uno nuevo) y, si hace falta, para rearmar el CouchDB del servidor. Las
+> (o uno nuevo) y, si hace falta, para rearmar el CouchDB del servidor. Cada
+> paso del equipo va en dos versiones: **Windows** (el PC gamer) y **Ubuntu**
+> (el notebook). Las
 > direcciones y rutas son las reales y no cambian. El *por qué* de cada cosa
 > está en el [`README.md`](README.md). Esto es solo el *qué hacer*.
 
@@ -14,10 +16,11 @@
 | URL para Obsidian | `https://homelab.<tailnet>.ts.net:6984`, sin `/` al final |
 | Usuario de CouchDB | `obsidian` |
 | Clave de CouchDB | `ssh homelab cat homelab/obsidian/couchdb.env` → `COUCHDB_PASSWORD` |
-| Bóvedas en el PC | `%USERPROFILE%\Documents\Obsidian\Memoria de Título` y `...\Obsidian\homelab` |
+| Bóvedas en el PC (Windows) | `%USERPROFILE%\Documents\Obsidian\Memoria de Título` y `...\Obsidian\homelab` |
+| Bóvedas en el notebook (Ubuntu) | `~/Documentos/Obsidian/Memoria de Título` y `~/Documentos/Obsidian/homelab` |
 | Bases | `Memoria de Título` → `memoria` · `homelab` → `homelab` |
 | Cifrado | E2EE (V2) + *Obfuscate Properties*, iguales en todos los aparatos |
-| Tailnet | `homelab`, el PC, el notebook y el celular |
+| Tailnet | `homelab`, el PC, el notebook (Ubuntu) y el celular |
 
 ## Antes de empezar: qué caso es
 
@@ -34,6 +37,10 @@ Para saber si el servidor está bien, desde cualquier aparato de la tailnet:
 
 ```powershell
 try { Invoke-WebRequest https://homelab.<tailnet>.ts.net:6984/_up -UseBasicParsing -TimeoutSec 10 } catch { "HTTP " + [int]$_.Exception.Response.StatusCode }
+```
+
+```bash
+curl -s -o /dev/null -w 'HTTP %{http_code}\n' -m 10 https://homelab.<tailnet>.ts.net:6984/_up   # Ubuntu
 ```
 
 - **`HTTP 401`**: CouchDB está vivo y pide clave. La Parte 1 no hace falta.
@@ -112,18 +119,25 @@ sudo tailscale serve status          # https://homelab.<tailnet>.ts.net:6984 (ta
 docker ps --filter name=couchdb      # couchdb-livesync ... (healthy)
 ```
 
-Y desde el PC, el `Invoke-WebRequest` de arriba tiene que dar `HTTP 401`.
+Y desde el PC, el `Invoke-WebRequest` (o el `curl`) de arriba tiene que dar `HTTP 401`.
 
 Con el CouchDB recién creado no hay bases. Las sube la **Parte 2, caso B**.
 
 ---
 
-## Parte 2: el PC
+## Parte 2: el PC (Windows) o el notebook (Ubuntu)
 
 ### 2.1 Tailscale
 
 ```powershell
 winget install Tailscale.Tailscale
+```
+
+En **Ubuntu** (paquete `tailscale` del repo oficial de Tailscale):
+
+```bash
+sudo tailscale up                    # abre el login en el navegador
+sudo tailscale set --operator=$USER  # para usar Taildrop sin sudo
 ```
 
 Iniciar sesión con la cuenta de siempre. Comprobar:
@@ -132,7 +146,7 @@ Iniciar sesión con la cuenta de siempre. Comprobar:
 tailscale status        # tiene que aparecer homelab
 ```
 
-Y el `Invoke-WebRequest` de arriba tiene que dar `HTTP 401`.
+Y el `Invoke-WebRequest` (o el `curl`) de arriba tiene que dar `HTTP 401`.
 
 ### 2.2 Obsidian
 
@@ -140,9 +154,23 @@ Y el `Invoke-WebRequest` de arriba tiene que dar `HTTP 401`.
 winget install Obsidian.Obsidian
 ```
 
+En **Ubuntu**, con Flatpak. Ya trae permiso sobre `~` entero, así que ve
+`~/Documentos` sin tocar nada:
+
+```bash
+flatpak install flathub md.obsidian.Obsidian
+```
+
 ### 2.3 Las carpetas, fuera de cualquier nube
 
-Antes de crear nada, revisar que *Documentos* no esté en OneDrive:
+En **Ubuntu** no hay OneDrive que revisar. Solo cuidar que la carpeta no
+quede dentro de algo montado por *Cuentas en línea* (Google Drive de GNOME):
+
+```bash
+mkdir -p ~/Documentos/Obsidian/{"Memoria de Título",homelab}
+```
+
+En **Windows**, antes de crear nada, revisar que *Documentos* no esté en OneDrive:
 
 ```powershell
 (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').Personal
@@ -169,7 +197,7 @@ El PC entra como **dispositivo secundario** y baja todo.
 > tablet y al celular.
 
 1. Obsidian → *Abrir carpeta como bóveda* → `Documents\Obsidian\Memoria de
-   Título`, **vacía**.
+   Título` (en Ubuntu, `~/Documentos/Obsidian/Memoria de Título`), **vacía**.
 2. *Community plugins* → activarlos → buscar **Self-hosted LiveSync** →
    instalar y activar.
 3. Configurar el remoto. Hay dos formas:
@@ -177,7 +205,8 @@ El PC entra como **dispositivo secundario** y baja todo.
    **Con setup URI (si hay otro aparato configurado):** en ese aparato, en
    la **misma bóveda**, correr el comando *Copy settings as a new setup URI*.
    Pide una passphrase para el URI, distinta de la del E2EE. Pasarlo por
-   Taildrop al PC. En el PC nuevo: ajustes del plugin →
+   Taildrop al PC (en Ubuntu se recibe con `tailscale file get ~/Descargas`).
+   En el PC nuevo: ajustes del plugin →
    **Connect with Setup URI** → pegar el URI y su passphrase.
 
    **A mano (si no hay otro aparato):** asistente en modo **manual** →
@@ -239,6 +268,16 @@ $ids = (ssh homelab 'cd ~/homelab/obsidian && . ./couchdb.env && curl -s -u "$CO
 "legibles: " + (($ids | Where-Object { $_ -notmatch '^[a-z]:' -and $_ -ne 'obsydian_livesync_version' }) -join ', ')
 ```
 
+Lo mismo en **Ubuntu**:
+
+```bash
+b=~/Documentos/Obsidian/"Memoria de Título"
+(cd "$b" && find . -type f -not -path '*/.*' | wc -l)
+ssh homelab 'cd ~/homelab/obsidian && . ./couchdb.env && curl -s -u "$COUCHDB_USER:$COUCHDB_PASSWORD" http://127.0.0.1:5984/memoria/_all_docs' \
+  | jq -r '.rows[].id' | tee /tmp/ids.txt | grep -c '^f:' | sed 's/^/archivos: /'
+echo "legibles: $(grep -vE '^[a-z]:|^obsydian_livesync_version$' /tmp/ids.txt | paste -sd,)"
+```
+
 - Los dos números de `archivos` tienen que coincidir (el 02-10-2026 eran
   **131** en la Memoria y **27** en homelab).
 - `legibles` tiene que salir **vacío**. Si salen rutas, falta *Obfuscate
@@ -264,7 +303,8 @@ Igual que el caso A, pero en Android:
    Para que vuelva solo después de un reinicio: Ajustes → VPN → Tailscale →
    *VPN siempre activada*, **sin** *bloquear conexiones sin VPN*.
 2. En el PC, en cada bóveda: *Copy settings as a new setup URI* → `.txt` →
-   clic derecho → *Send with Tailscale* → el aparato.
+   clic derecho → *Send with Tailscale* → el aparato. Desde Ubuntu:
+   `tailscale file cp uri.txt <aparato>:`.
 3. En Android: Obsidian → bóveda **vacía** por cada bóveda → instalar
    Self-hosted LiveSync → **Connect with Setup URI** → dispositivo
    secundario.
