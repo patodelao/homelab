@@ -14,7 +14,7 @@ sin nada de config extra allá:
     labo/sensor/pi/cpu      uso de CPU, %        [retain]
     labo/sensor/pi/disco    uso de / , %         [retain]
 
-Solo biblioteca estándar + paho-mqtt (ya instalado para cam_capture.py).
+Solo biblioteca estándar + paho-mqtt (ya instalado en el venv).
 Corre como servicio systemd (homelab-monitor).
 """
 import os

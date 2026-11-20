@@ -2,7 +2,7 @@
 
 Desde **septiembre 2026** el servidor del home-lab es un **Mac mini Late 2014**
 con **Debian 13**. Reemplaza a la Raspberry Pi, que quedó solo como consola
-RetroPie (ver [`archivo/retropie/`](../archivo/retropie)).
+RetroPie.
 
 | | |
 |---|---|
@@ -126,8 +126,8 @@ viva en el mismo Mac:
 
 El **20-09-2026** se dieron de baja `homelab-cam` y `homelab-gallery`: la
 cámara se retiró del home-lab hace meses y la galería seguía viva en el 8088,
-sirviendo fotos viejas a quien pasara. Los scripts siguen en
-[`../camara/`](../archivo/camara) por si el nodo vuelve.
+sirviendo fotos viejas a quien pasara. Sus scripts y unidades se borraron el 20-11-2026; si el nodo vuelve, están en
+el historial de git: `git log --all -- archivo/camara`.
 
 ## Dispositivos y red
 

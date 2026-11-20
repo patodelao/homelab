@@ -102,7 +102,7 @@ template:
   #
   # Se aprieta el BOTON y no se publica el "apagar" a mano: asi el boton deja
   # rastro de cuando se apreto, que es lo primero que se mira cuando el PC se
-  # apaga sin que nadie lo haya pedido (ver RETOMAR-EN-EL-PC.md).
+  # apaga sin que nadie lo haya pedido (ver pc/README.md).
   #
   # Sin modo optimista, a proposito: al prenderlo el interruptor vuelve a
   # "apagado" hasta que el agente aparece (~1 min). Muestra lo que pasa, no lo
