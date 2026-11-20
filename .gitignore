@@ -34,3 +34,6 @@ privado/
 
 # Logs locales
 *.log
+
+# Claude Code: ajustes personales (permisos de este equipo)
+.claude/settings.local.json
