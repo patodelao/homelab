@@ -55,7 +55,7 @@ try {
 } catch { }
 if (-not $pythonw -or -not (Test-Path $pythonw)) {
     Write-Host "  No encontre Python. Instalalo y volve a correr esto:" -ForegroundColor Yellow
-    Write-Host "    winget install Python.Python.3.12" -ForegroundColor Yellow
+    Write-Host "    winget install Python.Python.3.14 Python.Launcher" -ForegroundColor Yellow
     Write-Host "  (o desde python.org, marcando 'Add Python to PATH')" -ForegroundColor Yellow
     exit 1
 }
