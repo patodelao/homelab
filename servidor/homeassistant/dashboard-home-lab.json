@@ -223,6 +223,17 @@
             },
             {
               "type": "tile",
+              "entity": "lock.pc_escritorio_sesion",
+              "name": "Sesión",
+              "tap_action": {
+                "action": "toggle"
+              },
+              "icon_tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
               "entity": "button.pieza_pc_escritorio_cancelar_apagado",
               "name": "Cancelar apagado",
               "icon": "mdi:cancel",
@@ -236,7 +247,7 @@
             },
             {
               "type": "markdown",
-              "content": "**Encender** manda un paquete Wake-on-LAN; el interruptor se pone verde recién cuando el PC avisa (~1 min, **al iniciar sesión**).\n\n**Apagar** da **20 s** de aviso: Windows muestra su cartel y la tira LED parpadea en rojo. *Cancelar apagado* lo frena."
+              "content": "**Encender** manda un paquete Wake-on-LAN; el interruptor se pone verde recién cuando el PC avisa (~1 min, **al iniciar sesión**).\n\n**Apagar** da **20 s** de aviso: Windows muestra su cartel y la tira LED parpadea en rojo. *Cancelar apagado* lo frena.\n\n**Sesión** la bloquea; si ya está bloqueada, la abre **sin el PIN**, como la tecla BLQ y el HomeDeck. Tarda unos segundos en cambiar."
             }
           ]
         }

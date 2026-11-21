@@ -18,7 +18,8 @@ Todos son **copias de lo que corre en el servidor**, en
 
 | Archivo | Qué es |
 |---|---|
-| `configuration.yaml` | La base: `binary_sensor.alguien_en_casa`, `sensor.rampa_tira_led`, `switch.pc_escritorio`, el interruptor `input_boolean.pieza_luz_automatica`, las frases del asistente, Wake-on-LAN y el baneo por intentos fallidos. |
+| `configuration.yaml` | La base: `binary_sensor.alguien_en_casa`, `sensor.rampa_tira_led`, `switch.pc_escritorio`, el candado `lock.pc_escritorio_sesion`, el interruptor `input_boolean.pieza_luz_automatica`, las frases del asistente, Wake-on-LAN y el baneo por intentos fallidos. |
+| `firmar_pc.py` | Firma el pedido para desbloquear el PC (`shell_command.firmar_desbloqueo_pc`). Va en `ha-config/` junto a una copia de `permiso-pc.key` (root, 600, **nunca** en `www/`): ver *Bloquear y desbloquear el PC*, abajo. |
 | `automations.yaml` | Copia de las automatizaciones (abajo se explican una por una). |
 | `scripts.yaml` | Las tres escenas (buenas noches, modo peli, modo escritorio), la sirena y el saludo de la tira, y `encender_pc` (Wake-on-LAN, ver [`pc/README.md`](../../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)). |
 | `dashboard-home-lab.json` | El panel **Home-lab**: dos vistas, *Casa* y *Sistema*. |
@@ -38,9 +39,9 @@ Dos vistas, con el formato de **secciones** de HA:
 
 - **Casa** — *Living* (ampolleta), *Pieza* (luz de techo, su *Encendido
   automático* y tira LED), *Estado de la casa* (presencia, clima), *Escenas* y
-  *PC escritorio* (un interruptor para prenderlo y apagarlo, y *Cancelar
-  apagado*). Cada tarjeta trae el control directo: brillo, temperatura de color,
-  encendido.
+  *PC escritorio* (un interruptor para prenderlo y apagarlo, *Sesión* para
+  bloquearlo y desbloquearlo, y *Cancelar apagado*). Cada tarjeta trae el
+  control directo: brillo, temperatura de color, encendido.
 - **Sistema** — salud del servidor (temperatura, CPU, disco, encendido + gráfico
   de 24 h), batería del celular y el listado de automatizaciones para poder
   apagar cualquiera con un clic.
@@ -159,6 +160,26 @@ Detalles que no se ven en el YAML:
   `script.encender_pc` y apagar aprieta `button.pieza_pc_escritorio_apagar` (el
   del agente, con sus 20 s y la sirena). Al prenderlo vuelve a *apagado* hasta
   que el agente aparece, ~1 min: muestra lo que pasa, no lo que se pidió.
+
+- **`lock.pc_escritorio_sesion` es la sesión del PC como un candado** (desde el
+  20-11-2026), el mismo gesto que la tecla BLQ y el HomeDeck. Su estado es
+  `binary_sensor.pieza_pc_escritorio_pc_escritorio_bloqueado`, y con el PC
+  apagado queda *no disponible*. Bloquear aprieta
+  `button.pieza_pc_escritorio_bloquear`. Desbloquear no es una orden, va
+  **firmado**: `shell_command.firmar_desbloqueo_pc` corre `firmar_pc.py`, que
+  lee `/config/permiso-pc.key` y devuelve `<epoch>:<hmac>`, y HA lo publica en
+  `labo/nodo/pc/desbloquear`. Para instalarlo en un servidor nuevo:
+
+  ```bash
+  scp servidor/homeassistant/firmar_pc.py homelab:/home/macmini/homelab/ha-config/
+  ssh homelab 'sudo install -o root -g root -m 600 ~/homelab/permiso-pc.key ~/homelab/ha-config/permiso-pc.key'
+  ```
+
+  **Lo que cuesta:** quien entra a HA, también desde afuera por Tailscale o
+  con la app del celular, abre la sesión **sin el PIN**. Lo frena el login de
+  HA y su baneo a los 5 intentos. Si se cambia `permiso-pc.key`, también hay
+  que copiarla a `ha-config/`. Si no, el agente rechaza el pedido y en su log
+  aparece `desbloqueo rechazado: firma invalida`.
 
 - **La tira LED no tiene sensor de "monitor encendido"**: se alimenta del USB del
   monitor, así que cuando el monitor se apaga la tira queda sin corriente y el

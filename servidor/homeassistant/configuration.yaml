@@ -122,6 +122,49 @@ template:
             target:
               entity_id: button.pieza_pc_escritorio_apagar
 
+  # --- La sesion del PC como un candado ---------------------------------------
+  # El mismo gesto que la tecla BLQ y la baldosa del HomeDeck: bloqueada,
+  # desbloquea; abierta, bloquea. Un candado (lock) y no un script porque eso
+  # es lo que es: el panel lo muestra "Bloqueado"/"Desbloqueado" con su icono,
+  # y tocarlo en el tile hace lo contrario de lo que esta.
+  #
+  # El estado es el que publica el agente (labo/nodo/pc/bloqueado, que lee de
+  # WTSINFOEX). Con el PC apagado queda "no disponible": un "desbloqueado"
+  # retenido de la ultima sesion seria mentir.
+  #
+  # Bloquear aprieta el boton del agente (deja rastro, como el apagado).
+  # Desbloquear NO es una orden: va firmado con permiso-pc.key. HA corre
+  # firmar_pc.py (shell_command, mas abajo), toma "<epoch>:<hmac>" de stdout y
+  # lo publica sin retener; el agente lo acepta si tiene menos de 30 s y no se
+  # uso. Sin ack: el candado cambia cuando el agente vuelve a publicar el
+  # bloqueo (unos segundos: la tarea de SYSTEM reconecta la sesion).
+  #
+  # Desde el 20-11-2026 HA tiene la clave: quien entra a HA, tambien por
+  # Tailscale, abre la sesion sin el PIN. Ver pc/README.md#desbloquear-la-sesion.
+  - lock:
+      - name: "PC escritorio sesion"
+        unique_id: labo_pc_escritorio_sesion
+        state: "{{ is_state('binary_sensor.pieza_pc_escritorio_pc_escritorio_bloqueado', 'on') }}"
+        availability: >
+          {{ is_state('binary_sensor.pc_escritorio', 'on')
+             and states('binary_sensor.pieza_pc_escritorio_pc_escritorio_bloqueado') in ['on', 'off'] }}
+        lock:
+          - action: button.press
+            target:
+              entity_id: button.pieza_pc_escritorio_bloquear
+        unlock:
+          - action: shell_command.firmar_desbloqueo_pc
+            response_variable: firma
+          - if: "{{ firma.returncode != 0 }}"
+            then:
+              - stop: "No se pudo firmar el desbloqueo (ver el log de HA)"
+                error: true
+          - action: mqtt.publish
+            data:
+              topic: labo/nodo/pc/desbloquear
+              payload: "{{ firma.stdout | trim }}"
+              qos: 1
+
 # Interruptores del panel que deciden si una automatizacion actua.
 #
 # pieza_luz_automatica: si la luz de techo de la pieza se enciende sola al
@@ -148,6 +191,15 @@ input_boolean:
 # Funciona porque HA corre con --network host: el paquete es un broadcast y
 # desde la red puente de Docker no saldria a la LAN.
 wake_on_lan:
+
+# Comandos que HA corre dentro de su contenedor (/config es ha-config).
+#
+# firmar_desbloqueo_pc: el pedido firmado para desbloquear el PC (lo usa
+# lock.pc_escritorio_sesion). Sin templates en el comando, a proposito: asi no
+# hay nada que venga del panel metido en lo que se ejecuta. Agregar un comando
+# nuevo aca pide reiniciar HA, no alcanza con recargar.
+shell_command:
+  firmar_desbloqueo_pc: python3 /config/firmar_pc.py
 
 # Servidor web de HA. Sin este bloque no hay baneo por intentos fallidos: el
 # panel queda aceptando contraseñas a discreción de quien esté en la LAN.
