@@ -65,6 +65,7 @@ Dos vistas, con el formato de **secciones** de HA:
 | `publicar_sol` | el sol sale o se pone · o arranca HA | Publica `arriba` / `abajo` retenido en `labo/estado/sol`, para quien no le puede preguntar a HA: el teclado MK-16 baja su contraste con eso. Dispara solo con el cambio de **estado** (`to: ~`): `sun.sun` cambia atributos cada pocos minutos. |
 | ~~`pc_apagado_apagar_tv_verificado`~~ | | Ya no es de HA: el puente del teclado MK-16 apaga la pantalla 2 s después de que se apaga el PC, aunque HA esté caído. Ver [`servidor/teclado/`](../teclado/README.md#las-teles-con-estado). |
 | `teclado_sin_enlace` | el MK-16 lleva 15 min sin enlace con el PC encendido (en cualquier orden) | Avisa por `labo/alerta/teclado`. Con el PC apagado calla: el teclado se alimenta de su USB y estar apagado es lo normal. Ver [`servidor/teclado/`](../teclado/README.md). |
+| `respaldo_viejo` | todos los días a las 09:00, si `sensor.servidor_ultimo_respaldo` tiene más de 8 días o no tiene dato | Avisa por `labo/alerta/respaldo`. Es la mitad que el script de respaldo no puede cubrir: si ni siquiera corre (Mac apagado el domingo, cron roto), no tiene cómo avisar. Ver [`servidor/README.md`](../README.md#el-respaldo-avisa-como-terminó). |
 
 Detalles que no se ven en el YAML:
 

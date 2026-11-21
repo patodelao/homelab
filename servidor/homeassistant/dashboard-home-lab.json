@@ -323,6 +323,11 @@
               "name": "Encendido"
             },
             {
+              "type": "tile",
+              "entity": "sensor.servidor_ultimo_respaldo",
+              "name": "Último respaldo"
+            },
+            {
               "type": "history-graph",
               "hours_to_show": 24,
               "entities": [

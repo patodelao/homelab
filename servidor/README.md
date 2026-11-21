@@ -97,6 +97,48 @@ tail -20 ~/backup-servidor.log      # qué pasó en los últimos respaldos
 ls -lh /mnt/respaldo/homelab/       # qué hay guardado
 ```
 
+### El respaldo avisa cómo terminó
+
+Negarse sin avisar a nadie es lo mismo que no respaldar. Del **04-10 al
+15-11-2026** el disco externo estuvo desenchufado: el script se negó ocho
+domingos seguidos y nadie se enteró, porque el único registro era el log.
+Desde el 21-11-2026 avisa por dos lados:
+
+| Quién | Cuándo | Por dónde |
+|---|---|---|
+| `backup-servidor.sh` | al terminar, salga bien o mal | retenidos `labo/respaldo/resultado` (`ok` o el motivo) y `labo/respaldo/ultimo_ok` (fecha ISO, solo cambia si salió bien); si falla, una alerta en `labo/alerta/respaldo` |
+| HA, `respaldo_viejo` | cada día a las 09:00, si el último respaldo bueno tiene más de 8 días | `labo/alerta/respaldo` |
+
+Las alertas llegan al celular (`homelab-push`) y al HomeDeck. En HA son dos
+sensores del dispositivo **Servidor**: *Último respaldo* y *Respaldo*. El
+script los anuncia solo por discovery.
+
+Hacen falta las dos partes porque cubren fallas distintas. El script avisa
+cuando corre y algo sale mal, pero si no corre (el Mac apagado el domingo a las
+04:00, cron roto, el script borrado) no tiene cómo avisar. HA no sabe por qué
+falló, pero sí cuántos días tiene el último respaldo bueno, sea cual sea la
+causa. La fecha del último respaldo bueno se guarda también en
+`~/backup-servidor.ultimo-ok`, en el disco interno, y se vuelve a publicar en
+cada corrida: así sobrevive aunque el broker pierda sus retenidos.
+
+### Qué guarda, además de HA y el broker
+
+Desde el 21-11-2026 también guarda lo que obligaba a rehacer cosas a mano
+después de reinstalar Debian:
+
+| Ruta | Para qué |
+|---|---|
+| `/var/lib/bluetooth` | el emparejamiento del teclado MK-16 (sin esto se empareja de nuevo) |
+| `/var/lib/tailscale` | la identidad del nodo: sin ella se da de alta de nuevo y **cambia de IP** (pasó el 20-09-2026) |
+| `/etc/fstab`, `/etc/NetworkManager/system-connections` | los discos por UUID y la IP fija |
+| `/etc/sudoers.d`, `~/.ssh/authorized_keys` | `sudo` sin contraseña y la entrada por clave |
+| `docker-inspect.json` (en la raíz del archivo) | cómo estaban lanzados `homeassistant` y `couchdb-livesync`: imagen, red, volúmenes y variables |
+
+> El archivo tiene **todos los secretos del servidor** (las claves de Tuya, el
+> broker, el permiso del PC, la identidad de Tailscale). Por eso sigue solo en
+> el disco externo, al lado del Mac. Una copia fuera de la casa tendría que ir
+> cifrada (por ejemplo con `age`); quedó pendiente a propósito.
+
 Se guardan **24** y no 4: pesan ~125 MB, o sea unos 3 GB en total, y con cuatro
 sólo se podía volver un mes atrás. Ahora se llega a medio año.
 
