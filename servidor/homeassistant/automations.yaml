@@ -88,6 +88,38 @@
   mode: queued
   max: 5
 
+# --- El respaldo semanal no puede fallar en silencio --------------------------
+# backup-servidor.sh avisa cuando corre y falla. Si ni siquiera corre (el Mac
+# apagado el domingo a las 04:00, cron roto, el script borrado), no queda nadie
+# que avise. Esta es la otra mitad: mira la FECHA del ultimo respaldo bueno,
+# venga de donde venga el problema, y avisa cada manana mientras tenga mas de
+# 8 dias (una semana mas un dia de margen: un domingo que falla se nota el
+# lunes). Del 04-10 al 15-11-2026 pasaron ocho domingos sin respaldo y nadie
+# se entero.
+#
+# 'Sin dato' tambien avisa: un sensor que nunca recibio fecha es un respaldo
+# que nunca se confirmo.
+- id: respaldo_viejo
+  alias: Servidor - avisar si el respaldo tiene mas de 8 dias
+  triggers:
+  - trigger: time
+    at: '09:00:00'
+  conditions:
+  - condition: template
+    value_template: >
+      {% set u = states('sensor.servidor_ultimo_respaldo') | as_datetime(none) %}
+      {{ u is none or now() - u > timedelta(days=8) }}
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/alerta/respaldo
+      payload: >
+        {% set u = states('sensor.servidor_ultimo_respaldo') | as_datetime(none) %}
+        {"origen": "Respaldo", "nivel": "aviso",
+         "msg": "{{ 'No hay registro de ningun respaldo del servidor' if u is none
+                    else 'El ultimo respaldo del servidor es de hace ' ~ (now() - u).days ~ ' dias' }}"}
+  mode: single
+
 # --- Living: la ampolleta de 20:30 a 23:00, tenue y calida -------------------
 # La ampolleta a veces se queda sin WiFi y aparece 'unavailable'. Por eso no
 # alcanza con disparar a las 20:30: tambien se dispara cuando vuelve a la red
