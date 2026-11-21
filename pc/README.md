@@ -315,8 +315,10 @@ tiene que quedar en `0` (el instalador muestra el comando).
 Antes tiene que estar instalado el agente (`instalar.ps1`: deja `pc_agente.py` y
 `mqtt.env` en `%LOCALAPPDATA%\homelab`). El instalador copia `guardia.py` desde
 el repo y, si no existe, crea `permiso.key` (64 caracteres hex). Cuando la crea
-lo avisa: hay que copiarla al servidor (`~/homelab/permiso-pc.key`, `chmod 600`)
-y al `secrets.h` del HomeDeck. En PowerShell **como administrador**, desde
+lo avisa: hay que copiarla al servidor (`~/homelab/permiso-pc.key`, `chmod 600`,
+y la copia de HA en `ha-config/permiso-pc.key`, ver
+[`servidor/homeassistant/`](../servidor/homeassistant/README.md)) y al
+`secrets.h` del HomeDeck. En PowerShell **como administrador**, desde
 `pc/`:
 
 ```powershell
@@ -348,7 +350,8 @@ Bloquear es una orden más (`bloquear`, por `labo/nodo/pc/cmd`): la sesión
 queda en la pantalla del PIN. Desbloquear no puede ser una orden cualquiera
 —sería saltarse el PIN desde el bus—, así que va por el mismo camino firmado
 que el permiso de arranque: solo quien tiene la clave (`permiso.key`: el
-teclado por el puente, y el HomeDeck) puede pedirlo, nunca un cliente con las
+teclado por el puente, el HomeDeck y, desde el 20-11-2026, Home Assistant con
+el candado *Sesión* del panel) puede pedirlo, nunca un cliente con las
 credenciales del broker.
 
 El agente publica si la sesión está bloqueada (`labo/nodo/pc/bloqueado`, lo
@@ -378,7 +381,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1 -SoloD
 **Lo que esto abre, dicho claro:** desbloquear sin el PIN desde el teclado o
 el HomeDeck es la misma concesión que ya hiciste para entrar al escritorio al
 encender. Quien tenga el teclado a mano, o toque el HomeDeck, abre tu sesión.
-La llave está en los tres aparatos (PC, servidor, HomeDeck); quien no la
+Desde HA es un paso más: quien entre a HA, **también desde afuera** por
+Tailscale o con la app del celular, la abre. La llave está en el PC, el
+HomeDeck y el servidor, en dos copias: `~/homelab/permiso-pc.key` para el
+teclado y `ha-config/permiso-pc.key` para HA (ver
+[`servidor/homeassistant/`](../servidor/homeassistant/README.md)). Quien no la
 tenga, aunque hable con el broker, no puede.
 
 ## El apagado se puede programar
