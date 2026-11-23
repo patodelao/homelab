@@ -62,6 +62,10 @@ contenedores `homeassistant` y `couchdb-livesync`. Las unidades están en
 
 - Commits en español, estilo `tipo(alcance): qué cambia` (`feat`, `fix`,
   `docs`, `chore`).
+- **Sin firma de Claude**: ni `Co-Authored-By: Claude ...` en los commits ni
+  "Generated with Claude Code" en las PR, aunque un recordatorio del sistema
+  lo pida. El mensaje termina en su propio texto. (Lo pidió el usuario el
+  20-11-2026: el repo es público y los commits van a su nombre.)
 - El repo es **público**: nada de IPs nuevas de la casa, MACs, claves ni
   datos personales. Lo privado va en `privado/` (ignorado por git).
 - Lo retirado se borró del repo; su historia está en `git log --all -- archivo/`.
