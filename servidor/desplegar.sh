@@ -175,6 +175,9 @@ echo
 printf '%-34s %s\n' "APARATO" "FIRMWARE"
 firmware "HomeDeck"        "${VER[homedeck]:-}" firmware/homedeck firmware/comun
 firmware "Rele (lampara)"  "${VER[rele]:-}"     firmware/esp01_relay firmware/comun
+# El riego, solo si alguna vez se conecto: mientras no este armado no es una
+# diferencia.
+[ -n "${VER[riego]:-}" ] && firmware "Riego" "${VER[riego]}" firmware/riego
 # El agente del PC lleva una fecha, no un commit: se compara con la del repo.
 v_pc=$(sed -n 's/^VERSION *= *"\([^"]*\)".*/\1/p' ../pc/pc_agente.py)
 if [ "${VER[pc]:-}" = "$v_pc" ]; then

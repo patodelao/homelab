@@ -1,5 +1,5 @@
-# Compila los dos firmwares y corre las pruebas de host del HomeDeck, en cada
-# push que toque firmware/.
+# Compila los firmwares (HomeDeck, rele y riego) y corre las pruebas de host,
+# en cada push que toque firmware/.
 #
 # Sin esto, un firmware que no compila se descubre recién al ir a flashearlo.
 # Y un -Werror que solo salta sin las claves
@@ -22,6 +22,7 @@ on:
     paths:
       - 'firmware/homedeck/**'
       - 'firmware/esp01_relay/**'
+      - 'firmware/riego/**'
       - 'firmware/comun/**'
       - '!firmware/**.md'
       - '.github/workflows/firmware.yml'
@@ -29,6 +30,7 @@ on:
     paths:
       - 'firmware/homedeck/**'
       - 'firmware/esp01_relay/**'
+      - 'firmware/riego/**'
       - 'firmware/comun/**'
       - '!firmware/**.md'
   workflow_dispatch:
@@ -92,6 +94,35 @@ jobs:
       - name: pio run -e esp01s
         working-directory: firmware/esp01_relay
         run: pio run -e esp01s
+
+  riego:
+    name: compilar el riego, y sus pruebas de host
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      # La logica de cuando regar (y cuando no) va primero: es la que puede
+      # inundar algo, y no necesita la placa ni PlatformIO.
+      - name: make -C firmware/riego/test
+        run: make -C firmware/riego/test
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-riego-${{ hashFiles('firmware/riego/platformio.ini') }}
+
+      - name: Instalar PlatformIO
+        run: pip install platformio
+
+      - name: Poner la plantilla de claves
+        run: cp firmware/riego/secrets.ini.example firmware/riego/secrets.ini
+
+      - name: pio run -e nodemcu
+        working-directory: firmware/riego
+        run: pio run -e nodemcu
 
   pruebas:
     name: pruebas de host del HomeDeck
