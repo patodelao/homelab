@@ -157,7 +157,7 @@ disk every week, and the script refuses to run if the disk isn't mounted, so it
 never fills the disk it's supposed to protect. The Mac powers itself back on
 after an outage. GitHub Actions validates the Home Assistant configuration in
 the same container image the server runs.
-→ [`servidor`](servidor/README.md), [`.github/workflows`](.github/workflows/homeassistant.yml)
+→ [`servidor`](servidor/README.md), [`.github/workflows`](.github/workflows)
 
 ## A few bugs worth telling
 

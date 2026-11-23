@@ -50,18 +50,3 @@ jobs:
             ghcr.io/home-assistant/home-assistant:stable \
             python -m homeassistant --script check_config -c /config
 
-  scripts:
-    name: sintaxis de los scripts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      # No corre los puentes -necesitan el hardware y las claves-, solo se
-      # asegura de que compilen. Alcanza para atajar la clase de error que ya
-      # mordió: un f-string mal cerrado que solo se descubre al reiniciar el
-      # servicio en el servidor.
-      - name: Compilar los .py del home-lab
-        run: python -m compileall -q tuya led push monitor logger pc camara teclado

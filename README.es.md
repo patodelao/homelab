@@ -162,7 +162,7 @@ semana a un disco externo, y el script se niega a correr si el disco no está
 montado, para no llenar el mismo disco que protege. El Mac vuelve a encenderse
 solo tras un corte de luz. GitHub Actions valida la configuración de Home
 Assistant con la misma imagen de contenedor que corre el servidor.
-→ [`servidor`](servidor/README.md), [`.github/workflows`](.github/workflows/homeassistant.yml)
+→ [`servidor`](servidor/README.md), [`.github/workflows`](.github/workflows)
 
 ## Algunos errores que vale la pena contar
 
