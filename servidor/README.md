@@ -24,7 +24,7 @@ Desde cualquier terminal (PowerShell, bash o Git Bash), sin entrar al servidor:
 | Su log (`-f`: en vivo) | `ssh homelab journalctl -u homelab-led -n 50 -o cat` |
 | Reiniciarlo | `ssh homelab sudo systemctl restart homelab-led` |
 | Un contenedor | `ssh homelab docker logs --tail 50 homeassistant` |
-| ¿El repo y el servidor son iguales? | `servidor/desplegar.sh -q` (Git Bash o notebook, desde la raíz del repo) |
+| ¿El repo y la casa son iguales? | `servidor/desplegar.sh -q` (Git Bash o notebook, desde la raíz del repo): los archivos del servidor y, al final, si el HomeDeck, el relé o el agente del PC corren algo más viejo que el repo |
 | Copiar un archivo | el `scp` que da `desplegar.sh`, por ejemplo `scp servidor/tuya/tuya_bulb.py homelab:/home/macmini/homelab/tuya_bulb.py` |
 | El respaldo | `ssh homelab tail -20 backup-servidor.log` |
 
@@ -54,7 +54,7 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | [`systemd/`](systemd), [`ssh/`](ssh) | Las unidades de los servicios y la configuración de SSH | |
 | [`backup-servidor.sh`](backup-servidor.sh), [`restaurar.sh`](restaurar.sh) | El respaldo semanal y la restauración | `cron` (`/etc/cron.d/homelab-backup`) |
 | [`estado.sh`](estado.sh) | La foto de todo, para empezar a arreglar algo | a mano: `ssh homelab homelab/estado.sh` |
-| [`desplegar.sh`](desplegar.sh) | Qué está distinto entre el repo y el servidor | a mano, **en el equipo con el repo** |
+| [`desplegar.sh`](desplegar.sh) | Qué está distinto entre el repo y el servidor, y qué aparato corre un firmware atrasado | a mano, **en el equipo con el repo** |
 
 > **En el servidor los scripts van sueltos en `~/homelab/`**, no como una copia
 > del repo: se copian con `scp` desde la carpeta de cada uno (por ejemplo
