@@ -21,6 +21,8 @@
 #include "bsp.h"
 #include "ha_service.h"
 #include "mqtt_hub.h"
+
+#include <stdio.h>
 #include "ota_server.h"
 #include "qmi8658.h"
 #include "self_node.h"
@@ -173,6 +175,14 @@ void app_main(void)
     ha_service_init();                      /* estado de la casa           */
     alert_service_init();                   /* alertas -> avisos en panta. */
     self_node_init();                       /* se publica como un nodo más */
+
+    /* Todas las suscripciones se piden arriba: si alguna no entró en la tabla
+     * de mqtt_hub, esa parte de la casa no le llega al reloj. Que se vea. */
+    if (mqtt_hub_desbordes() > 0) {
+        char m[48];
+        snprintf(m, sizeof(m), "%d suscripciones MQTT no entraron", mqtt_hub_desbordes());
+        ui_notify_push("HomeDeck", NOTIFY_ALERT, m);
+    }
 
     ESP_LOGI(TAG, "listo");
 }

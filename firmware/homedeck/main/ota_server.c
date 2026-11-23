@@ -2,6 +2,7 @@
  * ota_server.c — Ver ota_server.h.
  */
 #include "ota_server.h"
+#include "mqtt_hub.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -114,7 +115,10 @@ static esp_err_t raiz_get(httpd_req_t *req)
         snprintf(mem + m, sizeof(mem) - m, ", PSRAM sin usar");
     }
 
-    char html[1024];
+    /* Era de 1024 y la pagina ya ocupaba 1000 (23-11-2026): una fila mas y
+     * snprintf truncaba, pero n seguia diciendo el largo completo y el envio
+     * leia fuera del buffer. Ahora hay holgura y n se recorta igual. */
+    char html[2048];
     int n = snprintf(html, sizeof(html),
         "<!doctype html><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -132,13 +136,17 @@ static esp_err_t raiz_get(httpd_req_t *req)
         "<tr><td>encendido</td><td>%lld min</td></tr>"
         "<tr><td>chip</td><td>%s</td></tr>"
         "<tr><td>memoria</td><td>%s</td></tr>"
+        "<tr><td>mqtt</td><td>%s, %d suscripciones sin lugar</td></tr>"
         "</table><p>Actualizar:</p>"
         "<code>curl -X POST --data-binary @build/homedeck.bin "
         "\"http://%s/update?key=CLAVE\"</code>",
         app->version, app->date, app->time,
         run ? run->label : "?", ssid[0] ? ssid : "-", ip,
-        (long long)(esp_timer_get_time() / 60000000LL), hw, mem, ip);
+        (long long)(esp_timer_get_time() / 60000000LL), hw, mem,
+        mqtt_hub_connected() ? "conectado" : "sin conexion", mqtt_hub_desbordes(), ip);
 
+    if (n < 0) n = 0;
+    if (n >= (int)sizeof(html)) n = sizeof(html) - 1;
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     return httpd_resp_send(req, html, n);
 }
