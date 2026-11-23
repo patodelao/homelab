@@ -2,6 +2,7 @@
 #include <string.h>
 #include <time.h>
 #include "ha_service.h"
+#include "ha_texto.h"
 #include "mqtt_hub.h"
 #include "rele_directo.h"
 
@@ -37,6 +38,13 @@ static void espero(const char *caso, ha_pc_apagado_t est, int quedan, int gracia
     int ok = a == est && (quedan < 0 || q == quedan) && (gracia < 0 || g == gracia);
     if (!ok) fallas++;
     printf("%s %-58s estado=%-14s quedan=%-4d gracia=%d\n", ok ? "OK  " : "FALLA", caso, nombre(a), q, g);
+}
+/* Para lo que se compara como texto: el valor, o un "si"/"no" armado a mano. */
+static void texto_ok(const char *caso, const char *got, const char *want) {
+    int ok = strcmp(got, want) == 0;
+    if (!ok) fallas++;
+    if (ok) printf("OK   %-58s %s\n", caso, got);
+    else    printf("FALLA %-58s dio \"%s\", se esperaba \"%s\"\n", caso, got, want);
 }
 static char buf[32];
 static const char *cuenta(int fin_en, int gracia) { snprintf(buf, sizeof buf, "%lld:%d", (long long)(g_epoch + fin_en), gracia); return buf; }
@@ -111,6 +119,107 @@ int main(void) {
         int ok = ha_sol() == c[i].e; if (!ok) fallas++;
         printf("%s sol <- %-8s -> %-6s (redibuja: %s)\n", ok ? "OK  " : "FALLA",
                c[i].p ? c[i].p : "(nada)", n[ha_sol()], ha_generacion() != g0 ? "si" : "no"); } }
+    printf("\n-- El clima (labo/estado/clima) --\n");
+    {
+        ha_clima_t c; char m[48]; char p[160];
+        texto_ok("nunca llego: no hay clima", ha_clima(&c) ? "hay" : "no hay", "no hay");
+        uint32_t g0 = ha_generacion();
+        snprintf(p, sizeof p, "{\"t\":12.3,\"max\":19,\"min\":8,\"cond\":\"cloudy\",\"lluvia\":\"15:00\",\"ts\":%lld}",
+                 (long long)g_epoch - 600);
+        llega("labo/estado/clima", p);
+        int ok = ha_clima(&c) && c.max == 19 && c.min == 8 && strcmp(c.cond, "cloudy") == 0 &&
+                 strcmp(c.lluvia, "15:00") == 0 && c.ts == (uint32_t)(g_epoch - 600) && c.t > 12.2f && c.t < 12.4f;
+        if (!ok) fallas++;
+        printf("%s %-58s\n", ok ? "OK  " : "FALLA", "payload completo: todos los campos");
+        texto_ok("...no pide redibujar", ha_generacion() == g0 ? "no" : "si", "no");
+        texto_ok("...vigente (10 min)", ha_clima_vigente(&c, g_epoch) ? "si" : "no", "si");
+        ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("...el aviso", m, "Nublado, 12°. Máx 19°. Lluvia 15:00");
+        texto_ok("4 h despues ya no sirve", ha_clima_vigente(&c, g_epoch + 4 * 3600) ? "si" : "no", "no");
+        texto_ok("reloj 1 h atrasado: sirve", ha_clima_vigente(&c, g_epoch - 3600) ? "si" : "no", "si");
+        texto_ok("sin hora: no sirve", ha_clima_vigente(&c, 0) ? "si" : "no", "no");
+
+        snprintf(p, sizeof p, "{\"t\":8.6,\"max\":21,\"min\":3,\"cond\":\"clear-night\",\"lluvia\":\"\",\"ts\":%lld}", (long long)g_epoch);
+        llega("labo/estado/clima", p); ha_clima(&c); ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("lluvia vacia: no se nombra", m, "Despejado, 9°. Máx 21°");
+
+        snprintf(p, sizeof p, "{\"t\":-0.4,\"cond\":\"rainy\",\"lluvia\":\"07:00\",\"ts\":%lld}", (long long)g_epoch);
+        llega("labo/estado/clima", p); ha_clima(&c); ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("sin max ni min: se omite el max (y -0,4 es 0)", m, "Lluvia, 0°. Lluvia 07:00");
+
+        snprintf(p, sizeof p, "{\"t\":15,\"max\":22,\"cond\":\"tornado\",\"lluvia\":\"pronto\",\"ts\":%lld}", (long long)g_epoch);
+        llega("labo/estado/clima", p); ha_clima(&c); ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("cond desconocida y lluvia que no es hora", m, "15°. Máx 22°");
+
+        llega("labo/estado/clima", "{\"max\":30,\"cond\":\"sunny\",\"ts\":1795390000}");
+        ha_clima(&c); ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("falta t: se ignora, queda el anterior", m, "15°. Máx 22°");
+        llega("labo/estado/clima", "{\"t\":30,\"max\":30,\"cond\":\"sunny\"}");
+        ha_clima(&c); ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("falta ts: se ignora", m, "15°. Máx 22°");
+        llega("labo/estado/clima", "{\"t\":30,\"max\":30,\"ts\":1795390000}");
+        ha_clima(&c); ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("falta cond: se ignora", m, "15°. Máx 22°");
+        llega("labo/estado/clima", "basura{");
+        ha_clima(&c); ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("basura: queda el anterior", m, "15°. Máx 22°");
+        llega("labo/estado/clima", "{\"t\":1e9,\"max\":30,\"cond\":\"sunny\",\"ts\":1795390000}");
+        ha_clima(&c); ha_texto_buenos_dias(m, sizeof m, &c);
+        texto_ok("t absurda: se ignora", m, "15°. Máx 22°");
+
+        snprintf(p, sizeof p, "{\"t\":-99.4,\"max\":-99,\"min\":-99,\"cond\":\"snowy-rainy\",\"lluvia\":\"23:59\",\"ts\":%lld}", (long long)g_epoch);
+        llega("labo/estado/clima", p); ha_clima(&c);
+        char largo[96]; ha_texto_buenos_dias(largo, sizeof largo, &c);
+        texto_ok("el aviso mas largo cabe en 48", strlen(largo) < 48 ? "cabe" : largo, "cabe");
+
+        llega("labo/estado/clima", "");
+        texto_ok("retenido borrado: no hay clima", ha_clima(&c) ? "hay" : "no hay", "no hay");
+    }
+
+    printf("\n-- Las horas de juego (labo/estado/juego) --\n");
+    {
+        int h = -7, s = -7; char b[48];
+        texto_ok("nunca llego: no hay dato", ha_juego_tiempo(&h, &s) ? "hay" : "no hay", "no hay");
+        uint32_t g0 = ha_generacion();
+        llega("labo/estado/juego", "{\"hoy_min\":135,\"semana_min\":540}");
+        { bool hay = ha_juego_tiempo(&h, &s); snprintf(b, sizeof b, "%d/%d", hay ? h : -1, s); }
+        texto_ok("payload valido", b, "135/540");
+        texto_ok("...pide redibujar", ha_generacion() != g0 ? "si" : "no", "si");
+        g0 = ha_generacion();
+        llega("labo/estado/juego", "{\"hoy_min\":135,\"semana_min\":540}");
+        texto_ok("el mismo otra vez: no redibuja", ha_generacion() != g0 ? "si" : "no", "no");
+        llega("labo/estado/juego", "{\"hoy_min\":20}");
+        llega("labo/estado/juego", "basura");
+        llega("labo/estado/juego", "{\"hoy_min\":-5,\"semana_min\":10}");
+        llega("labo/estado/juego", "{\"hoy_min\":\"20\",\"semana_min\":10}");
+        { bool hay = ha_juego_tiempo(&h, &s); snprintf(b, sizeof b, "%d/%d", hay ? h : -1, s); }
+        texto_ok("falta uno, basura, negativo, texto: queda el anterior", b, "135/540");
+        texto_ok("...y no redibuja", ha_generacion() != g0 ? "si" : "no", "no");
+        llega("labo/estado/juego", "{\"hoy_min\":0,\"semana_min\":0}");
+        { bool hay = ha_juego_tiempo(&h, &s); snprintf(b, sizeof b, "%d/%d", hay ? h : -1, s); }
+        texto_ok("ceros: es un dato (el lunes temprano)", b, "0/0");
+        g0 = ha_generacion();
+        llega("labo/estado/juego", "");
+        texto_ok("retenido borrado: no hay dato", ha_juego_tiempo(NULL, NULL) ? "hay" : "no hay", "no hay");
+        texto_ok("...y redibuja (se saca la linea)", ha_generacion() != g0 ? "si" : "no", "si");
+
+        struct { int min; const char *e; } d[] = {
+            {0, "0 min"}, {45, "45 min"}, {59, "59 min"}, {60, "1 h"}, {120, "2 h"},
+            {125, "2 h 05"}, {135, "2 h 15"}, {-3, "0 min"} };
+        for (unsigned i = 0; i < sizeof d / sizeof d[0]; i++) {
+            char caso[40]; snprintf(caso, sizeof caso, "duracion %d min", d[i].min);
+            ha_texto_duracion(b, sizeof b, d[i].min); texto_ok(caso, b, d[i].e); }
+        struct { int hoy, sem; const char *e; } l[] = {
+            {135, 540, "Hoy 2 h 15 \xE2\x80\xA2 sem. 9 h"},
+            {45, 50, "Hoy 45 min \xE2\x80\xA2 sem. 50 min"},
+            {60, 89, "Hoy 1 h \xE2\x80\xA2 sem. 1 h"},
+            {0, 90, "Hoy 0 min \xE2\x80\xA2 sem. 2 h"},
+            {30, 569, "Hoy 30 min \xE2\x80\xA2 sem. 9 h"} };
+        for (unsigned i = 0; i < sizeof l / sizeof l[0]; i++) {
+            char caso[48]; snprintf(caso, sizeof caso, "linea hoy=%d semana=%d", l[i].hoy, l[i].sem);
+            ha_texto_juego(b, sizeof b, l[i].hoy, l[i].sem); texto_ok(caso, b, l[i].e); }
+    }
+
     printf("\n%s: %d fallas\n", fallas ? "MAL" : "TODO BIEN", fallas);
     return fallas != 0;
 }

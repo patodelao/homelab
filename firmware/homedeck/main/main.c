@@ -29,6 +29,7 @@
 #include "ui_menu.h"
 #include "modo_juego.h"
 #include "aviso_apagado.h"
+#include "buenos_dias.h"
 #include "foco.h"
 #include "ui_notify.h"
 #include "ui_power.h"
@@ -158,6 +159,7 @@ void app_main(void)
         create_main_menu();
         modo_juego_init();                  /* juego en el PC -> Rendimiento */
         aviso_apagado_init();               /* apagado pedido por HA -> PC  */
+        buenos_dias_init();                 /* el clima, al despertar       */
         foco_init();                        /* el modo foco                */
         bsp_lvgl_unlock();
     }

@@ -1,5 +1,5 @@
-# Pruebas de host del HomeDeck: ha_service.c compilado con el gcc de la
-# máquina, sin placa ni ESP-IDF. Ver README.md.
+# Pruebas de host del HomeDeck: ha_service.c y ha_texto.c compilados con el
+# gcc de la máquina, sin placa ni ESP-IDF. Ver README.md.
 #
 #     make -C firmware/homedeck/test
 #
@@ -39,13 +39,14 @@ all: $(B)/prueba
 #
 # -Dtime=fake_time solo para ha_service.c: así prueba.c maneja la hora "real"
 # (la del retenido de labo/nodo/pc/apagado) sin tocar el reloj del sistema.
-$(B)/prueba: prueba.c $(MAIN)/ha_service.c $(wildcard $(MAIN)/*.h falsos/*.h falsos/*/*.h) Makefile
+$(B)/prueba: prueba.c $(MAIN)/ha_service.c $(MAIN)/ha_texto.c $(wildcard $(MAIN)/*.h falsos/*.h falsos/*/*.h) Makefile
 	@mkdir -p $(B)
 	cp $(MAIN)/ha_service.c $(B)/ha_service.c
 	: > $(B)/secrets.h
 	$(CC) $(CFLAGS) $(INC) -Dtime=fake_time -c $(B)/ha_service.c -o $(B)/ha_service.o
+	$(CC) $(CFLAGS) $(INC) -c $(MAIN)/ha_texto.c -o $(B)/ha_texto.o
 	$(CC) $(CFLAGS) $(INC) -c prueba.c -o $(B)/prueba.o
-	$(CC) $(CFLAGS) $(CJSON_CFLAGS) -w $(B)/ha_service.o $(B)/prueba.o $(CJSON_SRC) -o $@ $(CJSON_LIBS) -lm
+	$(CC) $(CFLAGS) $(CJSON_CFLAGS) -w $(B)/ha_service.o $(B)/ha_texto.o $(B)/prueba.o $(CJSON_SRC) -o $@ $(CJSON_LIBS) -lm
 
 clean:
 	rm -rf $(B)
