@@ -22,7 +22,8 @@ para trabajar.
 - **`~/homelab` en el servidor NO es un clon del repo.** Los scripts van
   sueltos y se copian con `scp` desde la carpeta de cada uno, por ejemplo
   `scp servidor/tuya/tuya_bulb.py homelab:~/homelab/`. Después de copiar, se
-  reinicia el servicio que lo usa.
+  reinicia el servicio que lo usa. `servidor/desplegar.sh -d` dice qué está
+  distinto entre el repo y el servidor, y cómo desplegarlo (solo mira).
 - Home Assistant corre en Docker con la config en
   `/home/macmini/homelab/ha-config`. Los YAML se editan en
   `servidor/homeassistant/` y se copian con scp (ver su README). El CI de

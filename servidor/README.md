@@ -35,6 +35,13 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 > del repo: se copian con `scp` desde la carpeta de cada uno (por ejemplo
 > `scp servidor/tuya/tuya_bulb.py homelab:~/homelab/`). Por eso reordenar las
 > carpetas del repo no toca nada en el servidor.
+>
+> Como nadie lo copia todo de una vez, el repo y la casa se separan solos.
+> [`desplegar.sh`](desplegar.sh) lo muestra: compara un hash por archivo en una
+> sola conexión y, por cada diferencia, da el `scp` exacto y el servicio que hay
+> que reiniciar. También lista lo que corre en el servidor y el repo no conoce.
+> Solo mira, no copia ni reinicia nada. `-q` muestra solo las diferencias y `-d`
+> agrega el diff (`-` servidor, `+` repo).
 
 ## Qué corre
 

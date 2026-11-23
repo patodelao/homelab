@@ -1,0 +1,129 @@
+#!/bin/bash
+# desplegar.sh — compara lo que hay en el repo con lo que corre en el servidor.
+#
+# ~/homelab en el servidor NO es un clon: los archivos van sueltos, copiados con
+# scp a mano, y con el tiempo el repo y la casa se separan sin que nadie lo
+# note (un arreglo que quedo solo en el repo, un parche hecho en caliente que
+# nunca volvio). Este script lo hace visible: un hash por archivo, en UNA sola
+# conexion ssh, y para cada diferencia el comando exacto para desplegarla y el
+# servicio que hay que reiniciar despues.
+#
+# NO escribe nada en el servidor, ni reinicia nada: solo mira. Desplegar sigue
+# siendo una decision a mano, porque la casa depende de estos servicios.
+#
+#   servidor/desplegar.sh            todo
+#   servidor/desplegar.sh -q         solo las diferencias
+#   servidor/desplegar.sh -d         y el diff de cada una (- servidor, + repo)
+#
+# Salida: 0 si todo coincide, 1 si hay diferencias, 2 si no hubo conexion.
+set -u
+cd "$(dirname "$0")" || exit 2
+SRV=${SRV:-homelab}
+H=/home/macmini/homelab
+SOLO_DIF=0; VER_DIFF=0
+for a in "$@"; do
+    case $a in
+        -q) SOLO_DIF=1 ;;
+        -d) SOLO_DIF=1; VER_DIFF=1 ;;
+        *)  echo "uso: $0 [-q|-d]" >&2; exit 2 ;;
+    esac
+done
+
+# repo (relativo a servidor/) | destino en el servidor | que hacer despues
+MAPA="
+tuya/tuya_bulb.py|$H/tuya_bulb.py|sudo systemctl restart homelab-tuya
+tuya/tuya_switch.py|$H/tuya_switch.py|sudo systemctl restart homelab-tuya-switch@luz_pieza
+tuya/nuevo_tuya.py|$H/nuevo_tuya.py|-
+tuya/refrescar_clave.py|$H/refrescar_clave.py|-
+led/led_ble.py|$H/led_ble.py|sudo systemctl restart homelab-led
+logger/mqtt_logger.py|$H/mqtt_logger.py|sudo systemctl restart homelab-logger
+monitor/pi_monitor.py|$H/pi_monitor.py|sudo systemctl restart homelab-monitor
+push/homelab_push.py|$H/homelab_push.py|sudo systemctl restart homelab-push
+teclado/teclado_mk16.py|$H/teclado_mk16.py|sudo systemctl restart homelab-teclado
+teclado/teclado.toml|$H/teclado.toml|sudo systemctl restart homelab-teclado
+teclado/flashear_mk16.sh|$H/flashear_mk16.sh|-
+homeassistant/ha_discovery.py|$H/ha_discovery.py|-
+homeassistant/automations.yaml|$H/ha-config/automations.yaml|recargar automatizaciones en HA
+homeassistant/scripts.yaml|$H/ha-config/scripts.yaml|recargar scripts en HA
+homeassistant/configuration.yaml|$H/ha-config/configuration.yaml|reiniciar HA (docker restart homeassistant)
+homeassistant/firmar_pc.py|$H/ha-config/firmar_pc.py|reiniciar HA (docker restart homeassistant)
+backup-servidor.sh|$H/backup-servidor.sh|- (lo corre cron)
+obsidian/docker-compose.yml|$H/obsidian/docker-compose.yml|docker compose up -d (en ~/homelab/obsidian)
+obsidian/livesync-init.sh|$H/obsidian/livesync-init.sh|-
+mosquitto/acl|/etc/mosquitto/acl|sudo systemctl restart mosquitto
+mosquitto/auth.conf|/etc/mosquitto/conf.d/auth.conf|sudo systemctl restart mosquitto
+mosquitto/lan.conf|/etc/mosquitto/conf.d/lan.conf|sudo systemctl restart mosquitto
+ssh/10-solo-clave.conf|/etc/ssh/sshd_config.d/10-solo-clave.conf|sudo sshd -t && sudo systemctl reload ssh
+ssh/20-respaldo.conf|/etc/ssh/sshd_config.d/20-respaldo.conf|opcional: lo instala obsidian/preparar-respaldo.sh
+"
+for u in systemd/*.service; do
+    MAPA+="$u|/etc/systemd/system/$(basename "$u")|sudo systemctl daemon-reload
+"
+done
+
+# Hashes locales y lista de destinos
+declare -A LOCAL DESTINO ACCION
+while IFS='|' read -r rep dst acc; do
+    [ -n "$rep" ] || continue
+    LOCAL[$rep]=$(sha256sum < "$rep" | cut -c1-64)
+    DESTINO[$rep]=$dst; ACCION[$rep]=$acc
+done <<< "$MAPA"
+
+# Una sola conexion: hashes de los destinos (sudo -n, porque /etc/mosquitto/acl
+# no es legible para macmini) y lo que hay en el servidor que el repo no conoce.
+REMOTO=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$SRV" bash -s -- "${DESTINO[@]}" <<'EOF'
+for f in "$@"; do
+    h=$(sudo -n sha256sum -- "$f" 2>/dev/null | cut -c1-64)
+    echo "H|$f|${h:-FALTA}"
+done
+for f in /home/macmini/homelab/*.py /home/macmini/homelab/*.sh /etc/systemd/system/homelab-*.service; do
+    [ -e "$f" ] && echo "E|$f"
+done
+EOF
+) || { echo "Sin conexion con $SRV." >&2; exit 2; }
+
+declare -A REM
+while IFS='|' read -r tipo f h; do
+    [ "$tipo" = H ] && REM[$f]=$h
+done <<< "$REMOTO"
+
+dif=0
+printf '%-34s %s\n' "ARCHIVO" "ESTADO"
+for rep in $(printf '%s\n' "${!LOCAL[@]}" | sort); do
+    dst=${DESTINO[$rep]}; r=${REM[$dst]:-FALTA}
+    if [ "$r" = "${LOCAL[$rep]}" ]; then
+        [ $SOLO_DIF = 1 ] || printf '%-34s igual\n' "$rep"
+        continue
+    fi
+    case ${ACCION[$rep]} in opcional*) estado="no instalado (${ACCION[$rep]})"
+        [ $SOLO_DIF = 1 ] || printf '%-34s %s\n' "$rep" "$estado"; continue ;; esac
+    dif=1
+    [ "$r" = FALTA ] && estado="FALTA en el servidor" || estado="DISTINTO"
+    printf '%-34s %s\n' "$rep" "$estado"
+    case $dst in
+        /etc/*) printf '    scp servidor/%s %s:/tmp/ && ssh %s sudo install -m 644 /tmp/%s %s\n' \
+                    "$rep" "$SRV" "$SRV" "$(basename "$rep")" "$dst" ;;
+        *)      printf '    scp servidor/%s %s:%s\n' "$rep" "$SRV" "$dst" ;;
+    esac
+    [ "${ACCION[$rep]}" = - ] || printf '    despues: %s\n' "${ACCION[$rep]}"
+    # Todos los del MAPA son archivos del repo, publicos: mostrarlos no expone nada.
+    if [ $VER_DIFF = 1 ] && [ "$r" != FALTA ]; then
+        diff <(ssh -o BatchMode=yes "$SRV" sudo -n cat -- "$dst") "$rep" | head -20 | sed 's/^/      /'
+    fi
+done
+
+# Lo que corre en el servidor y el repo no tiene: retirado sin limpiar, o
+# algo nuevo que nunca se subio. Ninguno de los dos es bueno de no saber.
+conocidos=" ${DESTINO[*]} "
+extra=""
+while IFS='|' read -r tipo f _; do
+    [ "$tipo" = E ] || continue
+    case $conocidos in *" $f "*) ;; *) extra+="  $f"$'\n' ;; esac
+done <<< "$REMOTO"
+if [ -n "$extra" ]; then
+    echo
+    echo "En el servidor, pero no en el repo:"
+    printf '%s' "$extra"
+fi
+
+exit $dif
