@@ -1,0 +1,107 @@
+# Compila los dos firmwares y corre las pruebas de host del HomeDeck, en cada
+# push que toque firmware/.
+#
+# Sin esto, un firmware que no compila se descubre recién al ir a flashearlo.
+# Y un -Werror que solo salta sin las claves
+# (como el maybe-uninitialized de ha_service.c sin PC_PERMISO_KEY) no lo veía
+# nadie, porque el notebook siempre compila con las claves de verdad. Acá se
+# compila como un clon nuevo: con las plantillas .example, que es lo único que
+# está en el repo.
+#
+# Lo que NO prueba: que el binario ande en la placa. Las pruebas de host cubren
+# el parseo de ha_service.c; el resto es probarlo en el escritorio.
+#
+# firmware/comun entra en los filtros porque lo compilan los dos: un cambio en
+# la trama del camino directo puede romper a cualquiera. Los tres jobs corren
+# siempre juntos; partirlos por carpeta ahorraría minutos y costaría un
+# workflow más difícil de leer.
+name: Firmware
+
+on:
+  push:
+    paths:
+      - 'firmware/homedeck/**'
+      - 'firmware/esp01_relay/**'
+      - 'firmware/comun/**'
+      - '!firmware/**.md'
+      - '.github/workflows/firmware.yml'
+  pull_request:
+    paths:
+      - 'firmware/homedeck/**'
+      - 'firmware/esp01_relay/**'
+      - 'firmware/comun/**'
+      - '!firmware/**.md'
+  workflow_dispatch:
+
+jobs:
+  homedeck:
+    name: compilar el HomeDeck
+    runs-on: ubuntu-latest
+    # La misma versión que el notebook (~/esp/v5.3.2). El target, esp32s3, ya
+    # viene fijo en sdkconfig.defaults.
+    container: espressif/idf:v5.3.2
+    steps:
+      - uses: actions/checkout@v4
+
+      # El checkout queda con otro dueño que el usuario del contenedor, y git
+      # se niega a leerlo. ESP-IDF saca la versión del firmware con git
+      # describe: sin esto compila igual, pero con la versión rota.
+      - name: Dejar que git lea el repo
+        run: git config --global --add safe.directory '*'
+
+      # main/CMakeLists.txt corta el build si falta secrets.h, a propósito. La
+      # plantilla deja MQTT y las claves comentadas: eso da un warning de CMake
+      # (conectaría anónimo) y nada más, que es justo el caso a compilar.
+      - name: Poner la plantilla de claves
+        run: cp firmware/homedeck/main/secrets.h.example firmware/homedeck/main/secrets.h
+
+      # GitHub reemplaza el entrypoint de la imagen, que es el que carga
+      # export.sh, así que hay que cargarlo a mano.
+      - name: idf.py build
+        shell: bash
+        working-directory: firmware/homedeck
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py build
+
+  rele:
+    name: compilar el relé
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      # La plataforma espressif8266 y el toolchain pesan unos cientos de MB y
+      # tardan más en bajar que en compilar. La clave sigue a platformio.ini:
+      # si cambia la plataforma o una librería, se arma de nuevo.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('firmware/esp01_relay/platformio.ini') }}
+
+      - name: Instalar PlatformIO
+        run: pip install platformio
+
+      # platformio.ini lee secrets.ini con extra_configs: sin el archivo ni
+      # siquiera arranca ("Invalid value for option extra_configs").
+      - name: Poner la plantilla de claves
+        run: cp firmware/esp01_relay/secrets.ini.example firmware/esp01_relay/secrets.ini
+
+      - name: pio run -e esp01s
+        working-directory: firmware/esp01_relay
+        run: pio run -e esp01s
+
+  pruebas:
+    name: pruebas de host del HomeDeck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # El cJSON de ESP-IDF no está acá: el Makefile usa el del sistema.
+      - name: Instalar cJSON
+        run: sudo apt-get update && sudo apt-get install -y libcjson-dev
+
+      - name: make -C firmware/homedeck/test
+        run: make -C firmware/homedeck/test
