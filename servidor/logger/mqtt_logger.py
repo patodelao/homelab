@@ -44,7 +44,7 @@ def append_row(topic, value):
         w.writerow([datetime.now().isoformat(timespec="seconds"), topic, sensor, value])
 
 
-def on_connect(client, userdata, flags, rc):
+def on_connect(client, userdata, flags, rc, properties=None):
     client.subscribe(TOPIC, qos=0)
     print(f"[logger] conectado a {BROKER}:{PORT}, suscrito a {TOPIC}")
 
@@ -57,7 +57,10 @@ def on_message(client, userdata, msg):
 
 
 def main():
-    client = mqtt.Client(client_id="homelab-logger")
+    try:
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="homelab-logger")
+    except AttributeError:
+        client = mqtt.Client(client_id="homelab-logger")      # paho-mqtt < 2.0
     client.on_connect = on_connect
     client.on_message = on_message
     # Reintenta solo si el broker no está (opendoor apagado/OTA).

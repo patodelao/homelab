@@ -371,7 +371,7 @@ def main():
     # paho 2.x pide declarar la version de la API de callbacks; 1.x no la
     # conoce. Mismo patron que pi_monitor.py y pc_presence.py.
     try:
-        cli = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)
+        cli = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     except AttributeError:
         cli = mqtt.Client()
     cli.will_set(T_AVAIL, "offline", retain=True)
@@ -380,7 +380,7 @@ def main():
     # suelta, para que on_connect pueda invalidarlo desde el hilo de red.
     publicado = {"avail": None}
 
-    def on_connect(c, userdata, flags, rc):
+    def on_connect(c, userdata, flags, rc, properties=None):
         log.info("MQTT conectado (rc=%s)", rc)
         c.publish(T_DISC, json.dumps(DISCOVERY), retain=True)
         c.subscribe(T_SET)

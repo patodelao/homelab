@@ -52,7 +52,7 @@ _seen = {}
 DEDUP_S = 3.0
 
 
-def on_connect(client, userdata, flags, rc):
+def on_connect(client, userdata, flags, rc, properties=None):
     client.subscribe(TOPIC, qos=0)
     print(f"[push] conectado a {BROKER}:{PORT}, suscrito a {TOPIC} (rc={rc})")
 
@@ -99,7 +99,7 @@ def on_message(client, userdata, msg):
 
 def main():
     try:
-        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id="homelab-push")
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="homelab-push")
     except AttributeError:
         client = mqtt.Client(client_id="homelab-push")      # paho-mqtt < 2.0
     if MQTT_USER:
