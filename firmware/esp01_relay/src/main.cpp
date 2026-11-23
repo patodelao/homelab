@@ -125,7 +125,7 @@
 // la placa del rele (20-10-2026, 150 pings c/u): 8 y 11 dBm -> 0 % de perdida,
 // 14 -> 0,7 %, 17 -> 12 %, 20,5 -> 63 %. Se ajusta sin flashear con un retenido
 // en TOPIC_TX; borrarlo vuelve a este valor.
-static const float TX_DBM_DEFAULT = 11.0f;
+static const float TX_DBM_DEFAULT = 13.0f;   // 23-11-2026: el directo al HomeDeck (ver README)
 
 // --- El camino directo (ESP-NOW) --------------------------------------------
 // El formato de la trama y por que va firmada asi: firmware/comun/rele_directo_trama.h.
