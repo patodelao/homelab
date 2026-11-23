@@ -4,7 +4,7 @@
 make -C firmware/homedeck/test      # desde la raíz del repo
 ```
 
-Compilan `main/ha_service.c` con el gcc de la máquina, sin placa ni
+Compilan `main/ha_service.c` y `main/ha_texto.c` con el gcc de la máquina, sin placa ni
 ESP-IDF, y le hacen llegar mensajes MQTT de mentira. Prueban el parseo de lo
 que más se rompió:
 
@@ -14,6 +14,15 @@ que más se rompió:
   atrasado, payloads rotos, cancelar que falla, y el reloj sin hora todavía.
 - **`labo/estado/sol`**: `arriba`, `abajo`, vacío o basura, y que cada cambio
   pida redibujar.
+- **`labo/estado/clima`** (el "Buenos días"): el payload completo, sin
+  `lluvia`, sin `max`, sin `t`/`cond`/`ts` (se ignora), basura, una condición
+  desconocida, una lluvia que no es hora, el aviso más largo contra los 48
+  caracteres, el retenido borrado, cuándo deja de estar vigente, y que no pida
+  redibujar.
+- **`labo/estado/juego`** (las horas de juego): válido, repetido (no
+  redibuja), campos que faltan, negativos o texto, ceros, retenido borrado.
+- **`ha_texto.c`**: el aviso del clima y el formato de las horas (*45 min*,
+  *2 h*, *2 h 05*, la semana redondeada).
 
 Cada caso imprime `OK` o `FALLA`; al final, si hubo alguna falla, sale con 1 y
 `make` falla. El CI ([`firmware.yml`](../../../.github/workflows/firmware.yml))

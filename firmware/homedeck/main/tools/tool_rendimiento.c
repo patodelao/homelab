@@ -10,7 +10,8 @@
  *
  * Son dos paginas, una debajo de la otra:
  *   1. Los FPS en grande, con la app que los da, y abajo CPU y GPU, cada una
- *      con su arco en el borde (izquierda CPU, derecha GPU).
+ *      con su arco en el borde (izquierda CPU, derecha GPU). Al pie, cuanto se
+ *      jugo hoy y en la semana, si HA lo esta contando.
  *   2. Lo demas del Administrador de tareas: memoria, memoria de video, disco,
  *      red, procesos y cuanto lleva encendido.
  * Cada recurso lleva su color del Administrador de tareas (CPU azul, memoria
@@ -26,6 +27,7 @@
 #include "ui_theme.h"
 #include "ui_power.h"
 #include "ha_service.h"
+#include "ha_texto.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -56,6 +58,7 @@ static lv_obj_t *s_arco_cpu, *s_arco_gpu;
 static lv_obj_t *s_cpu, *s_cpu_pie, *s_gpu, *s_gpu_pie;
 static fila_t s_ram, s_vram, s_disco;
 static lv_obj_t *s_red, *s_gpu_nombre, *s_pie2;
+static lv_obj_t *s_jugado;
 static lv_timer_t *s_timer;
 static uint32_t s_gen_vista, s_t_abierta, s_t_pedido;
 static bool s_vigente_vista;
@@ -203,11 +206,32 @@ static void fps_set(const char *num, uint32_t color)
     lv_obj_align_to(s_fps_pie, s_fps, LV_ALIGN_OUT_RIGHT_BOTTOM, 4, -9);
 }
 
+/* Las horas de juego no dependen del monitor: las cuenta HA, y se ven aunque
+ * el PC este apagado. Sin dato, la linea no esta. */
+static void jugado_pintar(void)
+{
+    int hoy, semana;
+    bool hay = ha_juego_tiempo(&hoy, &semana);
+    if (hay) {
+        char buf[40];
+        ha_texto_juego(buf, sizeof(buf), hoy, semana);
+        texto(s_jugado, buf);
+    }
+    /* Como texto(): tocar el flag invalida aunque ya estuviera puesto, y con el
+     * PC apagado esto corre cada 250 ms. */
+    if (hay == lv_obj_has_flag(s_jugado, LV_OBJ_FLAG_HIDDEN)) {
+        if (hay) lv_obj_clear_flag(s_jugado, LV_OBJ_FLAG_HIDDEN);
+        else     lv_obj_add_flag(s_jugado, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void pintar(void)
 {
     ha_pc_monitor_t m;
     bool hay = ha_pc_monitor_get(&m);
     char buf[72];
+
+    jugado_pintar();
 
     if (!hay) {
         /* Sin datos todo queda en "--" y la linea de arriba cuenta por que:
@@ -362,6 +386,19 @@ static void rendimiento_open(lv_obj_t *parent)
     s_gpu = etiqueta(p1, &lv_font_montserrat_28, UI_TEXT, "--", LV_ALIGN_CENTER, BLOQUE_X, 27);
     s_gpu_pie = etiqueta(p1, UI_FONT_TEXT, UI_MUTED, "", LV_ALIGN_CENTER, BLOQUE_X, 50);
 
+    /* Lo jugado, entre los pies de CPU y GPU (hasta y=179) y la flecha (desde
+     * y=212): centrada en y=190, es la unica franja libre de la pagina. Ahi el
+     * circulo mide 182 px en el borde de abajo del texto, y por eso va en
+     * montserrat_14 -mas angosta que UI_FONT_TEXT, y la que tiene el "•"- y
+     * con "sem." en vez de "semana": el caso mas largo ("Hoy 45 min • sem.
+     * 50 min", 180 px) entra justo. El ancho fijo con puntos es por si llega
+     * algo que no se espera: se corta, pero no se sale del circulo. */
+    s_jugado = etiqueta(p1, &lv_font_montserrat_14, UI_MUTED, "", LV_ALIGN_CENTER, 0, 70);
+    lv_obj_set_width(s_jugado, 184);
+    lv_label_set_long_mode(s_jugado, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(s_jugado, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_add_flag(s_jugado, LV_OBJ_FLAG_HIDDEN);
+
     /* La pista de que hay una pagina mas. */
     etiqueta(p1, &lv_font_montserrat_14, UI_DIM, LV_SYMBOL_DOWN, LV_ALIGN_BOTTOM_MID, 0, -12);
 
@@ -400,6 +437,7 @@ static void rendimiento_close(void)
     ui_power_inhibit(false);
     s_app = s_fps = s_fps_pie = s_arco_cpu = s_arco_gpu = NULL;
     s_cpu = s_cpu_pie = s_gpu = s_gpu_pie = s_red = s_gpu_nombre = s_pie2 = NULL;
+    s_jugado = NULL;
     memset(&s_ram, 0, sizeof(s_ram));
     memset(&s_vram, 0, sizeof(s_vram));
     memset(&s_disco, 0, sizeof(s_disco));

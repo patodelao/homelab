@@ -347,7 +347,7 @@ Son dos páginas, una debajo de la otra (se pasa deslizando hacia arriba):
 
 | | Qué muestra |
 |---|---|
-| **1** | Los **FPS** en grande, con la app que los da. Debajo, **CPU** (uso y GHz) y **GPU** (uso y temperatura), cada una con su arco en el borde: la CPU a la izquierda y la GPU a la derecha. |
+| **1** | Los **FPS** en grande, con la app que los da. Debajo, **CPU** (uso y GHz) y **GPU** (uso y temperatura), cada una con su arco en el borde: la CPU a la izquierda y la GPU a la derecha. Al pie, lo jugado hoy y en la semana (ver *Las horas de juego*). |
 | **2** | El nombre de la GPU, **Memoria**, **Video** (la memoria de la GPU) y **Disco** (tiempo activo, el del disco más ocupado) con barras, **Red** (bajada y subida, en bits como el Administrador de tareas), los procesos y cuánto lleva encendido. |
 
 Cada recurso lleva el color que tiene en el Administrador de tareas: CPU azul,
@@ -447,6 +447,61 @@ con la hora guardada en NVS hasta que llega SNTP, lo que falta se recorta a la
 gracia: en el peor caso la cuenta empieza llena, nunca más larga de lo que pidió
 el PC. Con un agente anterior al 2026-11-22 el topic no llega, y queda lo de
 antes: el ack, con 20 s.
+
+## Buenos días: el clima al despertar
+
+La primera vez cada día que la pantalla despierta entre las **5 y las 12**, el
+HomeDeck avisa el clima: *"Nublado, 12°. Máx 19°. Lluvia 15:00"*
+([`buenos_dias.c`](main/buenos_dias.c), el texto en
+[`ha_texto.c`](main/ha_texto.c)). Es lo que se mira al llegar al escritorio
+antes de salir: si hace falta chaqueta o paraguas.
+
+- **La franja**: antes de las 5 es una visita nocturna, no el comienzo del día;
+  después de las 12 el "buenos días" llega tarde y el clima de la mañana ya se
+  vio.
+- **Un aviso por día**, guardado solo en RAM: si el reloj se reinicia en la
+  mañana, vuelve a avisar, y no importa. Arrancar con la pantalla encendida
+  cuenta como despertar.
+- **El despertar queda pendiente mientras la pantalla siga encendida**: si el
+  clima o la hora (SNTP) llegan un momento después de encenderla, el aviso sale
+  igual. Al dormirse se descarta.
+- **Solo con un dato fresco**: de menos de 3 h. HA lo republica cada hora, así
+  que tres sin llegar quieren decir que HA no está publicando, y un clima de
+  ayer es peor que ninguno. Sin hora de verdad (antes de SNTP y sin la guardada
+  en NVS) no hay franja ni día, y no avisa.
+- Es un aviso informativo: con el modo noche, un juego o un rato de foco va solo
+  al historial, como cualquier otro.
+
+Lo publica HA, retenido, en `labo/estado/clima`:
+
+```json
+{"t": 12.3, "max": 19, "min": 8, "cond": "cloudy", "lluvia": "15:00", "ts": 1795412345}
+```
+
+`cond` es la condición de HA en inglés y el reloj la traduce a una palabra
+(*Soleado*, *Despejado*, *Nuboso*, *Nublado*, *Lluvia*, *Aguacero*...); una que
+no conoce se omite. `lluvia` es la primera hora con lluvia de las próximas 12 h,
+o `""`. `t`, `cond` y `ts` son obligatorios; sin `max` el aviso no lo nombra. Un
+payload roto se ignora y queda el anterior; el retenido vacío lo borra.
+
+## Las horas de juego
+
+Al pie de la primera página de **Rendimiento**, en gris: *"Hoy 2 h 15 • sem.
+9 h"*. Lo de hoy va en horas y minutos (*45 min*, *2 h*, *2 h 05*); la semana,
+desde el lunes, en horas redondeadas (*40 min* si no llega a una). Sin dato, la
+línea no está.
+
+- **Lo cuenta HA**, no el reloj ni el PC: con el mismo `labo/nodo/pc/juego` del
+  modo juego, y lo publica retenido en `labo/estado/juego` cuando cambia:
+  `{"hoy_min": 135, "semana_min": 540}`. Así sobrevive a los reinicios de los
+  tres, y se ve aunque el PC esté apagado.
+- **Va en `montserrat_14` y con "sem."**: es la única franja libre de la página,
+  entre los pies de CPU y GPU y la flecha, y ahí el círculo mide ~180 px. El
+  caso más largo (*Hoy 45 min • sem. 50 min*) entra justo; con "semana" o en
+  `UI_FONT_TEXT` no. El `•` está en las montserrat de LVGL y no en
+  `UI_FONT_TEXT`.
+- Un payload sin los dos números, con negativos o roto se ignora; el mismo
+  valor repetido no repinta.
 
 ## El modo foco
 

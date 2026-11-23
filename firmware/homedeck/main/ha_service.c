@@ -470,6 +470,122 @@ static void on_pc_juego(const char *topic, int topic_len,
     cambio();
 }
 
+/* ----------------------------------------------------------- el clima */
+
+static ha_clima_t s_clima;
+static bool s_clima_hay;
+static portMUX_TYPE s_clima_mux = portMUX_INITIALIZER_UNLOCKED;
+
+/* "HH:MM" de verdad, o nada: lo que se copia va directo al aviso, y un texto
+ * raro ahi se leeria como una hora. */
+static bool es_hora(const char *s)
+{
+    return strlen(s) == 5 && s[2] == ':' &&
+           s[0] >= '0' && s[0] <= '2' && s[1] >= '0' && s[1] <= '9' &&
+           s[3] >= '0' && s[3] <= '5' && s[4] >= '0' && s[4] <= '9';
+}
+
+/* labo/estado/clima -> el JSON del .h. Retenido, republicado cada hora.
+ *
+ * No llama a cambio(): ninguna pantalla lo dibuja, y el aviso que lo usa lo
+ * mira solo al despertar. Subir la generacion cada hora repintaria las que
+ * si miran ese contador, por nada. */
+static void on_clima(const char *topic, int topic_len,
+                     const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    if (data_len == 0) {
+        /* El retenido borrado: HA dejo de saber el clima. Mejor nada que el
+         * ultimo, que puede ser de ayer. */
+        taskENTER_CRITICAL(&s_clima_mux);
+        s_clima_hay = false;
+        taskEXIT_CRITICAL(&s_clima_mux);
+        return;
+    }
+    char d[256];
+    if (data_len >= (int)sizeof(d)) return;   /* cortado no es JSON */
+    copiar(d, sizeof(d), data, data_len);
+    cJSON *j = cJSON_Parse(d);
+    if (!j) return;                            /* basura: queda el anterior */
+
+    const cJSON *t = cJSON_GetObjectItem(j, "t");
+    const cJSON *cond = cJSON_GetObjectItem(j, "cond");
+    const cJSON *ts = cJSON_GetObjectItem(j, "ts");
+    /* Los rangos no son de meteorologia: son para que un numero absurdo no
+     * llegue al aviso, que tiene 48 caracteres contados. */
+    if (!cJSON_IsNumber(t) || !cJSON_IsString(cond) || !cJSON_IsNumber(ts) ||
+        fabs(t->valuedouble) >= 100 || ts->valuedouble <= 0 || ts->valuedouble > UINT32_MAX) {
+        cJSON_Delete(j);
+        return;
+    }
+    ha_clima_t c = {
+        .t = (float)t->valuedouble,
+        .max = HA_CLIMA_NS, .min = HA_CLIMA_NS,
+        .ts = (uint32_t)ts->valuedouble,
+    };
+    const cJSON *e = cJSON_GetObjectItem(j, "max");
+    if (cJSON_IsNumber(e) && fabs(e->valuedouble) < 100) c.max = (int)lround(e->valuedouble);
+    e = cJSON_GetObjectItem(j, "min");
+    if (cJSON_IsNumber(e) && fabs(e->valuedouble) < 100) c.min = (int)lround(e->valuedouble);
+    snprintf(c.cond, sizeof(c.cond), "%s", cond->valuestring);
+    texto_de(j, "lluvia", c.lluvia, sizeof(c.lluvia));
+    if (!es_hora(c.lluvia)) c.lluvia[0] = '\0';
+    cJSON_Delete(j);
+
+    taskENTER_CRITICAL(&s_clima_mux);
+    s_clima = c;
+    s_clima_hay = true;
+    taskEXIT_CRITICAL(&s_clima_mux);
+    ESP_LOGI(TAG, "clima: %s %.1f", c.cond, (double)c.t);
+}
+
+/* ------------------------------------------------- las horas de juego */
+
+static int s_juego_hoy, s_juego_semana;
+static bool s_juego_hay;
+static portMUX_TYPE s_juego_t_mux = portMUX_INITIALIZER_UNLOCKED;
+
+/* labo/estado/juego -> {"hoy_min":135,"semana_min":540} (retenido). Los dos
+ * van juntos o ninguno: uno solo dibujaria una linea a medias. */
+static void on_juego_tiempo(const char *topic, int topic_len,
+                            const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    if (data_len == 0) {
+        if (s_juego_hay) {
+            taskENTER_CRITICAL(&s_juego_t_mux);
+            s_juego_hay = false;
+            taskEXIT_CRITICAL(&s_juego_t_mux);
+            cambio();
+        }
+        return;
+    }
+    char d[96];
+    if (data_len >= (int)sizeof(d)) return;
+    copiar(d, sizeof(d), data, data_len);
+    cJSON *j = cJSON_Parse(d);
+    if (!j) return;
+    const cJSON *h = cJSON_GetObjectItem(j, "hoy_min");
+    const cJSON *s = cJSON_GetObjectItem(j, "semana_min");
+    bool ok = cJSON_IsNumber(h) && cJSON_IsNumber(s) &&
+              h->valuedouble >= 0 && s->valuedouble >= 0 &&
+              h->valuedouble < 1e6 && s->valuedouble < 1e6;
+    int hoy = ok ? (int)lround(h->valuedouble) : 0;
+    int sem = ok ? (int)lround(s->valuedouble) : 0;
+    cJSON_Delete(j);
+    if (!ok) return;
+
+    /* Solo si cambio: Rendimiento repinta con cada cambio() y esto lo
+     * republica HA aunque sea igual (al reiniciarse, por ejemplo). */
+    if (s_juego_hay && hoy == s_juego_hoy && sem == s_juego_semana) return;
+    taskENTER_CRITICAL(&s_juego_t_mux);
+    s_juego_hoy = hoy;
+    s_juego_semana = sem;
+    s_juego_hay = true;
+    taskEXIT_CRITICAL(&s_juego_t_mux);
+    cambio();
+}
+
 /* --------------------------------------------- historial del servidor */
 
 static ha_historial_t s_hist[HA_HIST_COUNT];
@@ -595,6 +711,8 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/nodo/pc/monitor", on_pc_monitor, NULL);
     mqtt_hub_subscribe("labo/historial/macmini/+", on_historial, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/juego", on_pc_juego, NULL);
+    mqtt_hub_subscribe("labo/estado/clima", on_clima, NULL);
+    mqtt_hub_subscribe("labo/estado/juego", on_juego_tiempo, NULL);
     ESP_LOGI(TAG, "escuchando la casa");
 }
 
@@ -681,6 +799,35 @@ bool ha_pc_jugando(char *app, size_t n)
     taskEXIT_CRITICAL(&s_juego_mux);
     if (!s_pc_on || !d[0]) return false;
     if (app && n) strlcpy(app, d, n);
+    return true;
+}
+
+bool ha_clima(ha_clima_t *out)
+{
+    if (!out) return false;
+    taskENTER_CRITICAL(&s_clima_mux);
+    bool hay = s_clima_hay;
+    if (hay) *out = s_clima;
+    taskEXIT_CRITICAL(&s_clima_mux);
+    return hay;
+}
+
+bool ha_clima_vigente(const ha_clima_t *c, int64_t ahora)
+{
+    if (!c || ahora < 1700000000) return false;   /* sin hora todavia */
+    int64_t edad = ahora - (int64_t)c->ts;
+    return edad < HA_CLIMA_VIGENTE_S && edad > -HA_CLIMA_VIGENTE_S;
+}
+
+bool ha_juego_tiempo(int *hoy_min, int *semana_min)
+{
+    taskENTER_CRITICAL(&s_juego_t_mux);
+    bool hay = s_juego_hay;
+    int hoy = s_juego_hoy, sem = s_juego_semana;
+    taskEXIT_CRITICAL(&s_juego_t_mux);
+    if (!hay) return false;
+    if (hoy_min) *hoy_min = hoy;
+    if (semana_min) *semana_min = sem;
     return true;
 }
 

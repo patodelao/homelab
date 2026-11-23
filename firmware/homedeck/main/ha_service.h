@@ -336,6 +336,49 @@ bool ha_hay_alguien(void);
 typedef enum { HA_SOL_NS = 0, HA_SOL_ARRIBA, HA_SOL_ABAJO } ha_sol_t;
 ha_sol_t ha_sol(void);
 
+/* --- El clima ---------------------------------------------------------------
+ * Lo publica HA retenido en labo/estado/clima, y lo republica cada hora:
+ *   {"t":12.3,"max":19,"min":8,"cond":"cloudy","lluvia":"15:00","ts":1795412345}
+ * 'cond' es la condicion de HA tal cual, en ingles (sunny, cloudy, rainy...);
+ * 'lluvia' la hora de la primera hora con lluvia en las proximas 12 h, o "" si
+ * no llueve; 'ts' cuando lo publico HA. Lo usa el "Buenos dias" (buenos_dias.c).
+ *
+ * t, cond y ts son obligatorios: sin ts no hay como saber si el dato sirve, y
+ * sin los otros no hay nada que decir. max y min pueden faltar. */
+
+#define HA_CLIMA_NS INT16_MIN       /* max o min que no vino */
+
+typedef struct {
+    float t;                        /* °C, ahora */
+    int max, min;                   /* °C, del dia; HA_CLIMA_NS si no vino */
+    char cond[24];                  /* la de HA, en ingles */
+    char lluvia[6];                 /* "HH:MM", o "" si no llueve */
+    uint32_t ts;                    /* epoch de cuando lo publico HA */
+} ha_clima_t;
+
+/* Mas viejo que esto, ya no se anuncia: HA lo republica cada hora, asi que
+ * tres sin llegar quieren decir que HA no esta publicando. */
+#define HA_CLIMA_VIGENTE_S (3 * 3600)
+
+/* Copia el ultimo clima. false si nunca llego, o si HA borro el retenido. */
+bool ha_clima(ha_clima_t *out);
+
+/* true si 'c' sirve para anunciarlo a la hora 'ahora' (epoch): hay hora de
+ * verdad (SNTP, o la guardada en NVS) y el dato tiene menos de
+ * HA_CLIMA_VIGENTE_S. Se acepta igual uno "del futuro" dentro del mismo margen:
+ * es el reloj atrasado de recien arrancado, no un dato raro. */
+bool ha_clima_vigente(const ha_clima_t *c, int64_t ahora);
+
+/* --- Las horas de juego -------------------------------------------------------
+ * HA cuenta cuanto se jugo, con el mismo labo/nodo/pc/juego del modo juego, y
+ * lo publica retenido en labo/estado/juego cuando cambia:
+ *   {"hoy_min":135,"semana_min":540}       (la semana, desde el lunes)
+ * Lo muestra Rendimiento. */
+
+/* Los minutos de hoy y de la semana. false si nunca llego (y entonces no se
+ * toca nada). Cualquiera de los dos punteros puede ser NULL. */
+bool ha_juego_tiempo(int *hoy_min, int *semana_min);
+
 /* Sube cada vez que cambia CUALQUIER dato. La UI guarda el valor y se redibuja
  * solo cuando cambió, en vez de repintar en cada vuelta del timer. */
 uint32_t ha_generacion(void);
