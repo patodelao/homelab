@@ -1,0 +1,47 @@
+# Revisa que los scripts Python del home-lab compilen, en cada push que los toque.
+#
+# No corre los puentes -necesitan el hardware y las claves-, solo se asegura de
+# que compilen. Alcanza para atajar la clase de error que ya mordió: un f-string
+# mal cerrado que solo se descubre al reiniciar el servicio en el servidor.
+#
+# Vivía dentro de homeassistant.yml, y ahí estaba roto dos veces:
+#  - nombraba las carpetas de antes de ordenar el repo por rol (tuya, led...).
+#    compileall trata una carpeta que no existe como un aviso ("Can't list") y
+#    sale con 0, así que el paso pasaba siempre sin compilar nada;
+#  - el workflow solo se disparaba con cambios en servidor/homeassistant/, así
+#    que un cambio en tuya_bulb.py ni lo ponía a correr.
+name: Scripts
+
+on:
+  push:
+    paths:
+      - 'servidor/**.py'
+      - 'pc/**.py'
+      - '.github/workflows/scripts.yml'
+  pull_request:
+    paths:
+      - 'servidor/**.py'
+      - 'pc/**.py'
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    name: sintaxis de los scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # La del servidor (Debian 13). El PC corre otra, pero la sintaxis
+          # que usamos es la misma.
+          python-version: '3.13'
+
+      # Se compilan las carpetas raíz enteras, no una lista a mano, para que
+      # mover o sumar un script no vuelva a dejar el paso ciego. Y si no hay
+      # ningún .py, falla: eso también sería un paso que no revisa nada.
+      - name: Compilar los .py del home-lab
+        run: |
+          n=$(find servidor pc -name '*.py' | wc -l)
+          echo "Scripts a compilar: $n"
+          test "$n" -gt 0
+          python -m compileall -q servidor pc
