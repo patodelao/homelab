@@ -58,6 +58,12 @@ encabezado de dos líneas (cuántas encendidas y cuáles) estirada a 4 columnas.
 La plantilla vive en HA (`sensor.widget_luces`, atributo `html`), no en el
 celular. Detalle y receta: `servidor/homeassistant/widgets-android.md`.
 
+Después, por estética (pedido de Pato): los widgets de entidad se cambiaron
+por **widgets de botón** (ícono y nombre), porque el "Activado/Desactivado" en
+grande era lo que más afeaba; el estado de cada luz pasó al encabezado (● ámbar
+encendida con brillo y color, ○ gris apagada, ✕ sin red), con grises claros
+para el fondo oscuro.
+
 ## Quién hace qué
 
 Claude hace todo, incluido el celular por `adb` (toques y capturas), aunque

@@ -6,13 +6,14 @@ widgets en la pantalla de inicio y una página propia en la cortina. Armado el
 app de HA 2026.10.1. Diseño: [`docs/superpowers/specs/2026-11-23-widgets-android-design.md`](../../docs/superpowers/specs/2026-11-23-widgets-android-design.md).
 
 ```
-        Luces · 2 de 4              ← widget de plantilla (4×1)
-        Living · Tira                  encendidas en ámbar
+        Luces · 2 de 4                  ← widget de plantilla (4×1): el estado
+        ● Living 1%   ○ Pieza             ● ámbar encendida (brillo, color)
+        ○ Lámpara     ● Tira roja 33%     ○ gris apagada · ✕ sin red
 
-   Desactivado      Activado        ← 4 widgets de entidad (2×1)
-      Pieza         Lámpara            tocar = prender / apagar
-   Desactivado      Activado
-      Tira           Living
+        [lámpara techo]  [lámpara]      ← 4 widgets de botón (2×1): ícono y
+            Pieza        Escritorio        nombre, tocar = prender / apagar
+          [tira]        [ampolleta]
+           Tira           Living
 ```
 
 Todo con fondo **transparente** y texto **blanco**.
@@ -24,8 +25,12 @@ Todo con fondo **transparente** y texto **blanco**.
   `ssh homelab homelab/recargar.sh nucleo`, sin reiniciar HA.
 - **El encabezado**: el sensor `sensor.widget_luces` (bloque `template:` de
   `configuration.yaml`). Su atributo `html` es lo que muestra el widget: cuántas
-  hay encendidas, cuáles (en ámbar) y cuáles están sin red. **Para cambiar cómo
-  se ve, se edita ahí** y `recargar.sh plantillas`: el celular no se toca.
+  hay encendidas y el estado de cada una. Es **el único lugar con estado**: los
+  botones de debajo no lo muestran. **Para cambiar cómo se ve, se edita ahí** y
+  `recargar.sh plantillas`: el celular no se toca.
+- **El nombre de la tira** ("Tira") está además en el registro de entidades
+  (no versionado): se cambió desde la interfaz, porque el registro le gana a
+  `customize:` en los selectores de la app.
 
 ## Rearmarlo en un celular nuevo
 
@@ -41,20 +46,23 @@ Pantalla de inicio → mantener apretado un lugar vacío → *Widgets* →
 | Tema | Transparente |
 | Color del texto | Blanco |
 
-### Las luces (4 widgets de entidad)
+### Las luces (4 widgets de botón)
 
-Mismo camino → **Estado de la entidad**, uno por luz:
+Mismo camino → **Botón de acción**, uno por luz:
 
-| Entidad | Etiqueta |
-|---|---|
-| Living (`light.ampolleta`) | Living |
-| Pieza (`light.luz_pieza`) | Pieza |
-| Lámpara (`light.lampara_escritorio`) | Lámpara |
-| Tira led escritorio (`light.tira_led`) | Tira |
+| Acción | Entity ID | Ícono | Etiqueta |
+|---|---|---|---|
+| `light.toggle` | `light.luz_pieza` | `ceiling-light` | Pieza |
+| `light.toggle` | `light.lampara_escritorio` | `desk-lamp` | Escritorio |
+| `light.toggle` | `light.tira_led` | `led-strip-variant` | Tira |
+| `light.toggle` | `light.ampolleta` | `lightbulb` (la rellena simple, no `head-lightbulb`) | Living |
 
-Sin atributos. Tamaño del texto **20**, acción al pulsar **Alternar**, tema
-**Transparente**, texto **Blanco**. El estado lo escribe la app ("Activado" /
-"Desactivado") y no se puede cambiar.
+Los demás campos de la acción, vacíos (el "255, 100, 100" de *Rgb Color* es
+solo un ejemplo en gris). Tema **Transparente**, texto e ícono **Blanco**.
+
+Por qué botones y no *Estado de la entidad*: ese widget escribe en grande
+"Activado/Desactivado" y no se puede cambiar; se probó el 23-11-2026 y era lo
+que más afeaba. El estado lo da el encabezado.
 
 ### La cortina (ajustes rápidos)
 
@@ -85,5 +93,5 @@ agregarla a la cortina: *Agregar*. Quedan juntos en una página propia.
 | Qué | Por qué |
 |---|---|
 | El encabezado dice algo viejo | La app refresca los widgets de plantilla cuando cambia una entidad; si no, tocarlo lo refresca |
-| Un widget dice "No disponible" | La luz está sin red (la tira con la tele apagada, la ampolleta con el interruptor de pared apagado) |
-| El selector de entidades muestra "Tira led escritorio" | Es el nombre del registro de entidades de HA, que le gana a `customize`; la etiqueta del widget es la que se ve |
+| El encabezado marca una luz con ✕ | Está sin red: la tira con la tele apagada, la ampolleta con el interruptor de pared apagado. Su botón no hace nada hasta que vuelva |
+| Un nombre se lee mal sobre el fondo | Los colores están en `sensor.widget_luces`: grises claros a propósito, por el fondo oscuro |
