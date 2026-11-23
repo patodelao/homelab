@@ -1,0 +1,14 @@
+[Unit]
+Description=Home-lab: dibuja los modulos de graficos del celular y los publica por MQTT
+# Lo dispara homelab-graficos.timer cada 10 minutos. Ver servidor/graficos/.
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=macmini
+Environment=BROKER=127.0.0.1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/graficos_widget.py
+# Es un dibujo cada 10 min: que no le quite CPU a nada mas.
+Nice=10

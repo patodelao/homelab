@@ -17,6 +17,7 @@ dbus-fast==5.0.22
 idna==3.20
 ifaddr==0.2.0
 paho-mqtt==2.1.0
+pillow==13.0.0
 pycparser==3.0
 pyring-buffer==1.0.0
 pyserial==3.5
