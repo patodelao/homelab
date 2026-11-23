@@ -820,3 +820,112 @@
         {"origen": "MK-16", "nivel": "aviso",
          "msg": "El teclado no enlaza con el servidor (PC encendido hace 15 min)"}
   mode: single
+
+# Un aparato que se cae avisa. Hasta el 23-11-2026 HA marcaba la luz como "no
+# disponible" (cada una tiene Last Will) y nadie se enteraba: una lampara caida
+# un martes se descubria cuando no prendia. 5 minutos de margen, porque un
+# reinicio, un OTA o mover el rele de placa lo dejan offline 30-60 s y eso no es
+# una caida. La vuelta se avisa con nivel ok (llega al HomeDeck, no al celular)
+# y solo si de verdad estuvo caido, o sea si antes hubo aviso.
+# Quedan fuera a proposito: el PC (apagado es normal), el MK-16 (se apaga con el
+# interruptor) y el servidor (si se cae, no hay quien avise).
+- id: aparato_caido
+  alias: Casa - avisar si una luz o el rele quedan sin conexion
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.lampara_escritorio
+    - light.ampolleta
+    - light.luz_pieza
+    - light.tira_led
+    to: unavailable
+    for: '00:05:00'
+    id: caida
+  - trigger: state
+    entity_id:
+    - light.lampara_escritorio
+    - light.ampolleta
+    - light.luz_pieza
+    - light.tira_led
+    from: unavailable
+    id: vuelta
+  conditions:
+  # La vuelta solo cuenta si estuvo caido lo suficiente para haber avisado.
+  - condition: template
+    value_template: >
+      {{ trigger.id == 'caida' or
+         (trigger.to_state.state != 'unavailable' and
+          trigger.to_state.last_changed - trigger.from_state.last_changed >= timedelta(minutes=5)) }}
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/alerta/aparato
+      payload: >
+        {% set nombre = trigger.to_state.name %}
+        {% if trigger.id == 'caida' %}
+        {"origen": "{{ nombre }}", "nivel": "aviso", "msg": "Sin conexion hace 5 minutos"}
+        {% else %}
+        {"origen": "{{ nombre }}", "nivel": "ok", "msg": "Volvio, tras {{ ((trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds() / 60) | round(0) | int }} min sin conexion"}
+        {% endif %}
+  mode: parallel
+
+# El HomeDeck no tiene entidad en HA (habla MQTT directo), asi que se mira su
+# Last Will. Si se cae, el aviso llega al celular; al reloj obviamente no.
+- id: homedeck_caido
+  alias: Casa - avisar si el HomeDeck queda sin conexion
+  triggers:
+  - trigger: mqtt
+    topic: labo/nodo/homedeck/status
+    payload: 'offline'
+  actions:
+  - wait_for_trigger:
+    - trigger: mqtt
+      topic: labo/nodo/homedeck/status
+      payload: 'online'
+    timeout: '00:05:00'
+    continue_on_timeout: true
+  - if:
+    - condition: template
+      value_template: '{{ wait.trigger is none }}'
+    then:
+    - action: mqtt.publish
+      data:
+        topic: labo/alerta/aparato
+        payload: '{"origen": "HomeDeck", "nivel": "aviso", "msg": "Sin conexion hace 5 minutos"}'
+    - wait_for_trigger:
+      - trigger: mqtt
+        topic: labo/nodo/homedeck/status
+        payload: 'online'
+    - action: mqtt.publish
+      data:
+        topic: labo/alerta/aparato
+        payload: '{"origen": "HomeDeck", "nivel": "ok", "msg": "Volvio"}'
+  mode: single
+
+# Recargar sin abrir la interfaz: servidor/homeassistant/recargar.sh publica
+# aca despues de desplegar un YAML. Antes cada despliegue terminaba en "anda a
+# Herramientas para desarrolladores y apreta Recargar", y no tener un token de
+# la API no deberia obligar a eso. labo/admin/# esta cerrado para los anonimos
+# en el ACL: solo fleet (el servidor, HA) puede pedirlo.
+- id: recargar_por_mqtt
+  alias: Servidor - recargar automatizaciones y scripts por MQTT
+  triggers:
+  - trigger: mqtt
+    topic: labo/admin/ha/recargar
+  conditions:
+  - condition: template
+    value_template: "{{ trigger.payload in ['automatizaciones', 'scripts', 'todo'] }}"
+  actions:
+  # El acuse va PRIMERO: automation.reload reinicia tambien esta automatizacion,
+  # y lo que viniera despues de el no llegaria a correr.
+  - action: mqtt.publish
+    data:
+      topic: labo/admin/ha/recargado
+      payload: "{{ trigger.payload }} {{ now().isoformat(timespec='seconds') }}"
+  - if: "{{ trigger.payload in ['scripts', 'todo'] }}"
+    then:
+    - action: script.reload
+  - if: "{{ trigger.payload in ['automatizaciones', 'todo'] }}"
+    then:
+    - action: automation.reload
+  mode: queued
