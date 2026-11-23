@@ -9,7 +9,18 @@ cómo quedó armado.
 |---|---|
 | Interfaz | http://192.168.1.104:8123 → panel **Home-lab** |
 | Config | `/home/macmini/homelab/ha-config` en el servidor |
-| Respaldo | semanal, dentro de `~/backups/homelab-*.tar.gz` ([`backup-servidor.sh`](../backup-servidor.sh)) |
+| Respaldo | semanal, en el disco externo: `/mnt/respaldo/homelab/homelab-*.tar.gz` ([`backup-servidor.sh`](../backup-servidor.sh)) |
+| Cambiar algo | editar aquí, copiar con `scp`, validar y recargar: ver *Desplegar cambios* |
+
+**Los comandos de siempre**, desde cualquier terminal:
+
+| Para | Comando |
+|---|---|
+| ¿Está corriendo? | `ssh homelab homelab/estado.sh` (sección *Contenedores*) |
+| Qué dice | `ssh homelab docker logs --since 10m homeassistant` |
+| Validar la config | `ssh homelab docker exec homeassistant python -m homeassistant --script check_config -c /config` |
+| Reiniciarlo | `ssh homelab docker restart homeassistant` |
+| ¿El repo y el servidor son iguales? | `servidor/desplegar.sh -q` (Git Bash o notebook) |
 
 ## Archivos
 
@@ -65,7 +76,7 @@ Dos vistas, con el formato de **secciones** de HA:
 | `publicar_sol` | el sol sale o se pone · o arranca HA | Publica `arriba` / `abajo` retenido en `labo/estado/sol`, para quien no le puede preguntar a HA: el teclado MK-16 baja su contraste con eso, y el HomeDeck atenúa la pantalla y le da sueño a la mascota. Dispara solo con el cambio de **estado** (`to: ~`): `sun.sun` cambia atributos cada pocos minutos. |
 | ~~`pc_apagado_apagar_tv_verificado`~~ | | Ya no es de HA: el puente del teclado MK-16 apaga la pantalla 2 s después de que se apaga el PC, aunque HA esté caído. Ver [`servidor/teclado/`](../teclado/README.md#las-teles-con-estado). |
 | `teclado_sin_enlace` | el MK-16 lleva 15 min sin enlace con el PC encendido (en cualquier orden) | Avisa por `labo/alerta/teclado`. Con el PC apagado calla: el teclado se alimenta de su USB y estar apagado es lo normal. Ver [`servidor/teclado/`](../teclado/README.md). |
-| `respaldo_viejo` | todos los días a las 09:00, si `sensor.servidor_ultimo_respaldo` tiene más de 8 días o no tiene dato | Avisa por `labo/alerta/respaldo`. Es la mitad que el script de respaldo no puede cubrir: si ni siquiera corre (Mac apagado el domingo, cron roto), no tiene cómo avisar. Ver [`servidor/README.md`](../README.md#el-respaldo-avisa-como-terminó). |
+| `respaldo_viejo` | todos los días a las 09:00, si `sensor.servidor_ultimo_respaldo` tiene más de 8 días o no tiene dato | Avisa por `labo/alerta/respaldo`. Es la mitad que el script de respaldo no puede cubrir: si ni siquiera corre (Mac apagado el domingo, cron roto), no tiene cómo avisar. Ver [`servidor/README.md`](../README.md#el-respaldo-avisa-cómo-terminó). |
 
 Detalles que no se ven en el YAML:
 
@@ -309,8 +320,16 @@ dispositivo. No molestan, pero confunden al buscar.
 
 ## Desplegar cambios
 
+Desde la raíz del repo, en bash (notebook o Git Bash):
+
 ```bash
 scp servidor/homeassistant/{configuration,automations,scripts}.yaml homelab:/home/macmini/homelab/ha-config/
+```
+
+En PowerShell no hay llaves: los archivos van uno detrás de otro.
+
+```powershell
+scp servidor/homeassistant/configuration.yaml servidor/homeassistant/automations.yaml servidor/homeassistant/scripts.yaml homelab:/home/macmini/homelab/ha-config/
 ```
 
 Qué hace falta después de copiar, según lo que se tocó:
@@ -320,7 +339,7 @@ Qué hace falta después de copiar, según lo que se tocó:
 | `automations.yaml` | *Herramientas para desarrolladores → YAML → Recargar automatizaciones* |
 | `scripts.yaml` | ídem, *Recargar scripts* |
 | `template:` en `configuration.yaml` | ídem, *Recargar plantillas* |
-| `http:`, `default_config:` | **reiniciar HA** (`sudo docker restart homeassistant`) |
+| `http:`, `default_config:`, `firmar_pc.py` | **reiniciar HA** (`ssh homelab docker restart homeassistant`) |
 
 Antes de reiniciar conviene validar, que avisa de un YAML roto sin dejar HA
 caído:

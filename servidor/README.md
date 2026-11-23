@@ -13,6 +13,29 @@ RetroPie.
 | Entrar | `ssh homelab` — **solo con clave** (`~/.ssh/id_ed25519_homelab`) |
 | Home Assistant | http://192.168.1.104:8123 |
 
+## Comandos
+
+Desde cualquier terminal (PowerShell, bash o Git Bash), sin entrar al servidor:
+
+| Para | Comando |
+|---|---|
+| Ver cómo está todo | `ssh homelab homelab/estado.sh` |
+| Un servicio | `ssh homelab systemctl status homelab-led` |
+| Su log (`-f`: en vivo) | `ssh homelab journalctl -u homelab-led -n 50 -o cat` |
+| Reiniciarlo | `ssh homelab sudo systemctl restart homelab-led` |
+| Un contenedor | `ssh homelab docker logs --tail 50 homeassistant` |
+| ¿El repo y el servidor son iguales? | `servidor/desplegar.sh -q` (Git Bash o notebook, desde la raíz del repo) |
+| Copiar un archivo | el `scp` que da `desplegar.sh`, por ejemplo `scp servidor/tuya/tuya_bulb.py homelab:/home/macmini/homelab/tuya_bulb.py` |
+| El respaldo | `ssh homelab tail -20 backup-servidor.log` |
+
+[`estado.sh`](estado.sh) corre en el servidor y solo mira: servicios,
+contenedores, luces, lo que dice cada nodo, el disco y el último respaldo, con
+`!!` y el comando siguiente en lo que esté mal. Vive en el servidor para que
+llamarlo no necesite comillas: PowerShell 5.1 rompe las comillas dobles que le
+pasa a `ssh`.
+
+Todos los comandos, por aparato y por síntoma: [`COMANDOS.md`](../COMANDOS.md).
+
 ## Las carpetas
 
 Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
@@ -29,7 +52,9 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | [`logger/`](logger) | El registro de sensores en CSV, y un script para graficarlo | `homelab-logger` |
 | [`obsidian/`](obsidian/README.md) | CouchDB para sincronizar la bóveda de Obsidian (LiveSync) | contenedor `couchdb-livesync` |
 | [`systemd/`](systemd), [`ssh/`](ssh) | Las unidades de los servicios y la configuración de SSH | |
-| [`backup-servidor.sh`](backup-servidor.sh), [`restaurar.sh`](restaurar.sh) | El respaldo semanal y la restauración | `cron` |
+| [`backup-servidor.sh`](backup-servidor.sh), [`restaurar.sh`](restaurar.sh) | El respaldo semanal y la restauración | `cron` (`/etc/cron.d/homelab-backup`) |
+| [`estado.sh`](estado.sh) | La foto de todo, para empezar a arreglar algo | a mano: `ssh homelab homelab/estado.sh` |
+| [`desplegar.sh`](desplegar.sh) | Qué está distinto entre el repo y el servidor | a mano, **en el equipo con el repo** |
 
 > **En el servidor los scripts van sueltos en `~/homelab/`**, no como una copia
 > del repo: se copian con `scp` desde la carpeta de cada uno (por ejemplo
@@ -246,8 +271,10 @@ sudo tailscale up --hostname=homelab --accept-dns=false
   configurada en NetworkManager:
 
   ```bash
-  nmcli con mod "Wired connection 1" ipv4.method manual         ipv4.addresses 192.168.1.104/24 ipv4.gateway 192.168.1.1         ipv4.dns "<dns-1> <dns-2> 192.168.1.1" ipv4.ignore-auto-dns yes
-  nmcli con up "Wired connection 1"
+  nmcli con mod "Wired connection 1" ipv4.method manual \
+      ipv4.addresses 192.168.1.104/24 ipv4.gateway 192.168.1.1 \
+      ipv4.dns "<dns-1> <dns-2> 192.168.1.1" ipv4.ignore-auto-dns yes
+  sudo systemd-run nmcli con up "Wired connection 1"
   ```
 
   Se hizo así porque el lease era de 8 h y el servidor es el punto del que cuelga

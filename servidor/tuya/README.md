@@ -15,6 +15,20 @@ Discovery. Corren en el [servidor](../README.md). Después del alta,
 | Ampolleta A60 Westinghouse (living) | `homelab-tuya` | `light.ampolleta` | `.106` | v3.5 |
 | WiFi Single-Gang Switch (pieza) | `homelab-tuya-switch@luz_pieza` | `light.luz_pieza` | `.102` | v3.3 |
 
+## Comandos
+
+Desde cualquier terminal:
+
+| Para | Comando |
+|---|---|
+| ¿Están en línea? | `ssh homelab homelab/estado.sh` (sección *Luces*) |
+| El log de la ampolleta | `ssh homelab journalctl -u homelab-tuya -n 30 -o cat` |
+| El log del interruptor | `ssh homelab journalctl -u homelab-tuya-switch@luz_pieza -n 30 -o cat` |
+| Reiniciar un puente | `ssh homelab sudo systemctl restart homelab-tuya` |
+| `Check device key or version` (Err 914) | `ssh homelab python3 homelab/refrescar_clave.py homelab/tuya.env` y reiniciar su servicio (más abajo, en *Lo que aprendimos*) |
+| Prender o apagar a mano | `ssh homelab mosquitto_pub -h 127.0.0.1 -t labo/actuador/luz_pieza/set -m ON` |
+| Desplegar un puente editado | `scp servidor/tuya/tuya_bulb.py homelab:/home/macmini/homelab/tuya_bulb.py` y reiniciar su servicio |
+
 ## Archivos
 
 | Archivo | Qué es |

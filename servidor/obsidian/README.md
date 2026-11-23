@@ -17,7 +17,18 @@ servidor guarda bloques que no puede leer.
 | Cifrado | E2EE + nombres de archivo ofuscados, en el plugin |
 
 **Para dejarlo andando en un PC nuevo o rearmar el servidor:**
-[`DESDE-CERO.md`](DESDE-CERO.md), paso a paso y con las rutas reales.
+[`DESDE-CERO.md`](DESDE-CERO.md), paso a paso y con las rutas reales. Si algo
+no sincroniza, su tabla [*Si algo no anda*](DESDE-CERO.md#si-algo-no-anda).
+
+**Comandos**, desde cualquier terminal:
+
+| Para | Comando |
+|---|---|
+| ¿Está corriendo CouchDB? | `ssh homelab homelab/estado.sh` (sección *Contenedores*) |
+| Qué dice | `ssh homelab docker logs --tail 30 couchdb-livesync` |
+| ¿Sigue publicado el 6984? | `ssh homelab sudo tailscale serve status` |
+| ¿Este equipo llega? | `tailscale status` |
+| El respaldo diario (en el PC) | ver [`pc/README.md`](../../pc/README.md#el-respaldo-de-obsidian) |
 
 **Una base por bóveda.** Si dos bóvedas apuntan a la misma base, se mezclan:
 el *Overwrite remote* de la segunda borra lo que subió la primera. Pasó el

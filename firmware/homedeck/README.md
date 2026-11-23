@@ -17,6 +17,31 @@ que no quedó nada de eso: las herramientas de la casa.
 | Se conecta a | el **broker MQTT** del [servidor](../../servidor/README.md), `192.168.1.104:1883` |
 | Aparece en HA | como el nodo `homedeck` (se publica solo, igual que el servidor) |
 
+## Comandos
+
+Compilar y subir, en el notebook (bash), desde esta carpeta:
+
+```bash
+./armar-claves.sh                     # trae main/secrets.h del servidor, sin mostrar claves
+. ~/esp/v5.3.2/esp-idf/export.sh      # o el alias get_idf
+idf.py build
+curl -X POST --data-binary @build/homedeck.bin "http://192.168.1.60/update?key=homedeck-ota"
+```
+
+Mirarlo, desde cualquier máquina. En PowerShell, `curl.exe` (no `curl`) y la
+URL entre comillas simples, porque `?` y `&` son especiales:
+
+| Para | Comando |
+|---|---|
+| Versión, red y memoria | `curl.exe -s http://192.168.1.60/` (o abrirlo en el navegador) |
+| Una captura de la pantalla | `curl.exe -o pantalla.bmp 'http://192.168.1.60/captura?key=homedeck-ota'` |
+| Tocar la pantalla | `curl.exe -X POST 'http://192.168.1.60/toque?key=homedeck-ota&x=120&y=120'` |
+| El camino directo con la lámpara | `curl.exe -s http://192.168.1.60/directo` |
+| Lo que publica | `ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/homedeck/#` |
+
+Si no compila: `idf.py fullclean` cuando `build/` viene de otro equipo, y
+`./armar-claves.sh` cuando falta `secrets.h` (ver *Compilar*).
+
 ## Las herramientas
 
 | | Qué hace |
@@ -344,7 +369,7 @@ frente, *sin juego al frente*. Se cuentan los de la ventana que está al frente.
 Lo que no se pudo medir sale como `--`, nunca como un cero. Si no llega nada, la
 línea de arriba dice por qué: *PC apagado*, *midiendo...* (los primeros 6 s) o
 *el agente no mide*. Lo último quiere decir que el agente del PC es anterior al
-28-10-2026 y hay que actualizarlo (ver [`pc/README.md`](../../pc/README.md#instalar-en-un-pc-el-de-escritorio-por-ejemplo)).
+28-10-2026 y hay que actualizarlo (ver [`pc/README.md`](../../pc/README.md#después-de-un-git-pull)).
 
 Para probar la pantalla sin el PC se puede publicar un JSON a mano, una vez por
 segundo, por ejemplo desde el servidor:

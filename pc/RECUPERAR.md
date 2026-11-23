@@ -183,6 +183,14 @@ ssh homelab "mosquitto_sub -h 127.0.0.1 -t 'labo/nodo/pc/#' -v -W 5"
 Tiene que aparecer `estado online` y `version` con la fecha del agente. Si la
 versión es vieja, el paso 4 no copió lo que creías.
 
+Y en el propio PC, el resumen de todo lo instalado (no tiene que marcar nada
+con `!!`):
+
+```powershell
+cd $env:USERPROFILE\repos\homelab\pc
+powershell -ExecutionPolicy Bypass -File .\estado.ps1
+```
+
 Y en el HomeDeck: **menú → PC**. Debería decir *encendido*, con el botón de
 apagar disponible.
 

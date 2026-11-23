@@ -10,9 +10,21 @@ para trabajar.
 | Equipo | Qué es | Cómo se llega |
 |---|---|---|
 | **Servidor** | Mac mini, Debian 13, usuario `macmini`, IP fija `192.168.1.104` | `ssh homelab` (solo clave, `~/.ssh/id_ed25519_homelab`) |
-| **Notebook** | Este Ubuntu: desde aquí se desarrolla. Repos en `~/repos` | local |
-| **PC gamer** | Windows 11 (desde el 20-11-2026). Corre `pc/pc_agente.py`; repo en `%USERPROFILE%\repos\homelab` | no hay ssh: se instala con `pc/instalar.ps1` (sin admin); tras formatear, `pc/RECUPERAR.md` |
+| **Notebook** | Ubuntu: desde aquí se desarrolla. Repos en `~/repos` | local |
+| **PC gamer** | Windows 11 (desde el 20-11-2026). Corre `pc/pc_agente.py`; repo en `%USERPROFILE%\repos\homelab`. También se trabaja desde aquí: PowerShell 5.1 y Git Bash, con `ssh homelab` | no hay ssh hacia él: se instala con `pc/instalar.ps1` (sin admin); tras formatear, `pc/RECUPERAR.md` |
 | **RetroPie** | Raspberry Pi, solo consola | `ssh retropie` (`retropie.local`) |
+
+Los comandos para mirar y arreglar cada parte están en `COMANDOS.md`, y al
+principio de cada README. Para empezar a diagnosticar: `ssh homelab
+homelab/estado.sh` (el servidor) y `pc/estado.ps1` (el agente del PC); los dos
+solo miran.
+
+**En el PC, la terminal de la app de Claude tiene `%LOCALAPPDATA%`
+virtualizado** (comprobado el 23-11-2026): lo que se escribe ahí va a una copia
+privada de la app. Leer sirve; instalar, arrancar o borrar el agente desde ahí,
+no. `instalar.ps1`, `instalar-inicio.ps1` e `instalar-respaldo.ps1` los corre el
+usuario en una PowerShell normal: darle el comando, no correrlo (igual se
+niegan solos si ven `claude*.exe` entre los procesos padre).
 
 ## Trabajar en el servidor
 
@@ -23,7 +35,11 @@ para trabajar.
   sueltos y se copian con `scp` desde la carpeta de cada uno, por ejemplo
   `scp servidor/tuya/tuya_bulb.py homelab:~/homelab/`. Después de copiar, se
   reinicia el servicio que lo usa. `servidor/desplegar.sh -d` dice qué está
-  distinto entre el repo y el servidor, y cómo desplegarlo (solo mira).
+  distinto entre el repo y el servidor, y cómo desplegarlo (solo mira; en
+  Windows, desde Git Bash).
+- Desde PowerShell 5.1, `ssh homelab '...'` con comillas dobles adentro llega
+  roto al servidor: usar Git Bash para esos, o un guion que viva en el servidor
+  (como `estado.sh`).
 - Home Assistant corre en Docker con la config en
   `/home/macmini/homelab/ha-config`. Los YAML se editan en
   `servidor/homeassistant/` y se copian con scp (ver su README). El CI de

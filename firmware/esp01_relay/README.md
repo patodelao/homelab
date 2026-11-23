@@ -16,6 +16,24 @@ Hay dos programas en `src/`, cada uno con su entorno de PlatformIO:
 > El node_id es genérico (`rele`) a propósito: si mañana el relé maneja otra cosa,
 > solo cambia `HA_NAME` en `main.cpp`.
 
+## Comandos
+
+Subir el firmware, en el notebook, desde esta carpeta:
+
+```bash
+scp homelab:/home/macmini/homelab/firmware/esp01_relay-secrets.ini secrets.ini   # si no está
+pio run -e rele_ota -t upload          # por WiFi, ~11 s (la lámpara se apaga al reiniciar)
+pio run -e esp01s -t upload --upload-port /dev/ttyUSB0   # por cable, en modo flasheo (ver abajo)
+```
+
+Mirarlo, desde cualquier terminal:
+
+| Para | Comando |
+|---|---|
+| ¿Está en el broker? | `ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/rele/#` |
+| ¿Anda el camino directo? | `curl.exe -s http://192.168.1.60/directo` (en bash, `curl`) |
+| ¿Pierde paquetes? | `ssh homelab sudo ping -i 0.2 -c 150 -q 192.168.1.61` |
+
 ## El hardware, en 30 segundos
 
 - **ESP-01S**: el mismo ESP8266 del NodeMCU, con pocos pines. **GPIO0** decide el

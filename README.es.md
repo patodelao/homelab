@@ -212,7 +212,8 @@ homelab/
 │   ├── obsidian/        CouchDB para sincronizar Obsidian por Tailscale
 │   └── systemd/  ssh/   Unidades de servicio, SSH, scripts de respaldo y restauración
 ├── pc/                  Agente de Windows
-└── docs/                Arquitectura e imágenes
+├── docs/                Arquitectura e imágenes
+└── COMANDOS.md          La terminal: mirar y arreglar cada parte
 ```
 
 ## Documentación
@@ -220,6 +221,10 @@ homelab/
 Cada carpeta tiene su propio README. Explica por qué se tomó cada decisión, qué
 salió mal en el camino y cómo rearmar esa parte desde cero. Para empezar,
 [`docs/arquitectura.md`](docs/arquitectura.md).
+
+Para el día a día, [`COMANDOS.md`](COMANDOS.md): los comandos para mirar y
+arreglar cada parte desde la terminal, por aparato y por síntoma. Cada README
+empieza, además, con los de su parte.
 
 ## En números
 
