@@ -84,6 +84,15 @@ fallo() {      # fallo <motivo>: lo anota, lo avisa y sale
 
 anunciar
 
+# El fstab monta el disco solo al ARRANCAR: si se enchufo con el Mac ya prendido
+# (lo normal despues de llevarselo), queda conectado y sin montar, y el respaldo
+# fallaba con el disco ahi mismo. Paso el 23-11-2026. Montarlo aca, con la
+# entrada del fstab (que lo identifica por UUID), cubre ese caso; si el disco
+# de verdad no esta, mount falla y sigue el chequeo de abajo.
+if ! mountpoint -q /mnt/respaldo && mount /mnt/respaldo 2>/dev/null; then
+    echo "disco externo: estaba enchufado pero sin montar; lo monte"
+fi
+
 # Sin el disco montado, /mnt/respaldo es un directorio vacio en el disco
 # interno. Escribir ahi daria un respaldo con nombre y fecha correctos,
 # viviendo justo donde no debe, y nadie se enteraria hasta necesitarlo.
