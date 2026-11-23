@@ -930,11 +930,14 @@
         {% set hoy = diario['weather.forecast_casa'].forecast[0] %}
         {% set lluviosas = ['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy', 'hail'] %}
         {% set ns = namespace(lluvia='') %}
-        {% for h in horario['weather.forecast_casa'].forecast[:12] %}
-          {% if ns.lluvia == '' and ((h.precipitation | float(0)) > 0.2 or h.condition in lluviosas) %}
-            {% set ns.lluvia = (h.datetime | as_datetime | as_local).strftime('%H:%M') %}
-          {% endif %}
-        {% endfor %}
+        {# Si ya esta lloviendo, la condicion lo dice: la hora seria redundante. #}
+        {% if states('weather.forecast_casa') not in lluviosas %}
+          {% for h in horario['weather.forecast_casa'].forecast[:12] %}
+            {% if ns.lluvia == '' and ((h.precipitation | float(0)) > 0.2 or h.condition in lluviosas) %}
+              {% set ns.lluvia = (h.datetime | as_datetime | as_local).strftime('%H:%M') %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
         {{ {'t': state_attr('weather.forecast_casa', 'temperature') | float(0) | round(1),
             'max': hoy.temperature | round(0) | int,
             'min': hoy.templow | default(hoy.temperature) | round(0) | int,
