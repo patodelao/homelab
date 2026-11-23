@@ -177,6 +177,32 @@ template:
 # servidor/homeassistant/README.md), asi que "solo si hay alguien en casa" nunca freno
 # nada y la luz se prendia con el depa vacio. Mientras no haya un sensor de
 # movimiento, esto es lo que manda.
+
+# --- Horas de juego ------------------------------------------------------------
+# Cuanto tiempo estuvo binary_sensor.pc_escritorio_jugando en "on" hoy y en la
+# semana (desde el lunes). Lo lee la automatizacion publicar_horas_juego, que
+# lo manda a labo/estado/juego para la pantalla Rendimiento del HomeDeck.
+# history_stats lo calcula del historial del recorder, asi que sobrevive a un
+# reinicio de HA y no hay contador que se pierda. Agregar una plataforma nueva
+# pide reiniciar HA una vez; despues se recarga con history_stats.reload.
+sensor:
+  - platform: history_stats
+    name: Jugado hoy
+    unique_id: labo_juego_hoy
+    entity_id: binary_sensor.pc_escritorio_jugando
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: Jugado esta semana
+    unique_id: labo_juego_semana
+    entity_id: binary_sensor.pc_escritorio_jugando
+    state: "on"
+    type: time
+    start: "{{ today_at() - timedelta(days=now().weekday()) }}"
+    end: "{{ now() }}"
+
 #
 # Sin "initial:" a proposito: con initial, cada reinicio de HA lo pisaria; sin
 # el, HA recuerda el ultimo valor. Al crearse por primera vez arranca apagado.
