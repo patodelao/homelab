@@ -41,6 +41,7 @@ tuya/refrescar_clave.py|$H/refrescar_clave.py|-
 led/led_ble.py|$H/led_ble.py|sudo systemctl restart homelab-led
 logger/mqtt_logger.py|$H/mqtt_logger.py|sudo systemctl restart homelab-logger
 monitor/pi_monitor.py|$H/pi_monitor.py|sudo systemctl restart homelab-monitor
+presencia/presencia_wifi.py|$H/presencia_wifi.py|sudo systemctl restart homelab-presencia
 push/homelab_push.py|$H/homelab_push.py|sudo systemctl restart homelab-push
 teclado/teclado_mk16.py|$H/teclado_mk16.py|sudo systemctl restart homelab-teclado
 teclado/teclado.toml|$H/teclado.toml|sudo systemctl restart homelab-teclado

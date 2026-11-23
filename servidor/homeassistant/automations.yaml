@@ -879,7 +879,7 @@
     topic: labo/admin/ha/recargar
   conditions:
   - condition: template
-    value_template: "{{ trigger.payload in ['automatizaciones', 'scripts', 'todo'] }}"
+    value_template: "{{ trigger.payload in ['automatizaciones', 'scripts', 'plantillas', 'todo'] }}"
   actions:
   # El acuse va PRIMERO: automation.reload reinicia tambien esta automatizacion,
   # y lo que viniera despues de el no llegaria a correr.
@@ -887,6 +887,9 @@
     data:
       topic: labo/admin/ha/recargado
       payload: "{{ trigger.payload }} {{ now().isoformat(timespec='seconds') }}"
+  - if: "{{ trigger.payload in ['plantillas', 'todo'] }}"
+    then:
+    - action: template.reload
   - if: "{{ trigger.payload in ['scripts', 'todo'] }}"
     then:
     - action: script.reload
@@ -976,3 +979,47 @@
         {{ {'hoy_min': ((states('sensor.jugado_hoy') | float(0)) * 60) | round(0) | int,
             'semana_min': ((states('sensor.jugado_esta_semana') | float(0)) * 60) | round(0) | int} | to_json }}
   mode: queued
+
+# --- Casa vacia: apagar lo que quedo prendido --------------------------------
+# Cuando binary_sensor.alguien_en_casa baja a "off". Desde el 23-11-2026 eso
+# pasa de verdad: lo decide el celular en el WiFi (servidor/presencia), que ya
+# espera 20 min sin verlo antes de darte por ido, asi que aca no hay demora
+# extra. Antes el GPS nunca bajaba y esto no habria corrido jamas.
+#
+# Solo apaga luces. El PC NO: puede estar bajando algo o haciendo un respaldo, y
+# apagarlo es una decision, no una limpieza. Si quedo prendido, el aviso lo dice
+# y el interruptor "PC escritorio" del panel lo apaga desde afuera. Va como
+# "aviso" siempre: homelab-push no reenvia los "ok" al celular.
+- id: casa_vacia_apagar
+  alias: Casa - al salir, apagar las luces que quedaron prendidas
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.alguien_en_casa
+    from: 'on'
+    to: 'off'
+  variables:
+    prendidas: >
+      {{ ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio',
+          'light.tira_led'] | select('is_state', 'on') | list }}
+    pc_prendido: "{{ is_state('binary_sensor.pc_escritorio', 'on') }}"
+  conditions:
+  - condition: template
+    value_template: "{{ prendidas | count > 0 or pc_prendido }}"
+  actions:
+  - if: "{{ prendidas | count > 0 }}"
+    then:
+    - action: light.turn_off
+      target:
+        entity_id: "{{ prendidas }}"
+      continue_on_error: true
+  - action: mqtt.publish
+    data:
+      topic: labo/alerta/casa
+      payload: >
+        {% set nombres = prendidas | map('state_attr', 'friendly_name') | list %}
+        {% set msg = ('Apague: ' ~ nombres | join(', ') ~ '.') if nombres else '' %}
+        {% set msg = (msg ~ ' El PC quedo prendido.') if pc_prendido else msg %}
+        {{ {'origen': 'Saliste de casa',
+            'nivel': 'aviso',
+            'msg': msg | trim} | to_json }}
+  mode: single

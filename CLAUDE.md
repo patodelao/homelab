@@ -54,7 +54,8 @@ niegan solos si ven `claude*.exe` entre los procesos padre).
 ## Servicios que corren
 
 `mosquitto`, `homelab-tuya`, `homelab-tuya-switch@luz_pieza`, `homelab-led`,
-`homelab-teclado`, `homelab-push`, `homelab-monitor`, `homelab-logger`, y los
+`homelab-teclado`, `homelab-push`, `homelab-monitor`, `homelab-logger`,
+`homelab-presencia`, y los
 contenedores `homeassistant` y `couchdb-livesync`. Las unidades están en
 `servidor/systemd/`.
 

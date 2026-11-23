@@ -88,11 +88,22 @@ template:
       - name: "Alguien en casa"
         unique_id: labo_alguien_en_casa
         device_class: presence
+        # Desde el 23-11-2026 manda binary_sensor.servidor_celular_en_el_wifi, que
+        # publica servidor/presencia/presencia_wifi.py: el servidor le hace ping
+        # al celular por su MAC, y lo da por ido tras 20 min sin verlo. Es la
+        # unica senal que de verdad baja a "off" (el GPS no puede, ver arriba).
+        # Si ese servicio esta caido (unavailable), vuelve a la regla vieja,
+        # que peca de "hay alguien": prefiere no apagar nada por error.
         state: >
-          {% set donde = states('person.patricio') %}
-          {% set wifi = states('sensor.celu_alonso_wi_fi_connection') | replace('"', '') %}
-          {{ donde == 'home'
-             or (donde != 'not_home' and wifi.startswith('MOVISTAR-31A')) }}
+          {% set wifi_casa = states('binary_sensor.servidor_celular_en_el_wifi') %}
+          {% if wifi_casa in ['on', 'off'] %}
+            {{ wifi_casa == 'on' }}
+          {% else %}
+            {% set donde = states('person.patricio') %}
+            {% set wifi = states('sensor.celu_alonso_wi_fi_connection') | replace('"', '') %}
+            {{ donde == 'home'
+               or (donde != 'not_home' and wifi.startswith('MOVISTAR-31A')) }}
+          {% endif %}
 
   # --- El PC de escritorio como un interruptor -------------------------------
   # Un solo control en el panel para prender y apagar. No inventa nada: el
