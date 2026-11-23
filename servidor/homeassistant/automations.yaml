@@ -759,7 +759,10 @@
       topic: labo/estado/presencia
       payload: "{{ states('binary_sensor.alguien_en_casa') }}"
       retain: true
-  mode: single
+  # restart y no single: si la presencia cambia dos veces seguidas, single
+  # descartaba la segunda ("Already running") y el retenido quedaba con la
+  # primera, o sea con un estado viejo.
+  mode: restart
 
 # --- El sol al bus -----------------------------------------------------------
 # Para los que no le pueden preguntar a HA: el puente del MK-16 baja el
