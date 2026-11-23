@@ -109,10 +109,12 @@ template:
   # y el diseno vive aca, versionado: cambiar como se ve es editar esto y
   # recargar (recargar.sh plantillas), sin tocar el celular. Ver
   # widgets-android.md. La app pinta HTML basico: <b>, <big>, <br>, <font color>.
-  # Es el encabezado del bloque de widgets: cada luz tiene ademas su propio
-  # widget de entidad (el Launcher POCO deja todos en 2x1). Dice cuantas hay
-  # encendidas y cuales, en ambar; y las que estan sin red, en gris oscuro.
-  # El estado es cuantas hay encendidas.
+  # Es el encabezado del bloque: los 4 widgets de debajo son botones (icono y
+  # nombre, prenden y apagan) y no muestran estado, asi que el estado esta
+  # aca. Cada luz: ● ambar encendida, con su brillo (y el color, si no esta en
+  # blanco); ○ gris apagada; ✕ gris oscuro sin red. El estado del sensor es
+  # cuantas hay encendidas. Los grises son claros a proposito: el widget es
+  # transparente y va sobre un fondo de pantalla oscuro.
   - sensor:
       - name: "Widget luces"
         unique_id: labo_widget_luces
@@ -122,25 +124,32 @@ template:
              | select('is_state', 'on') | list | count }}
         attributes:
           html: >
-            {%- set luces = [('light.ampolleta', 'Living'), ('light.luz_pieza', 'Pieza'),
-                             ('light.lampara_escritorio', 'Lámpara'), ('light.tira_led', 'Tira')] -%}
-            {%- set ns = namespace(on=[], caidas=[]) -%}
-            {%- for e, nombre in luces -%}
-              {%- if is_state(e, 'on') -%}
-                {%- set ns.on = ns.on + [nombre] -%}
-              {%- elif not is_state(e, 'off') -%}
-                {%- set ns.caidas = ns.caidas + [nombre] -%}
+            {%- macro luz(e, nombre) -%}
+              {%- set s = states(e) -%}
+              {%- if s == 'on' -%}
+                {%- set b = state_attr(e, 'brightness') -%}
+                {%- set hs = state_attr(e, 'hs_color') -%}
+                {%- set color = '' -%}
+                {%- if hs and hs[1] > 25 -%}
+                  {%- set h = hs[0] -%}
+                  {%- set color = 'roja' if h < 20 or h >= 330 else 'naranja' if h < 45 else 'amarilla' if h < 70
+                      else 'verde' if h < 160 else 'celeste' if h < 200 else 'azul' if h < 250 else 'morada' -%}
+                {%- endif -%}
+                <font color="#FFC857">● <b>{{ nombre }}</b>
+                {{- ' ' ~ color if color -}}
+                {{- ' ' ~ ([((b | float(0)) / 255 * 100) | round | int, 1] | max) ~ '%' if b is not none -}}
+                </font>
+              {%- elif s == 'off' -%}
+                <font color="#D0D4DA">○ {{ nombre }}</font>
+              {%- else -%}
+                <font color="#8C929A">✕ {{ nombre }}</font>
               {%- endif -%}
-            {%- endfor -%}
-            <big><b>Luces</b></big> <font color="#9AA0A6">· {{ ns.on | count }} de 4</font><br>
-            {%- if ns.on -%}
-              <font color="#FFC857">{{ ns.on | join(' · ') }}</font>
-            {%- else -%}
-              <font color="#9AA0A6">todo apagado</font>
-            {%- endif -%}
-            {%- if ns.caidas -%}
-              <br><font color="#5F6670">sin red: {{ ns.caidas | join(', ') }}</font>
-            {%- endif -%}
+            {%- endmacro -%}
+            {%- set n = ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio', 'light.tira_led']
+                 | select('is_state', 'on') | list | count -%}
+            <big><b>Luces</b></big> <font color="#D0D4DA">· {{ 'todo apagado' if n == 0 else n ~ ' de 4' }}</font><br>
+            {{- luz('light.ampolleta', 'Living') }} &nbsp;&nbsp; {{ luz('light.luz_pieza', 'Pieza') }}<br>
+            {{- luz('light.lampara_escritorio', 'Lámpara') }} &nbsp;&nbsp; {{ luz('light.tira_led', 'Tira') }}
   - binary_sensor:
       - name: "Alguien en casa"
         unique_id: labo_alguien_en_casa
