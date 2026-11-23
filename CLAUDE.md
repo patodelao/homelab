@@ -55,7 +55,8 @@ niegan solos si ven `claude*.exe` entre los procesos padre).
 
 `mosquitto`, `homelab-tuya`, `homelab-tuya-switch@luz_pieza`, `homelab-led`,
 `homelab-teclado`, `homelab-push`, `homelab-monitor`, `homelab-logger`,
-`homelab-presencia`, y los
+`homelab-presencia`, el temporizador `homelab-graficos.timer`
+(los gráficos del celular, cada 10 min), y los
 contenedores `homeassistant` y `couchdb-livesync`. Las unidades están en
 `servidor/systemd/`.
 

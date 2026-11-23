@@ -125,6 +125,11 @@ def lienzo(tam):
 
 
 def terminar(im, tam):
+    # La hora en que se dibujó, chica en la esquina: dice si el widget del
+    # celular está al día (se refresca solo, o tocándolo).
+    d = ImageDraw.Draw(im)
+    d.text((im.size[0] - 26 * ESCALA, 22 * ESCALA), datetime.now().strftime("%H:%M"),
+           font=fuente(12), fill=TENUE, anchor="rt")
     return im.resize(tam, Image.LANCZOS)
 
 
@@ -217,7 +222,7 @@ def modulo_juego(datos):
             d.text((cx + paso * 0.32, y1 + 8 * ESCALA), etiqueta, font=fuente(12),
                    fill=AMBAR if es_hoy else TENUE, anchor="mt")
     d.line((x0, y0, x1, y0), fill=GRILLA, width=ESCALA)        # la línea del máximo
-    d.text((x1, y0 - 4 * ESCALA), f"máx {horas_txt(tope)}", font=fuente(12), fill=TENUE, anchor="rb")
+    d.text((x0, y0 - 4 * ESCALA), f"máx {horas_txt(tope)}", font=fuente(12), fill=TENUE, anchor="lb")
     return terminar(im, ANCHO)
 
 

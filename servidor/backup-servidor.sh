@@ -163,7 +163,7 @@ tar -czf "$ARCHIVO" --warning=no-file-changed --ignore-failed-read \
     etc/mosquitto var/lib/mosquitto etc/ssh/sshd_config.d etc/cron.d/homelab-backup \
     var/lib/bluetooth var/lib/tailscale etc/fstab etc/NetworkManager/system-connections \
     etc/sudoers.d home/macmini/.ssh/authorized_keys \
-    $(cd / && ls -d etc/systemd/system/homelab-*.service etc/systemd/system/mac-autoencendido.service 2>/dev/null)
+    $(cd / && ls -d etc/systemd/system/homelab-*.service etc/systemd/system/homelab-*.timer etc/systemd/system/mac-autoencendido.service 2>/dev/null)
 
 if [ ! -s "$ARCHIVO" ]; then
     fallo "El respaldo salio vacio: revisar ~/backup-servidor.log"
