@@ -7,6 +7,9 @@ Wants=network-online.target
 Type=simple
 User=macmini
 Environment=BROKER=127.0.0.1
+# Sin esto Python guarda los print en un buffer bajo systemd y el journal queda
+# vacio: no se ve ni el "conectado" del arranque (pasaba hasta el 23-11-2026).
+Environment=PYTHONUNBUFFERED=1
 ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/mqtt_logger.py
 Restart=always
 RestartSec=10
