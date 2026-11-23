@@ -11,8 +11,8 @@
 if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/secrets.h")
     message(FATAL_ERROR
         "Falta main/secrets.h.\n"
-        "  Copialo de la plantilla y completa tus datos:\n"
-        "      copy main\\secrets.h.example main\\secrets.h\n"
+        "  Traelo del servidor (no muestra ninguna clave):\n"
+        "      ./armar-claves.sh\n"
         "  Sin el, el binario compila pero conecta al broker sin credenciales,\n"
         "  y con el ACL puesto el boton de apagar el PC no hace nada.\n"
         "  Detalle en firmware/homedeck/README.md.")
