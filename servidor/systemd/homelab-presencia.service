@@ -1,0 +1,16 @@
+[Unit]
+Description=Home-lab presencia: el celular en el WiFi de la casa (MQTT)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+User=macmini
+Environment=PYTHONUNBUFFERED=1
+# La MAC del celular: PRESENCIA_MAC=... en este archivo, solo en el servidor.
+EnvironmentFile=-/home/macmini/homelab/presencia.env
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/presencia_wifi.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -5,6 +5,7 @@
 #
 #   ssh homelab homelab/recargar.sh                    automatizaciones
 #   ssh homelab homelab/recargar.sh scripts
+#   ssh homelab homelab/recargar.sh plantillas         los template: de configuration.yaml
 #   ssh homelab homelab/recargar.sh todo
 #
 # Publica en labo/admin/ha/recargar, que escucha la automatizacion
@@ -13,11 +14,17 @@
 # Espera el acuse de HA: sin acuse, HA no lo recibio (caido, o la automatizacion
 # todavia no cargada: la primera vez hay que recargar a mano o reiniciar HA).
 #
-# configuration.yaml NO se recarga asi: eso pide reiniciar HA.
+# El resto de configuration.yaml NO se recarga asi: eso pide reiniciar HA.
+# Las plantillas (template:) si: "plantillas" corre template.reload.
+#
+# Si contesta y despues deja de contestar: la recarga de automatizaciones se
+# reinicio a si misma a mitad de camino (InvalidStateError en el log de HA,
+# paso el 23-11-2026) y quedaron a medio cargar. Lo arregla
+# docker restart homeassistant.
 set -u
 QUE=${1:-automatizaciones}
-case $QUE in automatizaciones|scripts|todo) ;; *)
-    echo "uso: $0 [automatizaciones|scripts|todo]" >&2; exit 2 ;; esac
+case $QUE in automatizaciones|scripts|plantillas|todo) ;; *)
+    echo "uso: $0 [automatizaciones|scripts|plantillas|todo]" >&2; exit 2 ;; esac
 
 set -a; . /home/macmini/homelab/teclado.env; set +a
 B=(-h 127.0.0.1 -u "$MQTT_USER" -P "$MQTT_PASS")

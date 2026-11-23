@@ -50,6 +50,7 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | [`push/`](push) | El reenvío de alertas al celular, por ntfy | `homelab-push` |
 | [`monitor/`](monitor) | La salud del servidor, por MQTT | `homelab-monitor` |
 | [`logger/`](logger) | El registro de sensores en CSV, y un script para graficarlo | `homelab-logger` |
+| [`presencia/`](presencia) | Si el celular está en el WiFi de la casa: la presencia que usa HA | `homelab-presencia` |
 | [`obsidian/`](obsidian/README.md) | CouchDB para sincronizar la bóveda de Obsidian (LiveSync) | contenedor `couchdb-livesync` |
 | [`systemd/`](systemd), [`ssh/`](ssh) | Las unidades de los servicios y la configuración de SSH | |
 | [`backup-servidor.sh`](backup-servidor.sh), [`restaurar.sh`](restaurar.sh) | El respaldo semanal y la restauración | `cron` (`/etc/cron.d/homelab-backup`) |
@@ -82,6 +83,7 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
 | `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor**. Cada 10 min, además, arma desde los CSV del logger las últimas 24 h y las publica retenidas en `labo/historial/macmini/{temp,cpu,disco}`, para el Historial del HomeDeck |
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
+| `homelab-presencia` | Ping al celular por su MAC; publica `labo/presencia/celular` (ver [`presencia/`](presencia)) |
 | `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
 | `cron` → `backup-servidor.sh` | Respaldo semanal (domingos 04:00) de HA, broker y `.env` en el **disco externo**, rotando 24 |
 
@@ -333,7 +335,7 @@ sudo tailscale up --hostname=homelab --accept-dns=false
    de la Pi en la migración de septiembre de 2026. Ese paquete vivía en el PC,
    que se formateó; queda solo como registro de cómo se hizo.
 5. Las unidades de [`systemd/`](systemd) ya vienen en el respaldo: activarlas
-   (`sudo systemctl enable --now homelab-tuya homelab-tuya-switch@luz_pieza homelab-led homelab-teclado homelab-push homelab-monitor homelab-logger`),
+   (`sudo systemctl enable --now homelab-tuya homelab-tuya-switch@luz_pieza homelab-led homelab-teclado homelab-push homelab-monitor homelab-logger homelab-presencia`),
    levantar CouchDB (`docker compose up -d` en `~/homelab/obsidian`) y lanzar HA:
    ```bash
    sudo docker run -d --name homeassistant --restart unless-stopped --network host --log-opt max-size=10m --log-opt max-file=3 -e TZ=America/Santiago -v /home/macmini/homelab/ha-config:/config -v /etc/localtime:/etc/localtime:ro ghcr.io/home-assistant/home-assistant:stable

@@ -76,6 +76,7 @@ Dos vistas, con el formato de **secciones** de HA:
 | `pc_apagado_sirena_cancelar` | el PC confirma que se canceló el apagado | Corta el parpadeo en el acto y devuelve la tira como estaba. |
 | `publicar_sol` | el sol sale o se pone · o arranca HA | Publica `arriba` / `abajo` retenido en `labo/estado/sol`, para quien no le puede preguntar a HA: el teclado MK-16 baja su contraste con eso, y el HomeDeck atenúa la pantalla y le da sueño a la mascota. Dispara solo con el cambio de **estado** (`to: ~`): `sun.sun` cambia atributos cada pocos minutos. |
 | `publicar_clima` | cada hora (minuto 5) · o arranca HA | Publica en `labo/estado/clima`, retenido, la temperatura actual, la máxima y la mínima, la condición y la hora de la primera lluvia en 12 h, de met.no (`weather.forecast_casa`). El HomeDeck lo usa para el *buenos días* al despertarlo en la mañana. Lluvia es más de 0,2 mm o una condición de lluvia: met.no no da probabilidad. |
+| `casa_vacia_apagar` | `alguien_en_casa` pasa de `on` a `off` | Apaga las luces que quedaron prendidas (ampolleta, pieza, lámpara, tira) y avisa en `labo/alerta/casa` qué apagó. El PC no: si quedó prendido, lo dice el aviso. |
 | `publicar_horas_juego` | cambia el minuto de `sensor.jugado_hoy` o `sensor.jugado_esta_semana` · a las 00:00:30 · o arranca HA | Publica `{"hoy_min", "semana_min"}` retenido en `labo/estado/juego`, para la pantalla Rendimiento del HomeDeck. Los dos sensores son `history_stats` de `binary_sensor.pc_escritorio_jugando` (en `configuration.yaml`): salen del historial, así que un reinicio no pierde la cuenta. |
 | ~~`pc_apagado_apagar_tv_verificado`~~ | | Ya no es de HA: el puente del teclado MK-16 apaga la pantalla 2 s después de que se apaga el PC, aunque HA esté caído. Ver [`servidor/teclado/`](../teclado/README.md#las-teles-con-estado). |
 | `teclado_sin_enlace` | el MK-16 lleva 15 min sin enlace con el PC encendido (en cualquier orden) | Avisa por `labo/alerta/teclado`. Con el PC apagado calla: el teclado se alimenta de su USB y estar apagado es lo normal. Ver [`servidor/teclado/`](../teclado/README.md). |
@@ -209,8 +210,17 @@ Detalles que no se ven en el YAML:
 
 ## Presencia: `binary_sensor.alguien_en_casa`
 
-Es una plantilla en [`configuration.yaml`](configuration.yaml). Manda **la
-ubicación del celular**; el WiFi es sólo una red de seguridad.
+> **Desde el 23-11-2026 manda el WiFi del celular**, visto desde el servidor
+> ([`../presencia/`](../presencia/README.md)): `binary_sensor.servidor_celular_en_el_wifi`
+> baja a `off` tras 20 min sin ver el celular en la red. Es la primera señal
+> que de verdad baja: el GPS no puede, porque la app no tiene la ubicación en
+> segundo plano. Lo de abajo es la regla vieja, que sigue como respaldo
+> cuando ese servicio está caído. Al irse, `casa_vacia_apagar` apaga las
+> luces que quedaron prendidas y avisa.
+
+Es una plantilla en [`configuration.yaml`](configuration.yaml). La regla
+vieja: manda **la ubicación del celular**; el WiFi es sólo una red de
+seguridad.
 
 ```yaml
 state: >
@@ -341,6 +351,7 @@ Qué hace falta después de copiar, según lo que se tocó:
 |---|---|
 | `automations.yaml` | `ssh homelab homelab/recargar.sh` |
 | `scripts.yaml` | `ssh homelab homelab/recargar.sh scripts` (o `todo`) |
+| `template:` de `configuration.yaml` | `ssh homelab homelab/recargar.sh plantillas` |
 | `template:` en `configuration.yaml` | *Herramientas para desarrolladores → YAML → Recargar plantillas* |
 | `http:`, `default_config:`, `firmar_pc.py` | **reiniciar HA** (`ssh homelab docker restart homeassistant`) |
 
