@@ -30,6 +30,7 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | `labo/nodo/pc/bloqueado` | → | `ON` si la sesión está bloqueada, `OFF` si no (retenido; `binary_sensor.pc_escritorio_bloqueado`) |
 | `labo/nodo/pc/desbloquear` | ← | pedido **firmado** `<epoch>:<hmac>` para desbloquear (como el permiso de entrada, con el texto `pc:desbloquear:<epoch>`) |
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |
+| `labo/nodo/pc/apagado` | → | la cuenta de un apagado en curso, `<epoch en que se apaga>:<gracia>`, retenido; vacío si no hay. La usa el HomeDeck para mostrar una cuenta que no pidió él (ver [`firmware/homedeck`](../firmware/homedeck/README.md#un-apagado-que-no-salió-del-reloj)) |
 | `labo/nodo/pc/permiso` | ← | permiso firmado para entrar a la sesión: lo publica el **HomeDeck**, retenido; lo consume `guardia.py` |
 | `labo/nodo/pc/wol` | → | lo publica **HA**, no el agente: `enviado` · `encendido` · `sin_aviso` · `ya_encendido` (ver *Encenderlo*) |
 | `labo/nodo/pc/monitor/ver` | ← | "alguien está mirando": lo manda el **HomeDeck** cada 5 s con la pantalla Rendimiento abierta (ver *El monitor de recursos*) |
