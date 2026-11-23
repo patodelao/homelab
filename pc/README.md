@@ -11,6 +11,9 @@
 4. **Avisa qué juego está al frente**, para el modo juego: la tira LED se pone
    morada y el HomeDeck abre Rendimiento solo (ver *El modo juego*).
 
+Al lado, y aparte del agente, `respaldo_obsidian.py` respalda cada día las
+bóvedas de Obsidian (ver *El respaldo de Obsidian*).
+
 Viene de `pc_presence.py`, que solo hacía lo primero.
 
 ## Por qué no por ping
@@ -579,6 +582,96 @@ En el panel los dos van juntos en `switch.pc_escritorio`, una plantilla de
 `entity_id` de los botones llevan `pieza_` adelante (el dispositivo está en el
 área Pieza), al revés que `binary_sensor.pc_escritorio`. Si se renombra el
 dispositivo en la interfaz, HA los renombra y hay que corregir la plantilla.
+
+## El respaldo de Obsidian
+
+`respaldo_obsidian.py` saca, una vez al día, una foto con historia de
+`%USERPROFILE%\Documents\Obsidian` y la deja en el servidor. No es parte del
+agente: lo corre una tarea programada propia, **HomeLab - respaldo de
+Obsidian**, a las 13:00 o apenas se prende el PC si a esa hora estaba apagado.
+
+**Por qué hace falta, si LiveSync ya copia todo a cuatro equipos:**
+sincronizar no es respaldar. Una nota borrada o pisada en un equipo se borra en
+todos en segundos (ver [`servidor/obsidian`](../servidor/obsidian/README.md)).
+Además, las carpetas con punto (`.generador`, `.claude`, `.obsidian`) no viajan
+con LiveSync y solo existen en este PC.
+
+| | |
+|---|---|
+| Herramienta | [restic](https://restic.net), por SFTP |
+| Destino | `respaldo@192.168.1.104:/obsidian`, o sea `/srv/respaldo/obsidian` en el servidor |
+| Cifrado | Con `%LOCALAPPDATA%\homelab\respaldo-obsidian.pass`, **copiada en el gestor de contraseñas** |
+| Fuera | `workspace*.json` (las pestañas abiertas) y `.trash` (la papelera) |
+| Retención | `politica_retencion()` en el script |
+| Revisión | `restic check` los domingos |
+| Log | `%LOCALAPPDATA%\homelab\respaldo-obsidian.log` |
+
+**El usuario `respaldo` del servidor no es `macmini`, a propósito.** `macmini`
+tiene sudo sin contraseña: una clave suya, aunque sea "solo para SFTP", puede
+escribir `~/.ssh/authorized_keys` por SFTP y abrir una consola de root. Si se
+roban el PC, se llevan también el servidor. `respaldo` solo puede hacer SFTP y
+está encerrado en `/srv/respaldo`
+([`servidor/ssh/20-respaldo.conf`](../servidor/ssh/20-respaldo.conf)). Lo peor
+que puede hacer esa clave es borrar el repositorio, que está cifrado, y el
+original sigue en el PC.
+
+**Cómo avisa.** Igual que el respaldo del servidor: publica, retenido,
+`labo/respaldo/obsidian/resultado` y `labo/respaldo/obsidian/ultimo_ok`, que en
+HA aparecen como *Respaldo Obsidian* y *Último respaldo Obsidian* del
+dispositivo PC escritorio. Si falla, manda una alerta a `labo/alerta/respaldo`,
+que llega al celular y al HomeDeck. Si el script ni siquiera corre, avisa la
+automatización `respaldo_obsidian_viejo`: más de 5 días sin respaldo con el PC
+prendido. Una carpeta vacía o que no existe **no se respalda**: esa foto vacía
+empujaría a las buenas fuera de la retención.
+
+### Instalarlo
+
+En el PC, en PowerShell sin administrador, con el agente ya instalado:
+
+```powershell
+cd $env:USERPROFILE\repos\homelab\pc
+powershell -ExecutionPolicy Bypass -File .\instalar-respaldo.ps1
+```
+
+Instala restic, crea las dos claves y **se detiene dos veces**:
+
+1. Muestra la línea para autorizar la clave SSH en el servidor. Se corre
+   desde el notebook:
+   ```bash
+   scp servidor/obsidian/preparar-respaldo.sh servidor/ssh/20-respaldo.conf homelab:/tmp/
+   ssh homelab sudo bash /tmp/preparar-respaldo.sh "ssh-ed25519 AAAA... respaldo-obsidian@PC"
+   ```
+   El script valida `sshd -t` antes de recargar: si la config no pasa, la saca
+   y no toca nada.
+2. Muestra la clave del repositorio y no sigue hasta que se escriba
+   `guardada`. **Sin esa clave el respaldo no se puede leer**, y sin el PC no
+   hay de dónde sacarla.
+
+Después crea el repositorio, registra la tarea y corre el primer respaldo con
+consola.
+
+### Volver atrás una nota
+
+restic tiene que estar en el equipo donde se restaura (en Ubuntu,
+`sudo apt install restic`). Desde el PC:
+
+```powershell
+cd $env:LOCALAPPDATA\homelab
+py respaldo_obsidian.py --snapshots          # qué fotos hay
+$r = "sftp:respaldo@192.168.1.104:/obsidian"
+restic -r $r --password-file respaldo-obsidian.pass `
+  -o sftp.command="ssh -i respaldo-obsidian_ed25519 respaldo@192.168.1.104 -s sftp" `
+  restore <id> --target $env:USERPROFILE\Desktop\restaurado --include "*/Nota.md"
+```
+
+**Se restaura a otra carpeta**, nunca encima de la bóveda: lo que se escribe
+en la bóveda viaja con LiveSync a todos los equipos. Se mira, y lo que sirve
+se copia a mano.
+
+Tras formatear el PC, el repositorio sigue en el servidor. Se reinstala con
+el mismo script, pero **antes** se deja la clave del gestor de contraseñas en
+`%LOCALAPPDATA%\homelab\respaldo-obsidian.pass`, sin salto de línea al final.
+El instalador ve que ya existe y no crea otra.
 
 ## Seguridad
 
