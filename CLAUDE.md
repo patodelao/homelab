@@ -56,7 +56,9 @@ niegan solos si ven `claude*.exe` entre los procesos padre).
 `mosquitto`, `homelab-tuya`, `homelab-tuya-switch@luz_pieza`, `homelab-led`,
 `homelab-teclado`, `homelab-push`, `homelab-monitor`, `homelab-logger`,
 `homelab-presencia`, y los
-contenedores `homeassistant` y `couchdb-livesync`. Las unidades están en
+contenedor `homeassistant`. `couchdb-livesync` (Obsidian) está **apagado a
+propósito** desde el 23-11-2026 hasta que se use: no es una falla ni hay que
+prenderlo (`docker start couchdb-livesync` cuando toque). Las unidades están en
 `servidor/systemd/`.
 
 ## Convenciones del repo

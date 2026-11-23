@@ -14,8 +14,11 @@
 # Lo que esta mal sale marcado con !!, con el comando para mirar mas a fondo.
 # Salida: 0 si todo esta bien, 1 si algo merece mirarse.
 set -u
-SERVICIOS="mosquitto homelab-tuya homelab-tuya-switch@luz_pieza homelab-led homelab-teclado homelab-push homelab-monitor homelab-logger"
-CONTENEDORES="homeassistant couchdb-livesync"
+SERVICIOS="mosquitto homelab-tuya homelab-tuya-switch@luz_pieza homelab-led homelab-teclado homelab-push homelab-monitor homelab-logger homelab-presencia"
+CONTENEDORES="homeassistant"
+# Apagados a proposito: se muestran, pero no son un problema. CouchDB (Obsidian)
+# se apago el 23-11-2026 hasta que se use: docker start couchdb-livesync.
+APAGADOS="couchdb-livesync"
 RESPALDO_MAX_DIAS=8     # el mismo umbral que la automatizacion respaldo_viejo
 DISCO_MAX=90            # % del disco interno
 hay_mal=0
@@ -40,6 +43,10 @@ for c in $CONTENEDORES; do
         running|"running (healthy)") bien "$c" "$e" ;;
         *) mal "$c" "$e  ->  docker logs --tail 50 $c" ;;
     esac
+done
+for c in $APAGADOS; do
+    e=$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null) || e="no existe"
+    bien "$c" "$e (apagado a proposito)"
 done
 
 echo "== Luces (sus puentes corren aca)"
