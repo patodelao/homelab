@@ -19,6 +19,7 @@ cómo quedó armado.
 | ¿Está corriendo? | `ssh homelab homelab/estado.sh` (sección *Contenedores*) |
 | Qué dice | `ssh homelab docker logs --since 10m homeassistant` |
 | Validar la config | `ssh homelab docker exec homeassistant python -m homeassistant --script check_config -c /config` |
+| Recargar automatizaciones | `ssh homelab homelab/recargar.sh` |
 | Reiniciarlo | `ssh homelab docker restart homeassistant` |
 | ¿El repo y el servidor son iguales? | `servidor/desplegar.sh -q` (Git Bash o notebook) |
 
@@ -336,10 +337,18 @@ Qué hace falta después de copiar, según lo que se tocó:
 
 | Cambio | Cómo se aplica |
 |---|---|
-| `automations.yaml` | *Herramientas para desarrolladores → YAML → Recargar automatizaciones* |
-| `scripts.yaml` | ídem, *Recargar scripts* |
-| `template:` en `configuration.yaml` | ídem, *Recargar plantillas* |
+| `automations.yaml` | `ssh homelab homelab/recargar.sh` |
+| `scripts.yaml` | `ssh homelab homelab/recargar.sh scripts` (o `todo`) |
+| `template:` en `configuration.yaml` | *Herramientas para desarrolladores → YAML → Recargar plantillas* |
 | `http:`, `default_config:`, `firmar_pc.py` | **reiniciar HA** (`ssh homelab docker restart homeassistant`) |
+
+[`recargar.sh`](recargar.sh) publica la orden en `labo/admin/ha/recargar` con
+el usuario `fleet`, y la automatización `recargar_por_mqtt` llama a
+`automation.reload` y `script.reload`. Así no hace falta un token de la API ni
+abrir la interfaz. `labo/admin/#` está cerrado a los anónimos en el ACL. El
+script espera el acuse de HA: si no llega en 10 s, lo dice. El acuse se
+publica **antes** de recargar, porque `automation.reload` reinicia también la
+automatización que lo pidió, y lo que viniera después no llegaría a correr.
 
 Antes de reiniciar conviene validar, que avisa de un YAML roto sin dejar HA
 caído:

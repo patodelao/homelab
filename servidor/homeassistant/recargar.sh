@@ -1,0 +1,38 @@
+#!/bin/bash
+# recargar.sh — le pide a Home Assistant que recargue sus YAML, sin abrir la
+# interfaz. Corre EN el servidor, despues de copiar automations.yaml o
+# scripts.yaml:
+#
+#   ssh homelab homelab/recargar.sh                    automatizaciones
+#   ssh homelab homelab/recargar.sh scripts
+#   ssh homelab homelab/recargar.sh todo
+#
+# Publica en labo/admin/ha/recargar, que escucha la automatizacion
+# recargar_por_mqtt. Ese topic esta cerrado a los anonimos en el ACL, asi que
+# va con el usuario fleet (las credenciales de teclado.env, sin mostrarlas).
+# Espera el acuse de HA: sin acuse, HA no lo recibio (caido, o la automatizacion
+# todavia no cargada: la primera vez hay que recargar a mano o reiniciar HA).
+#
+# configuration.yaml NO se recarga asi: eso pide reiniciar HA.
+set -u
+QUE=${1:-automatizaciones}
+case $QUE in automatizaciones|scripts|todo) ;; *)
+    echo "uso: $0 [automatizaciones|scripts|todo]" >&2; exit 2 ;; esac
+
+set -a; . /home/macmini/homelab/teclado.env; set +a
+B=(-h 127.0.0.1 -u "$MQTT_USER" -P "$MQTT_PASS")
+
+# Primero suscribirse al acuse, despues pedir: asi no se pierde si HA contesta
+# antes de que el suscriptor este listo.
+acuse=$(mktemp); trap 'rm -f "$acuse"' EXIT
+mosquitto_sub "${B[@]}" -t labo/admin/ha/recargado -C 1 -W 10 > "$acuse" 2>/dev/null &
+sub=$!
+sleep 0.5
+mosquitto_pub "${B[@]}" -q 1 -t labo/admin/ha/recargar -m "$QUE" || { echo "No pude publicar."; exit 1; }
+wait $sub
+if [ -s "$acuse" ]; then
+    echo "HA recargo: $(cat "$acuse")"
+else
+    echo "HA no contesto en 10 s. Esta corriendo? Esta cargada recargar_por_mqtt?" >&2
+    exit 1
+fi

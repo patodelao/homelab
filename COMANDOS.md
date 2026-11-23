@@ -217,13 +217,14 @@ El panel: http://192.168.1.104:8123 (con el `http://`).
 scp servidor/homeassistant/automations.yaml servidor/homeassistant/scripts.yaml homelab:/home/macmini/homelab/ha-config/
 # 2. validar antes de reiniciar: avisa de un YAML roto sin dejar HA caído
 ssh homelab docker exec homeassistant python -m homeassistant --script check_config -c /config
-# 3. aplicar
+# 3. aplicar: automatizaciones y scripts se recargan sin reiniciar
+ssh homelab homelab/recargar.sh todo
+# configuration.yaml (http:, default_config:) sí pide reiniciar
 ssh homelab docker restart homeassistant
 ```
 
-Las automatizaciones, los scripts y las plantillas no necesitan el paso 3: se
-recargan desde *Herramientas para desarrolladores → YAML*. Solo `http:` y
-`default_config:` piden reiniciar.
+`recargar.sh` espera el acuse de HA y dice si no llegó. Las plantillas se
+recargan desde *Herramientas para desarrolladores → YAML*.
 
 | Para | Comando |
 |---|---|
