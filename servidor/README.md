@@ -304,14 +304,37 @@ sudo tailscale up --hostname=homelab --accept-dns=false
 
 1. Debian 13 netinst (UEFI, modo DD con Rufus), usuario `macmini`, solo SSH +
    utilidades estándar. Autorizar la clave y activar `sudo` sin contraseña.
-2. Paquetes: `mosquitto mosquitto-clients docker.io docker-compose python3-venv bluez rsync pciutils`.
+2. Paquetes: `mosquitto mosquitto-clients docker.io docker-compose python3-venv bluez rsync pciutils sqlite3`,
+   y Tailscale con su instalador oficial (su identidad sale del respaldo).
 3. `python3 -m venv ~/venv && ~/venv/bin/pip install -r requirements.txt` (copiar antes
    [`requirements.txt`](requirements.txt) al servidor: tiene las versiones que
    andaban, para que un reinstalado no baje un salto mayor que rompa un puente)
-4. Copiar el paquete de migración y correr [`restaurar.sh`](restaurar.sh) con
-   sudo. El paquete con los secretos **no está en el repo**: vive en
-   `D:\migracion-macmini\paquete-homelab-pi.tar.gz` (en el PC).
-5. Instalar las unidades de [`systemd/`](systemd), lanzar HA:
+4. **Restaurar el último respaldo** del disco externo. Tiene todo lo que no se
+   reinstala: `~/homelab` con los `.env`, la config de HA y las copias de las
+   claves del firmware, el broker (usuarios y retenidos), las unidades de
+   systemd, Tailscale, el emparejamiento Bluetooth del MK-16, la conexión de red
+   con la IP fija, sudoers y las claves de SSH:
+   ```bash
+   sudo mkdir -p /mnt/respaldo && sudo mount LABEL=respaldo /mnt/respaldo
+   A=$(ls -1t /mnt/respaldo/homelab/homelab-*.tar.gz | head -1); echo "$A"
+   sudo tar -xzf "$A" -C / --exclude=etc/fstab --exclude=home-assistant_v2.db \
+        --exclude=ficha-servidor.txt --exclude=docker-inspect.json
+   tar -xzOf "$A" home-assistant_v2.db > /home/macmini/homelab/ha-config/home-assistant_v2.db
+   tar -xzOf "$A" etc/fstab | grep /mnt/ | sudo tee -a /etc/fstab   # solo los discos externos
+   sudo systemctl daemon-reload && sudo systemctl restart mosquitto
+   ```
+   **`/etc/fstab` NO se restaura entero:** el del respaldo tiene el UUID del
+   disco raíz viejo, y con él un Debian recién instalado no vuelve a arrancar.
+   Solo se suman sus líneas de `/mnt/`. Para ver qué había (servicios, versión
+   de HA, paquetes del venv): `tar -xzOf "$A" ficha-servidor.txt`; cómo estaban
+   lanzados los contenedores: `tar -xzOf "$A" docker-inspect.json`.
+
+   [`restaurar.sh`](restaurar.sh) es otra cosa: armó este Mac desde el paquete
+   de la Pi en la migración de septiembre de 2026. Ese paquete vivía en el PC,
+   que se formateó; queda solo como registro de cómo se hizo.
+5. Las unidades de [`systemd/`](systemd) ya vienen en el respaldo: activarlas
+   (`sudo systemctl enable --now homelab-tuya homelab-tuya-switch@luz_pieza homelab-led homelab-teclado homelab-push homelab-monitor homelab-logger`),
+   levantar CouchDB (`docker compose up -d` en `~/homelab/obsidian`) y lanzar HA:
    ```bash
    sudo docker run -d --name homeassistant --restart unless-stopped --network host --log-opt max-size=10m --log-opt max-file=3 -e TZ=America/Santiago -v /home/macmini/homelab/ha-config:/config -v /etc/localtime:/etc/localtime:ro ghcr.io/home-assistant/home-assistant:stable
    ```
