@@ -120,6 +120,41 @@
                     else 'El ultimo respaldo del servidor es de hace ' ~ (now() - u).days ~ ' dias' }}"}
   mode: single
 
+# El respaldo de Obsidian corre en el PC una vez al dia (pc/respaldo_obsidian.py)
+# y avisa solo si falla. Si la tarea ni siquiera corre (tarea borrada, Python
+# desinstalado tras una actualizacion), no puede avisar nada: esto lo cubre.
+# 5 dias y no 2, porque el PC puede pasar un fin de semana largo apagado; y solo
+# si el PC esta prendido, porque apagado no tiene como respaldarse y avisar ahi
+# seria ruido. Tampoco avisa si el sensor no existe (u es none): eso es un PC
+# donde el respaldo todavia no se instalo, y no tiene que llegar un aviso diario
+# por subir automations.yaml antes de instalarlo.
+- id: respaldo_obsidian_viejo
+  alias: PC - avisar si el respaldo de Obsidian tiene mas de 5 dias
+  triggers:
+  - trigger: time
+    at: '09:05:00'
+  - trigger: state
+    entity_id: binary_sensor.pc_escritorio
+    to: 'on'
+    for: '02:00:00'
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.pc_escritorio
+    state: 'on'
+  - condition: template
+    value_template: >
+      {% set u = states('sensor.pc_escritorio_respaldo_obsidian_ultimo') | as_datetime(none) %}
+      {{ u is not none and now() - u > timedelta(days=5) }}
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/alerta/respaldo
+      payload: >
+        {% set u = states('sensor.pc_escritorio_respaldo_obsidian_ultimo') | as_datetime(none) %}
+        {"origen": "Obsidian", "nivel": "aviso",
+         "msg": "El ultimo respaldo de Obsidian es de hace {{ (now() - u).days }} dias"}
+  mode: single
+
 # --- Living: la ampolleta de 20:30 a 23:00, tenue y calida -------------------
 # La ampolleta a veces se queda sin WiFi y aparece 'unavailable'. Por eso no
 # alcanza con disparar a las 20:30: tambien se dispara cuando vuelve a la red

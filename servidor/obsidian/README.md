@@ -250,13 +250,9 @@ verdad. Los demás la bajan del servidor.
 
 ## Pendiente
 
-- **Sincronizar no es respaldar.** Si una nota se borra o se corrompe en un
-  dispositivo, el cambio llega a todos en segundos. Hace falta un respaldo
-  aparte, con historia, de `Documents\Obsidian` en el PC (restic, git o lo
-  que sea). Tiene que incluir las carpetas con punto, que no viajan. Mientras
-  vivían en Google Drive, su historial hacía de respaldo, y eso se perdió con
-  la mudanza. El de CouchDB no sirve para esto: está cifrado y excluido a
-  propósito.
+- ~~**Sincronizar no es respaldar.**~~ Resuelto el 22-11-2026 con restic,
+  una vez al día desde el PC y con las carpetas con punto incluidas: ver
+  [`pc/README.md`](../../pc/README.md#el-respaldo-de-obsidian).
 - Borrar las copias viejas en `G:\Mi unidad\Obsidian`. La base `obsidian`,
   la de antes de separar las bóvedas, ya se borró el 02-10-2026.
 - Hoy cualquier equipo de la tailnet llega al 6984. Como todos son tuyos, es
