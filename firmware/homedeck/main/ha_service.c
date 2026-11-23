@@ -314,6 +314,54 @@ static void on_pc_ack(const char *topic, int topic_len,
      * boton de vuelta a "Bloquear" durante esos 2 s. probar:ok no se sigue. */
 }
 
+/* labo/nodo/pc/apagado -> "<epoch en que se apaga>:<gracia>" (retenido), o
+ * vacio si no hay cuenta. Lo publica pc_agente.py desde la version 2026-11-22.
+ *
+ * Es lo que permite ver la cuenta de un apagado que NO salio del reloj: el ack
+ * "apagar:ok" no trae el numero (la gracia de un "apagar:600" pedido desde HA
+ * se dibujaba como 20 s), y solo lo recibe quien estaba escuchando en ese
+ * momento. Retenido, tambien sobrevive a que el reloj se reinicie a la mitad.
+ *
+ * Con un agente viejo este topic no llega nunca, y queda andando lo de antes:
+ * el ack, con la gracia por defecto. */
+static void on_pc_apagado(const char *topic, int topic_len,
+                          const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[32];
+    copiar(d, sizeof(d), data, data_len);
+
+    long long fin = 0;
+    int gracia = 0;
+    if (d[0] == '\0' || sscanf(d, "%lld:%d", &fin, &gracia) != 2 || gracia <= 0) {
+        /* Sin cuenta: se cancelo, o es el retenido borrado. Solo se baja una
+         * cuenta EN_CURSO: un CANCELAR_FALLO sigue corriendo de verdad y lo
+         * resuelve el estado del PC al desconectarse. */
+        if (s_pc_apagado == HA_PC_EN_CURSO) {
+            s_pc_apagado = HA_PC_NADA;
+            s_pc_t_apagar = 0;
+            cambio();
+        }
+        return;
+    }
+
+    /* El reloj arranca con la hora que guardo en NVS y la corrige al llegar
+     * SNTP, asi que un rato puede estar atrasado. Por eso lo que falta se
+     * recorta a [0, gracia]: en el peor caso la cuenta empieza llena, nunca
+     * mas larga de lo que pidio el PC. */
+    time_t ahora = time(NULL);
+    if (ahora < 1700000000) return;              /* sin hora: queda el ack */
+    long long quedan_s = fin - (long long)ahora;
+    if (quedan_s <= 0) return;                   /* una cuenta vieja, que ya paso */
+    if (quedan_s > gracia) quedan_s = gracia;
+
+    ESP_LOGI(TAG, "PC: se apaga en %lld s (gracia %d)", quedan_s, gracia);
+    s_pc_gracia_s = gracia;
+    s_pc_t_apagar = ahora_ms() - (int64_t)(gracia - quedan_s) * 1000;
+    if (s_pc_apagado != HA_PC_CANCELAR_FALLO) s_pc_apagado = HA_PC_EN_CURSO;
+    cambio();
+}
+
 /* labo/nodo/pc/bloqueado -> "ON" / "OFF" (retenido). Lo publica el agente al
  * conectar y cada vez que cambia. */
 static void on_pc_bloqueado(const char *topic, int topic_len,
@@ -527,6 +575,7 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/estado/presencia", on_presencia, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/estado", on_pc, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/ack", on_pc_ack, NULL);
+    mqtt_hub_subscribe("labo/nodo/pc/apagado", on_pc_apagado, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/wol", on_pc_wol, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/bloqueado", on_pc_bloqueado, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/monitor", on_pc_monitor, NULL);

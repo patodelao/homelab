@@ -119,7 +119,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-11-01b"      # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2026-11-22"      # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -151,6 +151,14 @@ MON_MIRANDO_S = 12             # sin un "ver" en este tiempo, se deja de medir
 
 # El modo juego (ver vigilar_juego): el juego al frente, o "ninguno" (retenido).
 T_JUEGO = "labo/nodo/%s/juego" % NODO
+# La cuenta regresiva de un apagado, retenida: "<epoch en que se apaga>:<gracia>"
+# mientras corre, y vacio (o sea, borrado del broker) si no hay ninguna. El ack
+# solo dice "apagar:ok", sin el numero, y le llega solo a quien estaba
+# escuchando en ese momento: con esto el HomeDeck muestra la cuenta real aunque
+# el apagado lo haya pedido HA, con una gracia a medida, o aunque el reloj se
+# haya reiniciado a la mitad. El reloj se pone en hora por SNTP, igual que este PC.
+T_APAGADO = "labo/nodo/%s/apagado" % NODO
+_apagado = {"fin": 0, "gracia": 0}
 JUEGO_NINGUNO   = "ninguno"     # y no "": un retenido vacio se borra del broker
 JUEGO_PASO_S    = 2             # cada cuanto se mira RTSS
 JUEGO_EMPIEZA_S = 6             # tanto al frente para contar como juego
@@ -1095,6 +1103,10 @@ def on_connect(client, userdata, flags, reason_code=0, properties=None):
     # Tambien al reconectar: lo retenido de una sesion anterior puede ser un
     # juego que ya no esta.
     client.publish(T_JUEGO, _juego["actual"] or JUEGO_NINGUNO, qos=1, retain=True)
+    # Lo mismo con la cuenta: al arrancar despues de un apagado queda la vieja
+    # retenida (el PC se apago antes de poder borrarla). Si se reconecto en
+    # medio de una cuenta, la vuelve a publicar.
+    publicar_apagado(client)
     client.publish(T_STATE, "online", qos=1, retain=True)
     client.publish(T_VER, VERSION, qos=1, retain=True)
     client.subscribe(T_CMD, qos=1)
@@ -1130,6 +1142,7 @@ def _despachar(client, msg):
     # automatizaciones de HA enganchadas a ese texto exacto, y el numero no
     # les aporta nada.
     nombre, _, arg = cmd.partition(":")
+    gracia = GRACIA_S
     if nombre in TECLAS and not arg:
         try:
             apretar(TECLAS[nombre])
@@ -1148,6 +1161,7 @@ def _despachar(client, msg):
             return
         accion = ["shutdown", "/s", "/t", str(segundos), "/c",
                   "Apagado pedido desde el home-lab"]
+        gracia = segundos
     elif nombre in COMANDOS and not arg:
         accion = COMANDOS[nombre]
     else:
@@ -1172,9 +1186,27 @@ def _despachar(client, msg):
         salida = " ".join((r.stdout or "").split()) + " " + " ".join((r.stderr or "").split())
         log("%s: %s -> codigo %d %s" % (cmd, " ".join(accion), r.returncode, salida.strip()))
         client.publish(T_ACK, "%s:%s" % (cmd, "ok" if r.returncode == 0 else "error"), qos=1)
+        if r.returncode == 0 and cmd == "apagar":
+            _apagado.update(fin=int(time.time()) + gracia, gracia=gracia)
+            publicar_apagado(client)
+        elif r.returncode == 0 and cmd == "cancelar":
+            _apagado["fin"] = 0
+            publicar_apagado(client)
+        # Un cancelar:error no toca la cuenta: si habia una, Windows la sigue
+        # corriendo (codigo 1116, ver README), y el reloj la tiene que seguir viendo.
     except OSError as e:
         log("fallo %s: %s" % (cmd, e))
         client.publish(T_ACK, "%s:error" % cmd, qos=1)
+
+
+def publicar_apagado(client):
+    """La cuenta en curso, o borrar la retenida si ya no hay (o ya paso)."""
+    if _apagado["fin"] > time.time():
+        client.publish(T_APAGADO, "%d:%d" % (_apagado["fin"], _apagado["gracia"]),
+                       qos=1, retain=True)
+    else:
+        _apagado["fin"] = 0
+        client.publish(T_APAGADO, "", qos=1, retain=True)
 
 
 def credenciales():

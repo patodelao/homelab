@@ -386,6 +386,32 @@ puesto (empieza tras 6 s al frente, termina tras 20 s sin juego: un Alt-Tab no
 abre ni cierra nada). La tira LED la maneja HA con el mismo dato. Ver
 [`pc/README.md`](../../pc/README.md#el-modo-juego).
 
+## Un apagado que no salió del reloj
+
+Si el apagado del PC lo pide HA (el botón del panel, una automatización), el
+HomeDeck igual muestra la cuenta, con el anillo y **Cancelar**
+([`aviso_apagado.c`](main/aviso_apagado.c), desde el 22-11-2026). Antes la
+cuenta solo se veía si la orden había salido del propio reloj.
+
+- **Abre la pantalla PC sola** si el reloj estaba en reposo, en el menú, con la
+  pantalla apagada o en **Rendimiento**. Rendimiento es lo que deja abierto el
+  modo juego, y un apagado en medio de un juego es justo cuando más importa
+  poder cancelarlo. El gesto de volver lleva de nuevo a Rendimiento.
+- **En cualquier otra herramienta no te quita la pantalla**: manda un aviso
+  crítico ("Se apaga en 20 s"), que pasa aunque haya juego o foco.
+- **Al terminar** (cancelado, o PC apagado) la deja 6 s para ver cómo terminó y
+  vuelve a donde estaba, solo si la abrió este aviso y sigue abierta.
+
+La cuenta sale de `labo/nodo/pc/apagado`, que el agente publica retenido como
+`<epoch en que se apaga>:<gracia>`. Sirve para tres cosas que el ack
+`apagar:ok` no podía dar: la gracia **real** (un `apagar:600` de HA se dibujaba
+como 20 s), la cuenta para quien no estaba escuchando cuando se pidió, y la
+cuenta después de que el reloj se reinicia a la mitad. Como el reloj arranca
+con la hora guardada en NVS hasta que llega SNTP, lo que falta se recorta a la
+gracia: en el peor caso la cuenta empieza llena, nunca más larga de lo que pidió
+el PC. Con un agente anterior al 2026-11-22 el topic no llega, y queda lo de
+antes: el ack, con 20 s.
+
 ## El modo foco
 
 La tool **Foco** es un temporizador de trabajo con pausa, como un pomodoro
@@ -754,8 +780,6 @@ bus de alertas como todos: de eso se trata que el bus sea agnóstico.
   sacamos a las luces. El dato ya está en el bus desde el 06-10-2026: HA publica
   `arriba` / `abajo`, retenido, en `labo/estado/sol` (automatización
   `publicar_sol`). Falta que el firmware lo lea.
-- Mostrar la cuenta regresiva del PC cuando el apagado se dispara desde HA:
-  hoy el reloj sólo lo sabe si la orden salió de él.
 - Probar el camino directo **con la casa caída**. Está probado de punta a punta
   con todo andando (28-10-2026: consultas, orden firmada, confirmación), y no
   usa el broker. Falta verlo con el broker apagado (que Luces muestre la
