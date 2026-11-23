@@ -141,6 +141,15 @@ enviado y lo respondido, la memoria libre y por qué fue el último reinicio.
 Con `?reafirmar=1` recorre el camino entero **sin cambiar la luz**: pregunta
 cómo está y le manda eso mismo como orden.
 
+Lo que dice si el camino anda es **`sin_respuesta`** (órdenes que no tuvieron
+respuesta a tiempo: tiene que estar en 0) y **`rtt_ms`**. **`tx_falla` alto es
+normal**: cuenta el acuse de radio (el ACK de 802.11) que el reloj no oyó, no
+las tramas perdidas. Al relé le llegan igual (lo dice su `recibidas` en
+`labo/sensor/rele/directo`), pero su ACK vuelve tan débil como sus respuestas,
+y el reloj no lo alcanza a oír. El 23-11-2026: 1099 `tx_falla`, 0 `sin_respuesta`,
+6 ms de `rtt_ms`, la respuesta a −94 dBm. Lo que sí vale la pena mirar es ese
+`rssi`: más abajo de −90 dBm, el camino depende de los reenvíos.
+
 ## Compilar
 
 Con ESP-IDF 5.3.2 en `~/esp/v5.3.2/esp-idf` (las herramientas quedan en
