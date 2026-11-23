@@ -7,7 +7,7 @@ de la app de Home Assistant muestra una imagen: este script dibuja cada módulo
 como PNG y lo publica como una **cámara MQTT**.
 
 ```
-  Sistema · todo bien                    ← widget de plantilla (sensor.widget_sistema)
+  [ Sistema · todo bien      ]           ← camera.graficos_resumen
   [ Temp 24 h  ][  CPU 24 h  ]           ← camera.graficos_temperatura / _cpu
   [ Juego, 14 días           ]           ← camera.graficos_juego
   [   Disco    ][  Respaldo  ]           ← camera.graficos_disco / _respaldo
