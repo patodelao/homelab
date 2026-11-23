@@ -266,9 +266,52 @@ def modulo_respaldo(datos):
     return terminar(im, CHICO)
 
 
+def modulo_resumen(datos):
+    """El resumen de la casa, en el mismo panel que los gráficos (antes era texto
+    suelto sobre el fondo: sensor.widget_sistema). Una línea por cosa, con su ●."""
+    im, d = lienzo(ANCHO)
+    t = datos.numero("sensor.servidor_temperatura")
+    cpu = datos.numero("sensor.servidor_cpu")
+    disco = datos.numero("sensor.servidor_disco")
+    vivo = datos.estado("binary_sensor.servidor") == "on"
+    crudo = datos.estado("sensor.servidor_ultimo_respaldo")
+    try:
+        dias = (datetime.now().astimezone().date() - datetime.fromisoformat(crudo).astimezone().date()).days
+    except (TypeError, ValueError):
+        dias = None
+    c_srv = ROJO if not vivo or (t or 0) >= 80 or (disco or 0) >= 90 else \
+        AMBAR if (t or 0) >= 70 or (disco or 0) >= 80 else VERDE
+    c_resp = ROJO if dias is None or dias > 8 else AMBAR if dias > 6 else VERDE
+    peor = "alarma" if ROJO in (c_srv, c_resp) else "aviso" if AMBAR in (c_srv, c_resp) else "todo bien"
+    c_peor = ROJO if peor == "alarma" else AMBAR if peor == "aviso" else VERDE
+    jugando = datos.estado("binary_sensor.pc_escritorio_jugando") == "on"
+    pc = datos.estado("binary_sensor.pc_escritorio") == "on"
+    x = 26 * ESCALA
+    d.text((x, 22 * ESCALA), "SISTEMA", font=fuente(15), fill=TENUE)
+    d.text((x, 42 * ESCALA), peor, font=fuente(30, True), fill=c_peor)
+    filas = [
+        (c_srv, "Servidor", "sin conexión" if not vivo else
+         f"{t or 0:.0f} °C · CPU {cpu or 0:.0f} % · disco {disco or 0:.0f} %"),
+        (c_resp, "Respaldo", "sin dato" if dias is None else "de hoy" if dias == 0 else
+         "ayer" if dias == 1 else f"hace {dias} días"),
+        (GRIS, "Juego", f"hoy {horas_txt(datos.numero('sensor.jugado_hoy'))} · "
+                        f"semana {horas_txt(datos.numero('sensor.jugado_esta_semana'))}"),
+        (AMBAR if jugando else VERDE if pc else TENUE, "PC", "jugando" if jugando else "prendido" if pc else "apagado"),
+    ]
+    y = 92 * ESCALA
+    for color, nombre, valor in filas:
+        r = 6 * ESCALA
+        d.ellipse((x, y + 9 * ESCALA - r, x + 2 * r, y + 9 * ESCALA + r), fill=color)
+        d.text((x + 26 * ESCALA, y), nombre, font=fuente(17, True), fill=TEXTO)
+        d.text((x + 150 * ESCALA, y), valor, font=fuente(17), fill=GRIS)
+        y += 44 * ESCALA
+    return terminar(im, ANCHO)
+
+
 def dibujar_todo():
     datos = Datos(HA_DB)
     return {
+        "resumen": ("Resumen", modulo_resumen(datos)),
         "temp": ("Temperatura", modulo_serie(datos, "sensor.servidor_temperatura", "sensor.servidor_temperatura",
                                              "Servidor · temp", " °C", 70, 80)),
         "cpu": ("CPU", modulo_serie(datos, "sensor.servidor_cpu", "sensor.servidor_cpu",

@@ -166,7 +166,7 @@ izquierda hasta encontrarla):
 ## 5. La página de monitoreo (su propia página)
 
 Una página aparte de la pantalla de inicio, solo para mirar cómo anda la casa:
-arriba el resumen en texto y debajo cinco módulos de gráficos. Cada módulo es
+arriba un panel de resumen y debajo cinco módulos de gráficos. Cada módulo es
 **un widget separado**, pero juntos se ven como un solo tablero, igual que el
 bloque de luces.
 
@@ -174,7 +174,7 @@ bloque de luces.
 
 | Módulo | Widget | Entidad | Tamaño |
 |---|---|---|---|
-| Resumen | de plantilla | `{{ state_attr("sensor.widget_sistema", "html") }}` | 4×2 |
+| Resumen | de cámara | `camera.graficos_resumen` | 4×1 |
 | Temperatura 24 h | de cámara | `camera.graficos_temperatura` | 2×1 |
 | CPU 24 h | de cámara | `camera.graficos_cpu` | 2×1 |
 | Juego, 14 días | de cámara | `camera.graficos_juego` | 4×1 |
@@ -190,16 +190,13 @@ redibuja cada 10 minutos, y **tocar un módulo lo actualiza**.
    crea **arrastrando un widget hasta el borde derecho de la última página** y
    dejándolo ahí un par de segundos: aparece una página vacía y se suelta en
    ella.
-2. **El resumen:** *Widgets* → *Home Assistant* → **Widget de plantilla**, con
-   la plantilla de la tabla, tamaño de texto `15`, tema **Transparente**, texto
-   **Blanco**.
-3. **Cada módulo:** *Widgets* → *Home Assistant* → **Widget de cámara**
+2. **Cada módulo, resumen incluido:** *Widgets* → *Home Assistant* → **Widget de cámara**
    (el segundo de la fila). En *ID de la entidad*, la de la tabla (tocar la
    sugerencia); *Acción al pulsar*: **Actualizar**. *Añadir widget*.
-4. **Ordenarlos:** los de cámara entran en 2×2. Con los tiradores (ver
-   *Agrandar el encabezado*, arriba: aparecen después de arrastrar el widget)
-   achicarlos a una fila, y estirar el de juego a 4 columnas. El resumen,
-   también a 4 columnas, para que todo quede alineado.
+3. **Ordenarlos:** entran en 2×2. Con los tiradores (ver *Agrandar el
+   encabezado*, arriba: aparecen después de arrastrar el widget) achicarlos a
+   una fila, y estirar el resumen y el de juego a 4 columnas, para que todo
+   quede alineado.
 
    Si no hay espacio para un 2×2 nuevo, el launcher lo manda a otra página:
    conviene ir achicando cada módulo apenas se agrega.
