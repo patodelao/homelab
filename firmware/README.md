@@ -17,4 +17,7 @@ flasheo o para rescatarlos.
 **Lo que no está en el repo:** `secrets.h` (HomeDeck) y `secrets.ini` (relé),
 con la red WiFi y las claves. Cada uno tiene su `.example` al lado.
 
+Compilar, subir y mirar cada uno: la sección *Comandos* al principio de su
+README, y todo junto en [`COMANDOS.md`](../COMANDOS.md#el-homedeck).
+
 Qué nodo conviene sumar después, y cuál no: [`PROXIMOS-NODOS.md`](PROXIMOS-NODOS.md).

@@ -16,6 +16,242 @@ bóvedas de Obsidian (ver *El respaldo de Obsidian*).
 
 Viene de `pc_presence.py`, que solo hacía lo primero.
 
+| Archivo | Qué es | Cómo llega al PC |
+|---|---|---|
+| `pc_agente.py` | el agente | `instalar.ps1`, **sin** administrador: lo copia a `%LOCALAPPDATA%\homelab` y deja un acceso directo en *Inicio* |
+| `guardia.py`, `desbloquear.cmd`, `desbloquear-tarea.xml` | entrar solo a la sesión al encenderlo, y desbloquearla | `instalar-inicio.ps1`, **como** administrador |
+| `respaldo_obsidian.py` | el respaldo diario de las bóvedas | `instalar-respaldo.ps1`, sin administrador |
+| `estado.ps1` | qué hay instalado, si es lo del repo, qué dice el log | no se instala: se corre desde aquí |
+| `verificar.py` | prueba el camino entero (broker → PC → respuesta) sin apagar nada | ídem |
+| [`RECUPERAR.md`](RECUPERAR.md) | volver a armar el PC después de formatearlo | |
+
+**Nada de esto se actualiza solo.** El agente que corre es la copia de
+`%LOCALAPPDATA%\homelab`, no el archivo del repo: un `git pull` no cambia nada
+hasta que se vuelve a correr el instalador.
+
+## Comandos
+
+En una PowerShell **normal** (Win+X → *Terminal*), nunca en la terminal de la
+app de Claude (ver *Instalar el agente*), y desde esta carpeta:
+
+```powershell
+cd $env:USERPROFILE\repos\homelab\pc
+```
+
+| Para | Comando |
+|---|---|
+| ¿Qué hay instalado? ¿Está al día? | `powershell -ExecutionPolicy Bypass -File .\estado.ps1` |
+| Actualizar el agente | `powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1` y contestar `s` |
+| ¿Obedece? | `py verificar.py` (manda `probar`, que no apaga nada) |
+| El log | `Get-Content "$env:LOCALAPPDATA\homelab\agente.log" -Tail 30` (con `-Wait`, en vivo) |
+| Actualizar el guardia o el desbloqueo | como administrador: `powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar-inicio.ps1` |
+| Actualizar el respaldo de Obsidian | `powershell -ExecutionPolicy Bypass -File .\instalar-respaldo.ps1` |
+
+Reiniciarlo sin reinstalar, verlo con consola o mirarlo desde el servidor:
+[`COMANDOS.md`](../COMANDOS.md#el-pc).
+
+### Después de un `git pull`
+
+1. Ver si el pull tocó esta carpeta (las comillas de `'HEAD@{1}'` hacen falta
+   en PowerShell):
+
+   ```powershell
+   git diff --stat 'HEAD@{1}' HEAD -- .
+   ```
+
+2. Según qué archivo cambió:
+
+   | Cambió | Correr |
+   |---|---|
+   | `pc_agente.py` o `instalar.ps1` | `.\instalar.ps1` (sin administrador). No vuelve a pedir la clave del broker si ya estaba |
+   | `guardia.py`, `instalar-inicio.ps1` o `desbloquear*` | `.\instalar-inicio.ps1` como administrador (pide la contraseña de la cuenta); solo la tarea de desbloqueo: `-SoloDesbloqueo` |
+   | `respaldo_obsidian.py` o `instalar-respaldo.ps1` | `.\instalar-respaldo.ps1` (lo que ya existe no lo pisa) |
+   | `estado.ps1`, `verificar.py`, un README | nada: se usan desde el repo |
+
+3. Comprobar: `estado.ps1` no tiene que marcar nada con `!!`, y `py verificar.py`
+   tiene que pasar los tres pasos. Desde cualquier máquina, la versión que
+   anuncia el agente tiene que ser la de `VERSION` en `pc_agente.py`:
+
+   ```powershell
+   ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 3 -t labo/nodo/pc/version
+   ```
+
+## Si algo no anda
+
+| Síntoma | Por qué suele ser | Qué hacer |
+|---|---|---|
+| `estado.ps1` dice `repo ... / instalado ...` | se hizo `git pull` y no se reinstaló | `.\instalar.ps1` |
+| `estado.ps1` dice que el agente *arrancó antes de que se copiara el archivo* | se copió, pero sigue corriendo el viejo | `.\instalar.ps1` (cierra el que corre y arranca el nuevo) |
+| El teclado dice *Ag. viejo*, o el ack es `desconocido:<orden>` | corre un agente anterior a esa orden | lo mismo |
+| Se ve encendido pero no obedece, y `verificar.py` falla en el tercer paso | falta `mqtt.env` (el broker no da error: calla), o corren dos agentes y se echan entre ellos | `estado.ps1` dice cuál; `.\instalar.ps1` arregla las dos |
+| Se instaló y todo sigue igual | se instaló desde la terminal de la app de Claude, y fue a parar a su copia privada (desde el 23-11-2026 los instaladores se niegan, pero una copia vieja puede seguir ahí) | `estado.ps1` lo avisa; instalar desde una PowerShell normal |
+| El instalador dice *Esto corre dentro de la app de Claude* | se lanzó desde la terminal de la app (o con su botón *Run*) | abrir una PowerShell con Win+X → *Terminal* y pegar el comando que muestra |
+| No arrancó con Windows | Inicio lo deshabilitó, o se cayó al arrancar | `estado.ps1`; el motivo queda en `agente.log` (o en `%TEMP%\homelab-agente.log`) |
+| `agente.log` dice `guardia: BLOQUEA - firma invalida` | las tres copias de `permiso.key` no son la misma | comparar las huellas (ver *Entrar a la sesión*) |
+| *Encender PC* termina en `sin_aviso` | quedó en la pantalla de login, o el paquete mágico no lo despertó | ver *Encenderlo* |
+| Rendimiento dice *abre RTSS* | RTSS cerrado: sin él no hay FPS ni modo juego | ver *Los FPS: RTSS* |
+| Rendimiento sin disco, red o procesos | falta un contador de Windows | `agente.log` dice `monitor: sin contador para ...` |
+
+### Lo que ya pasó
+
+- **09-10-2026: el agente que arrancó con Windows respondía como la versión
+  vieja** (`desconocido:volumen+`) y no escribía su `agente.log`, aunque el
+  archivo era el nuevo. Relanzado desde el mismo acceso directo de Inicio
+  anduvo bien. Era la copia privada de la app de Claude (ver *Instalar el
+  agente*): el agente "instalado" desde su terminal nunca llegó a la carpeta
+  real. El puente del teclado lo deja en su log (`el agente del PC es el ...`)
+  y el teclado dice *Ag. viejo*.
+- **13-10-2026: directamente no arrancó.** El servidor estaba apagado al
+  iniciar sesión, `connect()` lanzó `TimeoutError` y el agente murió sin dejar
+  nada (con `pythonw` no hay consola). Desde la versión `2026-10-13` conecta con
+  `connect_async()` y reintenta hasta que el broker aparezca; si algo lo hace
+  caer, el error queda en `agente.log` (o en `%TEMP%\homelab-agente.log` si ese
+  no se puede escribir), y al arrancar anota su PID y su Python.
+- **30-09 al 14-10-2026: todo encendido desde el HomeDeck terminaba en
+  `BLOQUEA - firma invalida`.** Dos `permiso.key` distintas, por lo mismo: ver
+  *Entrar a la sesión*.
+- **22 al 23-11-2026: después de un `git pull` siguió corriendo la
+  `2026-11-01b`.** El pull trae el archivo al repo, no a `%LOCALAPPDATA%`. De
+  ahí salió `estado.ps1`.
+
+## Instalar el agente
+
+Desde el 20-11-2026 el PC tiene el repo (`%USERPROFILE%\repos\homelab`), así
+que se instala desde ahí. En una PowerShell normal, **sin** administrador:
+
+```powershell
+cd $env:USERPROFILE\repos\homelab\pc
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
+```
+
+Es el mismo comando para instalar de cero y para actualizar después de un
+`git pull`.
+
+> **Desde una PowerShell normal, nunca desde la terminal de la app de Claude.**
+> La app de escritorio de Claude es una app empaquetada (MSIX), y Windows le da
+> una **copia privada de `%LOCALAPPDATA%`** (`AppData\Local\Packages\Claude_*\LocalCache\Local`):
+> lo que se copia desde ahí no llega a la carpeta real, que es la que usa el
+> acceso directo de Inicio. Además, un agente arrancado desde ahí muere cuando
+> la app se cierra o se actualiza. Pasó del 09 al 13-10-2026: el agente
+> "instalado" nunca llegó a la carpeta real, al arrancar Windows corría el del
+> 30-09 (que no entiende las teclas multimedia nuevas), y el log que se leía
+> desde Claude era el de la copia privada.
+>
+> Se volvió a comprobar el 23-11-2026: un archivo escrito en `%LOCALAPPDATA%`
+> desde esa terminal aparece en la copia privada. **Para mirar sirve** (leer la
+> carpeta real anda, y `estado.ps1` se puede correr desde ahí); para instalar,
+> arrancar o borrar, no. `estado.ps1` avisa si encuentra la copia privada.
+>
+> **Desde ese día los tres instaladores se niegan solos**: si encuentran
+> `claude*.exe` entre los procesos padre, dicen dónde correrlos y salen antes
+> de escribir nada (antes incluso del log de `instalar-inicio.ps1`).
+
+`instalar.ps1` verifica Python (y dice cómo instalarlo si falta),
+instala `paho-mqtt`, copia el agente a `%LOCALAPPDATA%\homelab`, **pregunta las
+credenciales del broker**, crea el acceso directo en la carpeta de Inicio, lo
+arranca y comprueba que el broker responda. Correrlo dos veces no duplica nada
+(y si las credenciales ya estaban, no las vuelve a pedir).
+
+**Una máquina más** lleva su propia identidad, para que no se pisen entre ellas:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1 -Nodo note -Nombre "Note"
+```
+
+El nodo `pc` conserva el `unique_id` histórico (`pc_escritorio`) para no romper
+la automatización del apagado de la TV, que ya apunta a
+`binary_sensor.pc_escritorio`.
+
+### En una máquina sin el repo
+
+Los dos archivos se bajan **del propio servidor**: viven en la carpeta `www`
+de Home Assistant, que se sirve en `/local/` sin pedir credenciales dentro de
+la LAN. En **esa** máquina, PowerShell normal (sin administrador):
+
+```powershell
+cd $env:USERPROFILE\Downloads
+iwr http://192.168.1.104:8123/local/homelab/pc_agente.py -OutFile pc_agente.py -UseBasicParsing
+iwr http://192.168.1.104:8123/local/homelab/instalar.ps1 -OutFile instalar.ps1 -UseBasicParsing
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
+```
+
+Esa copia **no se actualiza sola** (y `desplegar.sh` no la mira). Para
+republicarla tras cambiar el agente, desde el equipo que tiene el repo:
+
+```powershell
+scp pc/pc_agente.py pc/instalar.ps1 homelab:/home/macmini/homelab/ha-config/www/homelab/
+```
+
+> La carpeta `/local/` de HA **no pide autenticación**. Sirve para archivos como
+> estos, que no llevan secretos (solo la IP del broker); nunca para credenciales.
+
+### El instalador pregunta en qué máquina está
+
+Antes de tocar nada muestra el nombre del equipo y pide confirmación. Parece
+exceso de celo para un script que se corre tres veces en la vida, pero **dos
+equipos con el mismo `--nodo` comparten el topic de órdenes**: los dos escuchan
+`apagar` y los dos se apagan. Ya pasó dos veces.
+
+La segunda fue de manual: las instrucciones venían en un bloque de comandos con
+botón de ejecutar, y se corrieron en el equipo desde el que se estaba
+escribiendo en vez del de destino. El notebook quedó anunciándose como *PC
+escritorio* y fue el que se apagó al probar el botón.
+
+Si no hay nadie que conteste —corrido desde otro script— `Read-Host` devuelve
+vacío y se cancela. El default es no instalar.
+
+### Por qué así y no de otra forma
+
+- **Dejar el `.py` suelto en la carpeta de Inicio no funciona** de forma
+  confiable: depende de con qué programa esté asociada la extensión, y si abre
+  con `python.exe` aparece una consola negra en cada arranque. El acceso directo
+  apunta a `pythonw.exe` (sin ventana) con rutas absolutas.
+- **Tarea programada al inicio de sesión**: sería más prolijo, pero
+  `schtasks /Create` pide permisos de administrador en este equipo.
+- Si algún día no arranca, revisar *Administrador de tareas → Inicio*: Windows
+  guarda ahí un interruptor por aplicación y puede haberla deshabilitado sola
+  (el instalador lo corrige si lo encuentra así).
+- **`instalar.ps1` va en UTF-8 CON BOM.** PowerShell 5.1 lee los `.ps1` sin BOM
+  como ANSI: los acentos se rompen y, peor, el último byte del guion largo cae
+  justo en el código de una comilla y parte las cadenas. El error que da es
+  "falta el terminador de cadena", señalando una línea que se ve perfecta.
+
+## El log del agente
+
+`pythonw.exe` no tiene consola, así que **todo lo que el agente imprime se
+pierde**. Cuando algo sale raro —una orden que no llega, un apagado que no se
+cancela— no queda ni una línea que mirar y hay que reproducirlo a ciegas.
+
+Desde el 21-09-2026 escribe en `%LOCALAPPDATA%\homelab\agente.log`, con la
+hora de cada orden recibida, **el comando exacto que ejecutó, su código de
+salida y lo que contestó Windows**:
+
+```
+2026-09-21 22:57:45 orden recibida: apagar
+2026-09-21 22:57:45 apagar: shutdown /s /t 20 /c ... -> codigo 0
+2026-09-21 22:57:50 orden recibida: cancelar
+2026-09-21 22:57:50 cancelar: shutdown /a -> codigo 0
+```
+
+Eso importa porque `shutdown.exe` explica sus negativas por ahí —*"no hay
+ningún apagado en curso"*, *"ya hay un apagado programado"*— y antes se
+descartaban: el código corría con `check=True` y sin capturar la salida, así
+que un fallo llegaba como una excepción sin detalle y un éxito no dejaba nada.
+
+Se trunca solo al pasar los 200 KB. Para verlo:
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\homelab\agente.log" -Tail 30
+```
+
+Y para contrastarlo con lo que dice Windows —quién pidió el apagado, con cuánto
+aviso, y si llegó a completarse:
+
+```powershell
+Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074,6006,6008} -MaxEvents 5 |
+  Format-List TimeCreated, Message
+```
+
 ## Por qué no por ping
 
 Tras "Apagar", Windows (Inicio rápido + Wake-on-LAN) deja la placa de red
@@ -29,6 +265,8 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | Topic | Dir | Qué |
 |---|---|---|
 | `labo/nodo/pc/estado` | → | `online` / `offline`, retenido, con Last Will |
+| `labo/nodo/pc/version` | → | la `VERSION` del agente que corre, retenida. Es la forma de saber, desde afuera, si el que corre es el del repo |
+| `labo/nodo/pc/pantallas` | → | los monitores conectados, por su código EDID, retenido (ver *Las pantallas*) |
 | `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` · multimedia: `volumen+` · `volumen-` · `silencio` · `play` · `siguiente` · `anterior` · flechas: `arriba` · `abajo` · `izquierda` · `derecha` · letras: `pantalla` (F) · `subtitulos` (C) |
 | `labo/nodo/pc/bloqueado` | → | `ON` si la sesión está bloqueada, `OFF` si no (retenido; `binary_sensor.pc_escritorio_bloqueado`) |
 | `labo/nodo/pc/desbloquear` | ← | pedido **firmado** `<epoch>:<hmac>` para desbloquear (como el permiso de entrada, con el texto `pc:desbloquear:<epoch>`) |
@@ -54,27 +292,25 @@ las de un teclado de verdad. Las multimedia y las flechas se mandan como
 teclas "extendidas" y las letras no: una letra marcada así a veces llega
 como otra cosa.
 
-> **El 09-10-2026 el agente que arrancó con Windows respondía como la versión
-> vieja** (`desconocido:volumen+`) y no escribía su `agente.log`, aunque el
-> archivo era el nuevo. Relanzado desde el mismo acceso directo de Inicio
-> anduvo bien, y no se pudo reproducir. Si vuelve a pasar, el puente del
-> teclado lo deja en su log (`el agente del PC es el ...`) y el teclado dice
-> *Ag. viejo*: cerrar el `pythonw` del agente y abrir el acceso directo.
->
-> **El 13-10-2026 directamente no arrancó:** el servidor estaba apagado al
-> iniciar sesión, `connect()` lanzó `TimeoutError` y el agente murió sin dejar
-> nada (con `pythonw` no hay consola). Desde la versión `2026-10-13` conecta con
-> `connect_async()` y reintenta hasta que el broker aparezca; si algo lo hace
-> caer, el error queda en `agente.log` (o en `%TEMP%\homelab-agente.log` si
-> ese no se puede escribir), y al arrancar anota su PID y su Python. Funcionan porque el agente corre en la sesión del usuario, que
-es donde las escucha el reproductor que esté sonando. Las usa el **MK-16** en
-su modo *Media* ([`servidor/teclado/`](../servidor/teclado/README.md)).
+Funcionan porque el agente corre en la sesión del usuario, que es donde las
+escucha el reproductor que esté sonando. Las usa el **MK-16** en su modo
+*Media* ([`servidor/teclado/`](../servidor/teclado/README.md)).
 
 Van por el mismo topic con llave que el apagado: el ACL ya lo protegía, y
 subirle el volumen a alguien a las 3 de la mañana tampoco es una travesura. Un
 agente anterior contesta `desconocido:volumen+`, y el teclado lo muestra como
 *Ag. viejo* en vez de culpar a la red. Probado: `volumen+:ok`, `volumen-:ok`,
 `izquierda:ok`, `derecha:ok`.
+
+### Las pantallas
+
+Desde el 14-10-2026 el agente publica retenido en `labo/nodo/pc/pantallas` qué
+monitores tiene conectados, por el código de su EDID (`GSM5C1A,SAM0AD2`). Una
+salida va a un switch HDMI de botón (Samsung o Sony), y lo que aparece ahí es
+su posición, esté la tele prendida o no. El puente del teclado lo usa para
+prender solo la tele que va a recibir la imagen. Se mira cada 5 s con
+`EnumDisplayDevices` (sin lanzar procesos) y se anota en `agente.log` cada
+cambio.
 
 ## El monitor de recursos
 
@@ -441,131 +677,6 @@ baliza, y vuelve a como estaba si se cancela (`script.sirena_apagado` en
 > Si cambiás `GRACIA_S`, cambiá también las vueltas del parpadeo: son 24 de
 > 0,8 s para quedar apenas por debajo de los 20 segundos. Es el único número
 > que vive en dos lados.
-
-## Instalar en un PC (el de escritorio, por ejemplo)
-
-Ese PC no tiene el repo, así que los dos archivos se bajan **del propio
-servidor**: viven en la carpeta `www` de Home Assistant, que se sirve en
-`/local/` sin pedir credenciales dentro de la LAN.
-
-En **ese** PC, PowerShell normal (sin administrador):
-
-```powershell
-cd $env:USERPROFILE\Downloads
-iwr http://192.168.1.104:8123/local/homelab/pc_agente.py -OutFile pc_agente.py -UseBasicParsing
-iwr http://192.168.1.104:8123/local/homelab/instalar.ps1 -OutFile instalar.ps1 -UseBasicParsing
-powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1
-```
-
-> **Desde una PowerShell normal, nunca desde la terminal de la app de Claude.**
-> La app de escritorio de Claude es una app empaquetada (MSIX), y Windows le da
-> una **copia privada de `%LOCALAPPDATA%`** (`AppData\Local\Packages\Claude_*\LocalCache\Local`):
-> lo que se copia desde ahí no llega a la carpeta real, que es la que usa el
-> acceso directo de Inicio. Además, un agente arrancado desde ahí muere cuando
-> la app se cierra o se actualiza. Pasó del 09 al 13-10-2026: el agente
-> "instalado" nunca llegó a la carpeta real, al arrancar Windows corría el del
-> 30-09 (que no entiende las teclas multimedia nuevas), y el log que se leía
-> desde Claude era el de la copia privada.
-
-**Las pantallas** (desde el 2026-10-14): el agente publica retenido en
-`labo/nodo/pc/pantallas` qué monitores tiene conectados, por el código de su
-EDID (`GSM5C1A,SAM0AD2`). Una salida va a un switch HDMI de botón (Samsung o
-Sony), y lo que aparece ahí es su posición, esté la tele prendida o no. El
-puente del teclado lo usa para prender solo la tele que va a recibir la
-imagen. Se mira cada 5 s con `EnumDisplayDevices` (sin lanzar procesos) y se
-anota en `agente.log` cada cambio.
-
-`instalar.ps1` hace el resto: verifica Python (y dice cómo instalarlo si falta),
-instala `paho-mqtt`, copia el agente a `%LOCALAPPDATA%\homelab`, **pregunta las
-credenciales del broker**, crea el acceso directo en la carpeta de Inicio, lo
-arranca y comprueba que el broker responda. Correrlo dos veces no duplica nada
-(y si las credenciales ya estaban, no las vuelve a pedir).
-
-**Una máquina más** lleva su propia identidad, para que no se pisen entre ellas:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1 -Nodo note -Nombre "Note"
-```
-
-El nodo `pc` conserva el `unique_id` histórico (`pc_escritorio`) para no romper
-la automatización del apagado de la TV, que ya apunta a
-`binary_sensor.pc_escritorio`.
-
-Para republicar los archivos tras editarlos, desde el equipo que tiene el repo:
-
-```bash
-scp pc/pc_agente.py pc/instalar.ps1 homelab:/home/macmini/homelab/ha-config/www/homelab/
-```
-
-> La carpeta `/local/` de HA **no pide autenticación**. Sirve para archivos como
-> estos, que no llevan secretos (solo la IP del broker); nunca para credenciales.
-
-### El instalador pregunta en qué máquina está
-
-Antes de tocar nada muestra el nombre del equipo y pide confirmación. Parece
-exceso de celo para un script que se corre tres veces en la vida, pero **dos
-equipos con el mismo `--nodo` comparten el topic de órdenes**: los dos escuchan
-`apagar` y los dos se apagan. Ya pasó dos veces.
-
-La segunda fue de manual: las instrucciones venían en un bloque de comandos con
-botón de ejecutar, y se corrieron en el equipo desde el que se estaba
-escribiendo en vez del de destino. El notebook quedó anunciándose como *PC
-escritorio* y fue el que se apagó al probar el botón.
-
-Si no hay nadie que conteste —corrido desde otro script— `Read-Host` devuelve
-vacío y se cancela. El default es no instalar.
-
-### Por qué así y no de otra forma
-
-- **Dejar el `.py` suelto en la carpeta de Inicio no funciona** de forma
-  confiable: depende de con qué programa esté asociada la extensión, y si abre
-  con `python.exe` aparece una consola negra en cada arranque. El acceso directo
-  apunta a `pythonw.exe` (sin ventana) con rutas absolutas.
-- **Tarea programada al inicio de sesión**: sería más prolijo, pero
-  `schtasks /Create` pide permisos de administrador en este equipo.
-- Si algún día no arranca, revisar *Administrador de tareas → Inicio*: Windows
-  guarda ahí un interruptor por aplicación y puede haberla deshabilitado sola
-  (el instalador lo corrige si lo encuentra así).
-- **`instalar.ps1` va en UTF-8 CON BOM.** PowerShell 5.1 lee los `.ps1` sin BOM
-  como ANSI: los acentos se rompen y, peor, el último byte del guion largo cae
-  justo en el código de una comilla y parte las cadenas. El error que da es
-  "falta el terminador de cadena", señalando una línea que se ve perfecta.
-
-## El log del agente
-
-`pythonw.exe` no tiene consola, así que **todo lo que el agente imprime se
-pierde**. Cuando algo sale raro —una orden que no llega, un apagado que no se
-cancela— no queda ni una línea que mirar y hay que reproducirlo a ciegas.
-
-Desde el 21-09-2026 escribe en `%LOCALAPPDATA%\homelab\agente.log`, con la
-hora de cada orden recibida, **el comando exacto que ejecutó, su código de
-salida y lo que contestó Windows**:
-
-```
-2026-09-21 22:57:45 orden recibida: apagar
-2026-09-21 22:57:45 apagar: shutdown /s /t 20 /c ... -> codigo 0
-2026-09-21 22:57:50 orden recibida: cancelar
-2026-09-21 22:57:50 cancelar: shutdown /a -> codigo 0
-```
-
-Eso importa porque `shutdown.exe` explica sus negativas por ahí —*"no hay
-ningún apagado en curso"*, *"ya hay un apagado programado"*— y antes se
-descartaban: el código corría con `check=True` y sin capturar la salida, así
-que un fallo llegaba como una excepción sin detalle y un éxito no dejaba nada.
-
-Se trunca solo al pasar los 200 KB. Para verlo:
-
-```powershell
-Get-Content "$env:LOCALAPPDATA\homelab\agente.log" -Tail 30
-```
-
-Y para contrastarlo con lo que dice Windows —quién pidió el apagado, con cuánto
-aviso, y si llegó a completarse:
-
-```powershell
-Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074,6006,6008} -MaxEvents 5 |
-  Format-List TimeCreated, Message
-```
 
 ## En Home Assistant
 

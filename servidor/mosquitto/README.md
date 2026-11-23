@@ -13,6 +13,17 @@ y escucha en `192.168.1.104:1883`.
 El archivo de contraseñas (`/etc/mosquitto/passwd`) **no está acá y no puede
 estarlo**: lo crea `mosquitto_passwd` en el servidor y nunca se versiona.
 
+**Mirar el bus**, desde cualquier terminal (el `#` sin comillas funciona
+también en PowerShell):
+
+| Para | Comando |
+|---|---|
+| Todo, en vivo (Ctrl+C) | `ssh homelab mosquitto_sub -h 127.0.0.1 -v -t labo/#` |
+| Lo retenido de un nodo | `ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/pc/#` |
+| Qué versión corre cada nodo | `ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/+/version` |
+| ¿Está vivo el broker? | `ssh homelab systemctl status mosquitto` |
+| Desplegar `acl` o `*.conf` | `servidor/desplegar.sh -q` da el `scp`; después `ssh homelab sudo systemctl restart mosquitto` (corta a todos unos segundos) |
+
 ## El modelo de amenaza, dicho en voz alta
 
 La frontera de seguridad de este home-lab es **la clave del WiFi**. El broker
@@ -68,7 +79,7 @@ Lo que todavía conecta anónimo y **solo por eso** no puede mandar órdenes:
 | Cliente | Qué pierde | Cómo se arregla |
 |---|---|---|
 | **Home Assistant** | sus tres botones del PC (*Apagar*, *Cancelar*, *Bloquear*) no hacen efecto | Ajustes → Dispositivos → MQTT → Configurar, y cargar `fleet` con su clave |
-| **`pc_agente.py`** | no recibiría órdenes (hoy no está instalado en ninguna máquina) | `instalar.ps1` pregunta usuario y clave y las deja en `mqtt.env` |
+| **`pc_agente.py`** | no recibe órdenes: se ve encendido, pero el botón de apagar no hace nada | `instalar.ps1` pregunta usuario y clave y las deja en `mqtt.env`. En el PC de escritorio ya están (`pc/estado.ps1` lo confirma) |
 
 La clave de `fleet` es la misma que ya está en
 `firmware/homedeck/main/secrets.h` de este repo local (gitignoreado, nunca subido).

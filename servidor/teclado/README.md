@@ -18,6 +18,16 @@ la confirmación en la pantalla.
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |
 | Aparece en HA | como el dispositivo **MK-16**: enlace, modo, pulsaciones, un disparador por tecla, y los **dos monitores** (Samsung y Sony), que HA maneja por el infrarrojo del teclado |
 
+**Comandos**, desde cualquier terminal (los síntomas, en [*Si algo no anda*](#si-algo-no-anda)):
+
+| Para | Comando |
+|---|---|
+| Qué dice el puente | `ssh homelab journalctl -u homelab-teclado -n 20 -o cat` |
+| Reiniciar el puente | `ssh homelab sudo systemctl restart homelab-teclado` |
+| Cambiar el mapa de teclas | `scp servidor/teclado/teclado.toml homelab:/home/macmini/homelab/` (se recarga solo) |
+| ¿Por cable o por Bluetooth? | `ssh homelab ls /dev/serial/by-id/` (con cable aparece el `usb-1a86_...`) |
+| Flashear el Arduino | ver *Por qué directo al Mac mini* (`flashear_mk16.sh`) |
+
 ## Cómo se usa
 
 Tres **modos**: **Casa**, solo con la casa; **Media**, solo con multimedia; y
@@ -49,7 +59,7 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
   [`pc/`](../../pc/README.md#entrar-a-la-sesión-al-encenderlo-desde-el-homedeck)).
   Cuando el PC se apaga, la
   Samsung se apaga sola 2 s después (ver
-  [Las pantallas se apagan con el PC](#las-pantallas-se-apagan-con-el-pc)). La
+  [Las pantallas se prenden y se apagan con el PC](#las-pantallas-se-prenden-y-se-apagan-con-el-pc)). La
   Sony no entra en lo automático: no hay cómo saber si está prendida.
 - **BLQ** (en Casa) bloquea y desbloquea el PC con el mismo gesto (mantener):
   si la sesión está abierta, la bloquea; si está bloqueada, la abre sin el

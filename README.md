@@ -207,7 +207,8 @@ homelab/
 │   ├── obsidian/        CouchDB for Obsidian sync over Tailscale
 │   └── systemd/  ssh/   Service units, SSH hardening, backup and restore scripts
 ├── pc/                  Windows agent
-└── docs/                Architecture notes and images
+├── docs/                Architecture notes and images
+└── COMANDOS.md          Terminal cheat sheet: check and fix each part
 ```
 
 ## Documentation
@@ -215,6 +216,8 @@ homelab/
 Each folder has its own README, **in Spanish**. They explain why each decision
 was made, what went wrong along the way, and how to rebuild that part from
 scratch. A good place to start is [`docs/arquitectura.md`](docs/arquitectura.md).
+For day-to-day operation, [`COMANDOS.md`](COMANDOS.md) collects the commands to
+check and fix every part from a terminal, by device and by symptom.
 
 ## By the numbers
 
