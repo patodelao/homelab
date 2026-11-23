@@ -132,9 +132,20 @@ Si `build/` viene de otro equipo o de otro Python, `idf.py` se niega y pide
 - **El target va fijo en `sdkconfig.defaults`** (`CONFIG_IDF_TARGET="esp32s3"`).
   Sin eso, un checkout nuevo genera un `sdkconfig` para `esp32` normal y el link
   revienta por IRAM. Es la trampa que mordió en el minitool, ya corregida acá.
-- **`main/secrets.h` no va al repo** (está en `.gitignore`). Se copia de
-  `secrets.h.example` y lleva la red WiFi de respaldo. El WiFi que manda es el
-  guardado en NVS; el de `secrets.h` es solo para el primer arranque.
+- **`main/secrets.h` no va al repo** (está en `.gitignore`). Se saca con
+  `./armar-claves.sh`, que trae la copia guardada en el servidor
+  (`~/homelab/firmware/homedeck-secrets.h`, 600, dentro del respaldo semanal).
+  No muestra ninguna clave. Si edito el archivo a mano, `./armar-claves.sh
+  --subir` actualiza la copia. El WiFi que manda es el guardado en NVS; el de
+  `secrets.h` es solo para el primer arranque.
+
+  Antes vivía solo en el equipo de desarrollo, y al reinstalar el PC con
+  Windows (20-11-2026) se perdió: sin él no hay compilación ni OTA. El script lo
+  rearmó con lo que el servidor ya sabía: `fleet` de `teclado.env`, la clave
+  del permiso de `permiso-pc.key` y el WiFi de este notebook. Lo único que no
+  se pudo recuperar es `RELE_DIRECTO_CLAVE`, que no tenía copia. Sin ella la
+  lámpara va solo por MQTT; para recuperar el camino directo hay que poner una
+  clave nueva aquí y en `esp01_relay/secrets.ini`, y flashear los dos.
 
 ## IP fija: `192.168.1.60`
 
