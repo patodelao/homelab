@@ -156,7 +156,8 @@ another IP, and a helper script refreshes the key.
 disk every week, and the script refuses to run if the disk isn't mounted, so it
 never fills the disk it's supposed to protect. The Mac powers itself back on
 after an outage. GitHub Actions validates the Home Assistant configuration in
-the same container image the server runs.
+the same container image the server runs, and builds both firmwares and runs
+the HomeDeck's host tests on every push that touches them.
 → [`servidor`](servidor/README.md), [`.github/workflows`](.github/workflows)
 
 ## A few bugs worth telling
