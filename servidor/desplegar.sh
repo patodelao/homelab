@@ -55,6 +55,7 @@ obsidian/livesync-init.sh|$H/obsidian/livesync-init.sh|-
 mosquitto/acl|/etc/mosquitto/acl|sudo systemctl restart mosquitto
 mosquitto/auth.conf|/etc/mosquitto/conf.d/auth.conf|sudo systemctl restart mosquitto
 mosquitto/lan.conf|/etc/mosquitto/conf.d/lan.conf|sudo systemctl restart mosquitto
+udev/90-homelab-respaldo.rules|/etc/udev/rules.d/90-homelab-respaldo.rules|sudo udevadm control --reload
 ssh/10-solo-clave.conf|/etc/ssh/sshd_config.d/10-solo-clave.conf|sudo sshd -t && sudo systemctl reload ssh
 ssh/20-respaldo.conf|/etc/ssh/sshd_config.d/20-respaldo.conf|opcional: lo instala obsidian/preparar-respaldo.sh
 "
