@@ -894,3 +894,82 @@
     then:
     - action: automation.reload
   mode: queued
+
+# --- El clima al bus, para el "buenos dias" del HomeDeck ---------------------
+# labo/estado/clima, retenido: temperatura actual, maxima y minima del dia,
+# condicion, y la hora de la primera lluvia en las proximas 12 h ("" si no
+# llueve). Sale de met.no (weather.forecast_casa). Cada hora y al arrancar HA;
+# ts dice cuando se armo, asi el reloj no da por bueno un dato de ayer.
+# Cuenta como lluvia una hora con mas de 0,2 mm o con condicion de lluvia: met.no
+# no da probabilidad, y 0,1 mm es una garua que no amerita paraguas.
+- id: publicar_clima
+  alias: Bus - publicar el clima del dia
+  triggers:
+  - trigger: time_pattern
+    minutes: '5'
+  - trigger: homeassistant
+    event: start
+  actions:
+  - action: weather.get_forecasts
+    target:
+      entity_id: weather.forecast_casa
+    data:
+      type: daily
+    response_variable: diario
+  - action: weather.get_forecasts
+    target:
+      entity_id: weather.forecast_casa
+    data:
+      type: hourly
+    response_variable: horario
+  - action: mqtt.publish
+    data:
+      topic: labo/estado/clima
+      retain: true
+      payload: >
+        {% set hoy = diario['weather.forecast_casa'].forecast[0] %}
+        {% set lluviosas = ['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy', 'hail'] %}
+        {% set ns = namespace(lluvia='') %}
+        {% for h in horario['weather.forecast_casa'].forecast[:12] %}
+          {% if ns.lluvia == '' and ((h.precipitation | float(0)) > 0.2 or h.condition in lluviosas) %}
+            {% set ns.lluvia = (h.datetime | as_datetime | as_local).strftime('%H:%M') %}
+          {% endif %}
+        {% endfor %}
+        {{ {'t': state_attr('weather.forecast_casa', 'temperature') | float(0) | round(1),
+            'max': hoy.temperature | round(0) | int,
+            'min': hoy.templow | default(hoy.temperature) | round(0) | int,
+            'cond': states('weather.forecast_casa'),
+            'lluvia': ns.lluvia,
+            'ts': as_timestamp(now()) | int} | to_json }}
+  mode: single
+
+# --- Las horas de juego al bus, para la pantalla Rendimiento del HomeDeck ----
+# labo/estado/juego, retenido: {"hoy_min": 135, "semana_min": 540}, de los
+# sensores history_stats de configuration.yaml. history_stats recalcula cada
+# pocos segundos mientras se juega: solo se publica cuando cambia el minuto.
+- id: publicar_horas_juego
+  alias: Bus - publicar las horas de juego
+  triggers:
+  - trigger: state
+    entity_id:
+    - sensor.jugado_hoy
+    - sensor.jugado_esta_semana
+  - trigger: homeassistant
+    event: start
+  - trigger: time
+    at: '00:00:30'
+  conditions:
+  - condition: template
+    value_template: >
+      {{ trigger.platform != 'state' or trigger.from_state is none
+         or ((trigger.from_state.state | float(0)) * 60) | int
+            != ((trigger.to_state.state | float(0)) * 60) | int }}
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: labo/estado/juego
+      retain: true
+      payload: >
+        {{ {'hoy_min': ((states('sensor.jugado_hoy') | float(0)) * 60) | round(0) | int,
+            'semana_min': ((states('sensor.jugado_esta_semana') | float(0)) * 60) | round(0) | int} | to_json }}
+  mode: queued
