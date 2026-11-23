@@ -49,6 +49,15 @@ distintos, sin nombre, sin estado, sueltos por la pantalla.
 `servidor/homeassistant/widgets-android.md`, con cómo rearmar todo tras
 formatear el celular.
 
+## Cambio durante la construcción
+
+El Launcher POCO deja cada widget de HA en 2×1 y no ofrece cambiarle el
+tamaño al mantenerlo apretado (aparece recién después de arrastrarlo). Pato
+eligió entonces un **bloque 2×2** de widgets de entidad, con la plantilla como
+encabezado de dos líneas (cuántas encendidas y cuáles) estirada a 4 columnas.
+La plantilla vive en HA (`sensor.widget_luces`, atributo `html`), no en el
+celular. Detalle y receta: `servidor/homeassistant/widgets-android.md`.
+
 ## Quién hace qué
 
 Claude hace todo, incluido el celular por `adb` (toques y capturas), aunque
