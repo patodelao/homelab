@@ -1,0 +1,27 @@
+# requirements.txt — el venv del servidor (/home/macmini/venv), con las versiones
+# que corren hoy. Lo usa la reconstruccion desde cero (README, paso 3):
+#   python3 -m venv ~/venv && ~/venv/bin/pip install -r requirements.txt
+#
+# Fijas a proposito: sin version, un Mac reinstalado bajaria lo ultimo, y un
+# salto mayor (paho-mqtt 3, bleak 4) puede romper un puente sin que nada
+# avise. Para actualizar: subir aca, probar en el servidor, y recien ahi
+# commit. Sacado con pip freeze el 2026-11-23.
+aiomqtt==2.5.1
+bleak==3.0.2
+certifi==2026.7.22
+cffi==2.1.1
+charset-normalizer==3.5.1
+colorama==0.4.6
+cryptography==50.0.1
+dbus-fast==5.0.22
+idna==3.20
+ifaddr==0.2.0
+paho-mqtt==2.1.0
+pycparser==3.0
+pyring-buffer==1.0.0
+pyserial==3.5
+pyserial-asyncio==0.6
+requests==2.34.2
+tinytuya==1.20.0
+urllib3==2.8.0
+zeroconf==0.88.0

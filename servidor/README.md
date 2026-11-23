@@ -305,7 +305,9 @@ sudo tailscale up --hostname=homelab --accept-dns=false
 1. Debian 13 netinst (UEFI, modo DD con Rufus), usuario `macmini`, solo SSH +
    utilidades estándar. Autorizar la clave y activar `sudo` sin contraseña.
 2. Paquetes: `mosquitto mosquitto-clients docker.io docker-compose python3-venv bluez rsync pciutils`.
-3. `python3 -m venv ~/venv && ~/venv/bin/pip install paho-mqtt requests tinytuya bleak aiomqtt`
+3. `python3 -m venv ~/venv && ~/venv/bin/pip install -r requirements.txt` (copiar antes
+   [`requirements.txt`](requirements.txt) al servidor: tiene las versiones que
+   andaban, para que un reinstalado no baje un salto mayor que rompa un puente)
 4. Copiar el paquete de migración y correr [`restaurar.sh`](restaurar.sh) con
    sudo. El paquete con los secretos **no está en el repo**: vive en
    `D:\migracion-macmini\paquete-homelab-pi.tar.gz` (en el PC).

@@ -34,7 +34,7 @@ def on_message(c, u, m):
         doors.add(t[len("labo/nodo/"):-len("/puerta")])
 
 try:
-    cli = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)
+    cli = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 except AttributeError:
     cli = mqtt.Client()
 cli.on_message = on_message

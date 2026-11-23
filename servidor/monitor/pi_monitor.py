@@ -260,7 +260,7 @@ def publicar_discovery(client):
                    json.dumps(cfg), qos=1, retain=True)
 
 
-def on_connect(client, userdata, flags, rc):
+def on_connect(client, userdata, flags, rc, properties=None):
     client.publish(T_STATUS, "online", qos=1, retain=True)
     pub(client, T_IP, lan_ip())
     publicar_discovery(client)
@@ -269,7 +269,7 @@ def on_connect(client, userdata, flags, rc):
 
 def main():
     try:
-        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     except AttributeError:
         client = mqtt.Client()      # paho-mqtt < 2.0
     # Last-Will: si el agente/la Pi cae sin avisar, el broker publica "offline".
