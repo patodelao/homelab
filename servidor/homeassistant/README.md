@@ -34,7 +34,8 @@ Todos son **copias de lo que corre en el servidor**, en
 | `firmar_pc.py` | Firma el pedido para desbloquear el PC (`shell_command.firmar_desbloqueo_pc`). Va en `ha-config/` junto a una copia de `permiso-pc.key` (root, 600, **nunca** en `www/`): ver *Bloquear y desbloquear el PC*, abajo. |
 | `automations.yaml` | Copia de las automatizaciones (abajo se explican una por una). |
 | `scripts.yaml` | Las tres escenas (buenas noches, modo peli, modo escritorio), la sirena y el saludo de la tira, y `encender_pc` (Wake-on-LAN, ver [`pc/README.md`](../../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)). |
-| `dashboard-home-lab.json` | El panel **Home-lab**: dos vistas, *Casa* y *Sistema*. |
+| `dashboard-home-lab.json` | El panel **Home-lab**: tres vistas, *Luces* (la que abre), *Casa* y *Sistema*. Copia de `.storage/lovelace.home_lab`. |
+| `themes/` | El tema **homelab** (`themes/homelab.yaml`): oscuro azul noche con ámbar, el de los widgets de Android. Ver *El tema*, abajo. |
 | [`widgets-android.md`](widgets-android.md) | Los widgets de luces y la página de la cortina en el celular: qué vive en HA (`sensor.widget_luces`, los nombres por `customize:`) y cómo rearmarlos. |
 | `ha_discovery.py` | Publica el discovery de los sensores de los nodos ESP (de la etapa anterior). |
 
@@ -48,8 +49,15 @@ igual o HA no arranca. Las escenas de esta casa son scripts.
 
 ## El panel
 
-Dos vistas, con el formato de **secciones** de HA:
+Tres vistas, con el formato de **secciones** de HA:
 
+- **Luces** — la primera, la que abre la app: hecha para el pulgar en el
+  celular. Una línea de resumen (cuántas encendidas, cuáles, y cuáles sin red),
+  *Living* y *Tira* a lo ancho con brillo y colores favoritos (la ampolleta
+  además temperatura de color), *Pieza* y *Lámpara* como dos cuadrados grandes
+  que se tocan enteros para prender y apagar, y abajo las tres escenas. En
+  todas las luces, tocar prende o apaga y **mantener** abre el detalle. Solo
+  tarjetas nativas (`tile`, `heading`, `markdown`): nada de HACS.
 - **Casa** — *Living* (ampolleta), *Pieza* (luz de techo, su *Encendido
   automático* y tira LED), *Estado de la casa* (presencia, clima), *Escenas* y
   *PC escritorio* (un interruptor para prenderlo y apagarlo, *Sesión* para
@@ -58,6 +66,32 @@ Dos vistas, con el formato de **secciones** de HA:
 - **Sistema** — salud del servidor (temperatura, CPU, disco, encendido + gráfico
   de 24 h), batería del celular y el listado de automatizaciones para poder
   apagar cualquiera con un clic.
+
+## El tema
+
+`themes/homelab.yaml`, en el servidor en `ha-config/themes/`. Lo carga el
+`frontend: themes: !include_dir_merge_named themes` de `configuration.yaml`.
+Fondo azul noche casi negro con un brillo de nebulosa arriba, tarjetas
+redondeadas sin sombra, **ámbar `#FFC857`** para lo encendido y gris claro
+`#D0D4DA` para el texto secundario: los mismos colores del widget de luces
+([`widgets-android.md`](widgets-android.md)). Trae modo **oscuro** (el que
+importa) y **claro** (el mismo ámbar oscurecido, para que se lea sobre blanco).
+Solo variables estándar de HA.
+
+- **Cambiarlo**: editar acá, copiar y recargar, sin reiniciar HA:
+
+  ```bash
+  scp servidor/homeassistant/themes/homelab.yaml homelab:/home/macmini/homelab/ha-config/themes/
+  ssh homelab homelab/recargar.sh temas
+  ```
+
+- **Es el tema por defecto.** `recargar.sh temas` (y `todo`) corre
+  `frontend.reload_themes` y después `frontend.set_theme` con `homelab` para
+  el modo claro y el oscuro. HA guarda esa elección, así que sobrevive a los
+  reinicios: no hace falta una automatización al arrancar.
+- **Elegirlo en el celular** (o en cualquier navegador): *Perfil → Tema*. Con
+  *Por defecto* (backend) usa el de arriba; ahí mismo se elige *homelab* a
+  mano, y en *Modo* claro, oscuro o el del sistema. Es por dispositivo.
 
 ## Las automatizaciones
 
@@ -353,6 +387,7 @@ Qué hace falta después de copiar, según lo que se tocó:
 | `automations.yaml` | `ssh homelab homelab/recargar.sh` |
 | `scripts.yaml` | `ssh homelab homelab/recargar.sh scripts` (o `todo`) |
 | `template:` de `configuration.yaml` | `ssh homelab homelab/recargar.sh plantillas` |
+| `themes/homelab.yaml` | `ssh homelab homelab/recargar.sh temas` |
 | `template:` en `configuration.yaml` | *Herramientas para desarrolladores → YAML → Recargar plantillas* |
 | `http:`, `default_config:`, `firmar_pc.py` | **reiniciar HA** (`ssh homelab docker restart homeassistant`) |
 

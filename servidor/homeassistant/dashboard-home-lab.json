@@ -2,6 +2,230 @@
   "title": "Home-lab",
   "views": [
     {
+      "title": "Luces",
+      "path": "luces",
+      "icon": "mdi:lightbulb-group",
+      "type": "sections",
+      "max_columns": 2,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Luces",
+              "heading_style": "title",
+              "icon": "mdi:lightbulb-group",
+              "badges": [
+                {
+                  "type": "entity",
+                  "entity": "binary_sensor.alguien_en_casa",
+                  "show_state": true,
+                  "show_icon": true,
+                  "color": "green"
+                }
+              ]
+            },
+            {
+              "type": "markdown",
+              "text_only": true,
+              "content": "{% set ns = namespace(on=[], caidas=[]) %}{% for e, nombre in [('light.ampolleta', 'Living'), ('light.luz_pieza', 'Pieza'), ('light.lampara_escritorio', 'Lámpara'), ('light.tira_led', 'Tira')] %}{% if is_state(e, 'on') %}{% set ns.on = ns.on + [nombre] %}{% elif states(e) in ['unavailable', 'unknown'] %}{% set ns.caidas = ns.caidas + [nombre] %}{% endif %}{% endfor %}{% if ns.on %}**{{ ns.on | count }} de 4 encendidas:** {{ ns.on | join(', ') }}{% else %}**Todo apagado**{% endif %}{% if ns.caidas %}  \n*Sin red:* {{ ns.caidas | join(', ') }}{% endif %}",
+              "grid_options": {
+                "columns": 12
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "light.ampolleta",
+              "name": "Living",
+              "grid_options": {
+                "columns": 12
+              },
+              "tap_action": {
+                "action": "toggle"
+              },
+              "icon_tap_action": {
+                "action": "toggle"
+              },
+              "hold_action": {
+                "action": "more-info"
+              },
+              "state_content": [
+                "state",
+                "brightness"
+              ],
+              "features_position": "bottom",
+              "features": [
+                {
+                  "type": "light-brightness"
+                },
+                {
+                  "type": "light-color-temp"
+                },
+                {
+                  "type": "light-color-favorites"
+                }
+              ]
+            },
+            {
+              "type": "tile",
+              "entity": "light.luz_pieza",
+              "name": "Pieza",
+              "vertical": true,
+              "grid_options": {
+                "columns": 6,
+                "rows": 2
+              },
+              "tap_action": {
+                "action": "toggle"
+              },
+              "icon_tap_action": {
+                "action": "toggle"
+              },
+              "hold_action": {
+                "action": "more-info"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "light.lampara_escritorio",
+              "name": "Lámpara",
+              "vertical": true,
+              "grid_options": {
+                "columns": 6,
+                "rows": 2
+              },
+              "tap_action": {
+                "action": "toggle"
+              },
+              "icon_tap_action": {
+                "action": "toggle"
+              },
+              "hold_action": {
+                "action": "more-info"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "light.tira_led",
+              "name": "Tira",
+              "grid_options": {
+                "columns": 12
+              },
+              "tap_action": {
+                "action": "toggle"
+              },
+              "icon_tap_action": {
+                "action": "toggle"
+              },
+              "hold_action": {
+                "action": "more-info"
+              },
+              "state_content": [
+                "state",
+                "brightness"
+              ],
+              "features_position": "bottom",
+              "features": [
+                {
+                  "type": "light-brightness"
+                },
+                {
+                  "type": "light-color-favorites"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Escenas",
+              "heading_style": "title",
+              "icon": "mdi:movie-open"
+            },
+            {
+              "type": "tile",
+              "entity": "script.buenas_noches",
+              "name": "Buenas noches",
+              "icon": "mdi:sleep",
+              "vertical": true,
+              "grid_options": {
+                "columns": 4,
+                "rows": 2
+              },
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.buenas_noches"
+                }
+              },
+              "icon_tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.buenas_noches"
+                }
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "script.modo_peli",
+              "name": "Modo peli",
+              "icon": "mdi:movie-open",
+              "vertical": true,
+              "grid_options": {
+                "columns": 4,
+                "rows": 2
+              },
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.modo_peli"
+                }
+              },
+              "icon_tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.modo_peli"
+                }
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "script.modo_escritorio",
+              "name": "Escritorio",
+              "icon": "mdi:desk-lamp",
+              "vertical": true,
+              "grid_options": {
+                "columns": 4,
+                "rows": 2
+              },
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.modo_escritorio"
+                }
+              },
+              "icon_tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.turn_on",
+                "target": {
+                  "entity_id": "script.modo_escritorio"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "title": "Casa",
       "path": "casa",
       "icon": "mdi:home",

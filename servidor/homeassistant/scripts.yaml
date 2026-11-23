@@ -209,3 +209,16 @@ encender_pc:
       data:
         topic: labo/nodo/pc/wol
         payload: "{{ 'encendido' if wait.completed else 'sin_aviso' }}"
+
+# Recarga las automatizaciones por fuera de recargar_por_mqtt (automations.yaml),
+# que la pide con script.turn_on y termina antes. Si la recarga corriera dentro
+# de esa automatizacion, la borraria a mitad de camino: InvalidStateError y
+# automatizaciones a medio cargar. El segundo de espera es para que la
+# automatizacion termine del todo.
+recargar_automatizaciones:
+  alias: Recargar automatizaciones
+  icon: mdi:reload
+  mode: single
+  sequence:
+  - delay: '00:00:01'
+  - action: automation.reload

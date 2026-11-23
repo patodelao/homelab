@@ -879,7 +879,7 @@
     topic: labo/admin/ha/recargar
   conditions:
   - condition: template
-    value_template: "{{ trigger.payload in ['automatizaciones', 'scripts', 'plantillas', 'nucleo', 'todo'] }}"
+    value_template: "{{ trigger.payload in ['automatizaciones', 'scripts', 'plantillas', 'nucleo', 'temas', 'todo'] }}"
   actions:
   # El acuse va PRIMERO: automation.reload reinicia tambien esta automatizacion,
   # y lo que viniera despues de el no llegaria a correr.
@@ -892,15 +892,38 @@
   - if: "{{ trigger.payload in ['nucleo', 'todo'] }}"
     then:
     - action: homeassistant.reload_core_config
+  # temas: los YAML de themes/ (el tema homelab), y de paso lo deja como tema
+  # por defecto, claro y oscuro. set_theme queda guardado en HA (sobrevive a un
+  # reinicio), asi que no hace falta una automatizacion al arrancar: basta con
+  # que se haya corrido una vez. Cada celular o navegador puede elegir otro en
+  # Perfil -> Tema; el por defecto es lo que ve el que deja "Por defecto".
+  - if: "{{ trigger.payload in ['temas', 'todo'] }}"
+    then:
+    - action: frontend.reload_themes
+    - action: frontend.set_theme
+      data:
+        name: homelab
+    - action: frontend.set_theme
+      data:
+        name: homelab
+        mode: dark
   - if: "{{ trigger.payload in ['plantillas', 'todo'] }}"
     then:
     - action: template.reload
   - if: "{{ trigger.payload in ['scripts', 'todo'] }}"
     then:
     - action: script.reload
+  # automation.reload NO va aca: recargar las automatizaciones borra y vuelve a
+  # crear esta misma, y si eso pasa mientras ella esta corriendo, HA tira
+  # InvalidStateError y deja las automatizaciones a medio cargar (paso tres
+  # veces el 23-11-2026; solo lo arreglaba reiniciar HA). Lo hace el script
+  # recargar_automatizaciones, lanzado con script.turn_on, que no espera: esta
+  # automatizacion termina primero y el script recarga despues.
   - if: "{{ trigger.payload in ['automatizaciones', 'todo'] }}"
     then:
-    - action: automation.reload
+    - action: script.turn_on
+      target:
+        entity_id: script.recargar_automatizaciones
   mode: queued
 
 # --- El clima al bus, para el "buenos dias" del HomeDeck ---------------------
