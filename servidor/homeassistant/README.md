@@ -35,6 +35,7 @@ Todos son **copias de lo que corre en el servidor**, en
 | `automations.yaml` | Copia de las automatizaciones (abajo se explican una por una). |
 | `scripts.yaml` | Las tres escenas (buenas noches, modo peli, modo escritorio), la sirena y el saludo de la tira, y `encender_pc` (Wake-on-LAN, ver [`pc/README.md`](../../pc/README.md#encenderlo-wake-on-lan-desde-home-assistant)). |
 | `dashboard-home-lab.json` | El panel **Home-lab**: dos vistas, *Casa* y *Sistema*. |
+| [`widgets-android.md`](widgets-android.md) | Los widgets de luces y la página de la cortina en el celular: qué vive en HA (`sensor.widget_luces`, los nombres por `customize:`) y cómo rearmarlos. |
 | `ha_discovery.py` | Publica el discovery de los sensores de los nodos ESP (de la etapa anterior). |
 
 **Lo que no está acá, y por qué**: `.storage` (registro de entidades, el panel

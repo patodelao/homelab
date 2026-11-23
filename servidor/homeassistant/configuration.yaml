@@ -103,6 +103,44 @@ template:
           {% set puesta = puesta - 86400 if is_state('sun.sun', 'below_horizon') else puesta %}
           {% set p = (as_timestamp(now()) - puesta) / 7200 %}
           {{ 0 if (p < 0 or p >= 1) else (12 + 243 * p * p) | round | int }}
+  # --- El widget de luces del celular ---------------------------------------
+  # El widget de plantilla de la app de Android solo dice
+  #   {{ state_attr('sensor.widget_luces', 'html') }}
+  # y el diseno vive aca, versionado: cambiar como se ve es editar esto y
+  # recargar (recargar.sh plantillas), sin tocar el celular. Ver
+  # widgets-android.md. La app pinta HTML basico: <b>, <big>, <br>, <font color>.
+  # Es el encabezado del bloque de widgets: cada luz tiene ademas su propio
+  # widget de entidad (el Launcher POCO deja todos en 2x1). Dice cuantas hay
+  # encendidas y cuales, en ambar; y las que estan sin red, en gris oscuro.
+  # El estado es cuantas hay encendidas.
+  - sensor:
+      - name: "Widget luces"
+        unique_id: labo_widget_luces
+        icon: mdi:lightbulb-group
+        state: >
+          {{ ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio', 'light.tira_led']
+             | select('is_state', 'on') | list | count }}
+        attributes:
+          html: >
+            {%- set luces = [('light.ampolleta', 'Living'), ('light.luz_pieza', 'Pieza'),
+                             ('light.lampara_escritorio', 'Lámpara'), ('light.tira_led', 'Tira')] -%}
+            {%- set ns = namespace(on=[], caidas=[]) -%}
+            {%- for e, nombre in luces -%}
+              {%- if is_state(e, 'on') -%}
+                {%- set ns.on = ns.on + [nombre] -%}
+              {%- elif not is_state(e, 'off') -%}
+                {%- set ns.caidas = ns.caidas + [nombre] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            <big><b>Luces</b></big> <font color="#9AA0A6">· {{ ns.on | count }} de 4</font><br>
+            {%- if ns.on -%}
+              <font color="#FFC857">{{ ns.on | join(' · ') }}</font>
+            {%- else -%}
+              <font color="#9AA0A6">todo apagado</font>
+            {%- endif -%}
+            {%- if ns.caidas -%}
+              <br><font color="#5F6670">sin red: {{ ns.caidas | join(', ') }}</font>
+            {%- endif -%}
   - binary_sensor:
       - name: "Alguien en casa"
         unique_id: labo_alguien_en_casa
