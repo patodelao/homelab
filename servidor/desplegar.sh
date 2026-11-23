@@ -48,6 +48,7 @@ homeassistant/scripts.yaml|$H/ha-config/scripts.yaml|recargar scripts en HA
 homeassistant/configuration.yaml|$H/ha-config/configuration.yaml|reiniciar HA (docker restart homeassistant)
 homeassistant/firmar_pc.py|$H/ha-config/firmar_pc.py|reiniciar HA (docker restart homeassistant)
 backup-servidor.sh|$H/backup-servidor.sh|- (lo corre cron)
+estado.sh|$H/estado.sh|- (chmod +x la primera vez)
 obsidian/docker-compose.yml|$H/obsidian/docker-compose.yml|docker compose up -d (en ~/homelab/obsidian)
 obsidian/livesync-init.sh|$H/obsidian/livesync-init.sh|-
 mosquitto/acl|/etc/mosquitto/acl|sudo systemctl restart mosquitto
