@@ -25,6 +25,10 @@ void mqtt_hub_init(void);
 /* true si está conectado al broker. */
 bool mqtt_hub_connected(void);
 
+/* Cuantas suscripciones no entraron en la tabla. Distinto de 0 es un bug: alguna
+ * parte de la casa no le llega al reloj (ver MAX_SUBS en mqtt_hub.c). */
+int mqtt_hub_desbordes(void);
+
 /* Registra un filtro de suscripción y su callback. Si ya hay conexión,
  * se suscribe de inmediato; si no, al conectar. 'arg' se pasa al callback. */
 void mqtt_hub_subscribe(const char *filter, mqtt_hub_cb_t cb, void *arg);

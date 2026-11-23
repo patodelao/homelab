@@ -49,10 +49,13 @@ static const char *TAG = "mqtt_hub";
 #define MQTT_PASS NULL
 #endif
 
-/* Con la lámpara y el bloqueo del PC van 12. Pasarse no es un error ruidoso: la
- * suscripción que no entra solo deja un aviso en el log y esa parte de la casa
- * se queda muda. Cada una ocupa ~76 bytes, así que sobra holgura. */
-#define MAX_SUBS        16
+/* Van 19 (23-11-2026). Pasarse fue exactamente el problema que este comentario
+ * advertía: el 23-11 ha_service llegó a 16 con el sol y el apagado, y
+ * alert_service, que se suscribe después, quedó afuera. El reloj dejó de
+ * mostrar las alertas de labo/alerta/# y nada lo dijo: el log está en un
+ * puerto serie que nadie mira. Ahora hay holgura de sobra (cada una ocupa
+ * ~76 bytes: 32 son 2,4 kB) y el desborde avisa en la pantalla. */
+#define MAX_SUBS        32
 #define FILTER_MAX      64
 
 typedef struct {
@@ -65,6 +68,7 @@ typedef struct {
 static esp_mqtt_client_handle_t s_client = NULL;
 static bool  s_connected = false;
 static sub_t s_subs[MAX_SUBS];
+static int   s_desbordes;      /* suscripciones que no entraron (ver MAX_SUBS) */
 
 /* --- Coincidencia de topic con filtro MQTT ('+' un nivel, '#' el resto) --- */
 static bool topic_matches(const char *flt, const char *top)
@@ -150,6 +154,8 @@ void mqtt_hub_init(void)
 
 bool mqtt_hub_connected(void) { return s_connected; }
 
+int mqtt_hub_desbordes(void) { return s_desbordes; }
+
 void mqtt_hub_subscribe(const char *filter, mqtt_hub_cb_t cb, void *arg)
 {
     if (!filter || !cb) return;
@@ -163,7 +169,8 @@ void mqtt_hub_subscribe(const char *filter, mqtt_hub_cb_t cb, void *arg)
             return;
         }
     }
-    ESP_LOGW(TAG, "Sin espacio para más suscripciones (%s)", filter);
+    ESP_LOGE(TAG, "Sin espacio para más suscripciones (%s): subir MAX_SUBS", filter);
+    s_desbordes++;
 }
 
 int mqtt_hub_publish(const char *topic, const char *payload, int qos, bool retain)
