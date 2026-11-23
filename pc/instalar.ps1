@@ -26,6 +26,34 @@ $lnk     = Join-Path ([Environment]::GetFolderPath('Startup')) "HomeLab - agente
 
 function Paso($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 
+# --- 0. No desde la terminal de la app de Claude ---------------------------
+# Esa terminal vive dentro de una app MSIX: lo que escribe en %LOCALAPPDATA% y
+# %APPDATA% va a una copia privada de la app (Packages\Claude_*\LocalCache), no
+# a la carpeta que usa Windows al iniciar sesion, y lo que arranca muere con la
+# app. Instalar desde ahi parece funcionar y no instala nada: paso del 09 al
+# 13-10-2026 y se volvio a comprobar el 23-11-2026. Se busca claude*.exe entre
+# los procesos padre. Va primero, antes de escribir nada.
+function Get-AncestroClaude([int]$Desde = $PID) {
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$Desde"
+    for ($i = 0; $i -lt 15 -and $p; $i++) {
+        if ($p.Name -like "claude*.exe") { return $p }
+        if ($p.ParentProcessId -le 4) { return $null }
+        $padre = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"
+        # Un "padre" mas nuevo que el hijo es un PID reciclado: la cadena se corto.
+        if (-not $padre -or $padre.CreationDate -gt $p.CreationDate) { return $null }
+        $p = $padre
+    }
+    return $null
+}
+if (Get-AncestroClaude) {
+    Write-Host "Esto corre dentro de la app de Claude, y desde ahi no se instala nada:" -ForegroundColor Red
+    Write-Host "lo que escribe va a una copia privada de la app, no a la carpeta real." -ForegroundColor Red
+    Write-Host "Correlo en una PowerShell normal (Win+X -> Terminal), sin administrador:" -ForegroundColor Yellow
+    Write-Host "  cd `"$PSScriptRoot`"" -ForegroundColor Yellow
+    Write-Host "  powershell -NoProfile -ExecutionPolicy Bypass -File .\instalar.ps1" -ForegroundColor Yellow
+    exit 1
+}
+
 # --- 1. La maquina correcta ------------------------------------------------
 # Esto se instala pocas veces y en la maquina equivocada sale caro: dos equipos
 # con el mismo --nodo comparten el topic de ordenes, asi que el boton "Apagar

@@ -23,6 +23,33 @@
 
 param([string]$Servidor = "192.168.1.104")
 
+# --- 0. No desde la terminal de la app de Claude ---------------------------
+# Esa terminal vive dentro de una app MSIX: lo que escribe en %LOCALAPPDATA% va
+# a una copia privada de la app (Packages\Claude_*\LocalCache), no a la carpeta
+# real. Las claves del respaldo quedarian donde la tarea no las encuentra, y la
+# del repositorio, sin la cual el respaldo no se lee, en un lugar que nadie mira.
+# Va primero, antes de crear la carpeta. Mismo freno que en instalar.ps1.
+function Get-AncestroClaude([int]$Desde = $PID) {
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$Desde"
+    for ($i = 0; $i -lt 15 -and $p; $i++) {
+        if ($p.Name -like "claude*.exe") { return $p }
+        if ($p.ParentProcessId -le 4) { return $null }
+        $padre = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"
+        # Un "padre" mas nuevo que el hijo es un PID reciclado: la cadena se corto.
+        if (-not $padre -or $padre.CreationDate -gt $p.CreationDate) { return $null }
+        $p = $padre
+    }
+    return $null
+}
+if (Get-AncestroClaude) {
+    Write-Host "Esto corre dentro de la app de Claude, y desde ahi no se instala nada:" -ForegroundColor Red
+    Write-Host "lo que escribe va a una copia privada de la app, no a la carpeta real." -ForegroundColor Red
+    Write-Host "Correlo en una PowerShell normal (Win+X -> Terminal), sin administrador:" -ForegroundColor Yellow
+    Write-Host "  cd `"$PSScriptRoot`"" -ForegroundColor Yellow
+    Write-Host "  powershell -ExecutionPolicy Bypass -File .\instalar-respaldo.ps1" -ForegroundColor Yellow
+    exit 1
+}
+
 # "Continue" y no "Stop", a proposito: en PowerShell 5.1, con "Stop", cualquier
 # linea que un programa externo escriba en stderr (ssh-keyscan anota ahi sus
 # comentarios, restic su progreso) se vuelve un error que corta el script. Los
