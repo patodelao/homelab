@@ -311,6 +311,11 @@ sudo tailscale up --hostname=homelab --accept-dns=false
    `D:\migracion-macmini\paquete-homelab-pi.tar.gz` (en el PC).
 5. Instalar las unidades de [`systemd/`](systemd), lanzar HA:
    ```bash
-   sudo docker run -d --name homeassistant --restart unless-stopped --network host -e TZ=America/Santiago -v /home/macmini/homelab/ha-config:/config -v /etc/localtime:/etc/localtime:ro ghcr.io/home-assistant/home-assistant:stable
+   sudo docker run -d --name homeassistant --restart unless-stopped --network host --log-opt max-size=10m --log-opt max-file=3 -e TZ=America/Santiago -v /home/macmini/homelab/ha-config:/config -v /etc/localtime:/etc/localtime:ro ghcr.io/home-assistant/home-assistant:stable
    ```
+   `--log-opt` limita el registro de Docker a 3 archivos de 10 MB, como el de
+   CouchDB. El contenedor de hoy se creó sin eso y no rota (solo se fija al
+   crearlo): se suma la próxima vez que se recree, por ejemplo al actualizar HA.
+   Si `docker logs` falla con `invalid character '\x00'` (un corte de luz a
+   mitad de una escritura), `sudo truncate -s 0 $(docker inspect -f '{{.LogPath}}' homeassistant)`.
 6. `ssh/10-solo-clave.conf` → `/etc/ssh/sshd_config.d/`, validar con `sudo sshd -t`.
