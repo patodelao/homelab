@@ -1,0 +1,7 @@
+# PlatformIO
+.pio/
+.vscode/
+test/build/
+
+# Credenciales locales (WiFi y OTA). Ver la plantilla .example.
+secrets.ini

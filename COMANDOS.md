@@ -88,6 +88,7 @@ git diff --stat 'HEAD@{1}' HEAD
 | cualquier cosa en `servidor/` | Git Bash o notebook | `servidor/desplegar.sh -q`: da el `scp` exacto de cada archivo y qué reiniciar después |
 | `firmware/homedeck/` | notebook | compilar y subir por WiFi ([HomeDeck](#el-homedeck)) |
 | `firmware/esp01_relay/` | notebook | `pio run -e rele_ota -t upload` ([lámpara](#la-lámpara-del-escritorio)) |
+| `firmware/riego/` | notebook | `pio run -e riego_ota -t upload` ([riego](#el-riego)) |
 
 `desplegar.sh` también muestra lo contrario: un archivo que alguien cambió en
 el servidor y nunca volvió al repo. En ese caso se trae con `scp` al revés
@@ -317,6 +318,30 @@ pio run -e rele_ota -t upload       # subir por WiFi (~11 s; la lámpara se apag
 ```powershell
 ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/rele/#     # ¿está en el broker?
 curl.exe -s http://192.168.1.60/directo                                # ¿el camino directo con el HomeDeck anda?
+```
+
+## El riego
+
+Detalle, cableado y calibración: [`firmware/riego/README.md`](firmware/riego/README.md).
+
+```bash
+cd ~/repos/homelab/firmware/riego
+scp homelab:/home/macmini/homelab/firmware/riego-secrets.ini secrets.ini   # si no está
+pio run -e riego_ota -t upload      # subir por WiFi (la 1ra vez: -e nodemcu, por USB)
+make -C test                        # las pruebas de la lógica, sin placa
+```
+
+```powershell
+ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 40 -t labo/riego/# -t labo/sensor/riego/#
+```
+
+## La presencia
+
+Detalle: [`servidor/presencia/README.md`](servidor/presencia/README.md).
+
+```powershell
+ssh homelab journalctl -u homelab-presencia -n 20
+ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 3 -t labo/presencia/#
 ```
 
 ## Obsidian

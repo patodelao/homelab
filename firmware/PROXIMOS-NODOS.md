@@ -9,7 +9,7 @@ sería entretenido de armar.
 | Equipo | Radio | Estado |
 |---|---|---|
 | ESP-01S + módulo relé | WiFi (sin BT) | ocupado: maneja la [lámpara del escritorio](esp01_relay) |
-| NodeMCU ESP8266 (el viejo nodo *pieza*) | WiFi (sin BT) | libre; sus sensores se fueron a otro proyecto |
+| NodeMCU ESP8266 (el viejo nodo *pieza*) | WiFi (sin BT) | va al [riego](riego/README.md) (firmware listo desde el 23-11-2026; falta armarlo) |
 | esp32cam | WiFi + **BT/BLE** | ocupado: lo usa otro proyecto (desde 11-2026) |
 | ESP32-S3 Waveshare | WiFi + **BT/BLE** | ocupado: es el [HomeDeck](homedeck) |
 
@@ -91,7 +91,7 @@ Por eso este es el tercero de la lista y no el primero.
 
 De los tres problemas, el (2) ya lo resolvió el teclado y el (1) quedó sin
 hardware desde que el esp32cam se fue a otro proyecto. Queda la presencia por
-BLE, recién cuando haya una baliza. El NodeMCU sigue libre.
+BLE, recién cuando haya una baliza. El NodeMCU se va al riego.
 
 Los tres firmwares del repo viejo ya quedaron apuntando al broker correcto
 (`192.168.1.104`), así que cualquiera de esos nodos que se enchufe hoy conecta
