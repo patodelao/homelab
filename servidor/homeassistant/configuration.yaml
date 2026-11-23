@@ -16,6 +16,25 @@
 # Loads default set of integrations. Do not remove.
 default_config:
 
+# Nombre e icono de cada luz, parejos: los toman el panel, los widgets de
+# Android y los ajustes rapidos del celular (ver widgets-android.md). Las
+# automatizaciones, el HomeDeck y el teclado usan el entity_id, no el nombre:
+# cambiar esto no los toca.
+homeassistant:
+  customize:
+    light.ampolleta:
+      friendly_name: Living
+      icon: mdi:lightbulb
+    light.luz_pieza:
+      friendly_name: Pieza
+      icon: mdi:ceiling-light
+    light.lampara_escritorio:
+      friendly_name: Lámpara
+      icon: mdi:desk-lamp
+    light.tira_led:
+      friendly_name: Tira
+      icon: mdi:led-strip-variant
+
 # Load frontend themes from the themes folder
 frontend:
   themes: !include_dir_merge_named themes

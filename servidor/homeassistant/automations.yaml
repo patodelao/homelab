@@ -879,7 +879,7 @@
     topic: labo/admin/ha/recargar
   conditions:
   - condition: template
-    value_template: "{{ trigger.payload in ['automatizaciones', 'scripts', 'plantillas', 'todo'] }}"
+    value_template: "{{ trigger.payload in ['automatizaciones', 'scripts', 'plantillas', 'nucleo', 'todo'] }}"
   actions:
   # El acuse va PRIMERO: automation.reload reinicia tambien esta automatizacion,
   # y lo que viniera despues de el no llegaria a correr.
@@ -887,6 +887,11 @@
     data:
       topic: labo/admin/ha/recargado
       payload: "{{ trigger.payload }} {{ now().isoformat(timespec='seconds') }}"
+  # nucleo: el bloque homeassistant: de configuration.yaml (customize: los
+  # nombres e iconos de las luces), sin reiniciar HA.
+  - if: "{{ trigger.payload in ['nucleo', 'todo'] }}"
+    then:
+    - action: homeassistant.reload_core_config
   - if: "{{ trigger.payload in ['plantillas', 'todo'] }}"
     then:
     - action: template.reload
