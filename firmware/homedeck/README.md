@@ -506,6 +506,19 @@ reloj. Lo que se mira en vivo se dibuja con anillos, como el resto del reloj:
 | *Conexiones* | **Estado**, un mapa: el reloj y la lámpara a los lados del router, el servidor (broker) arriba, y abajo el camino directo por ESP-NOW, que rodea al router. Cada enlace sale verde, rojo, ámbar (conectando) o gris (no se sabe, porque está detrás de un corte). Al tocar un nodo se ve su detalle (IP, dBm en palabras, broker, dBm del directo). Después vienen Wi-Fi (con el SSID) y Redes. |
 | *Sistema* | **Memoria**, en tres anillos: RAM interna, PSRAM y firmware contra su ranura. Cada uno se llena con lo usado, el centro dice lo que queda, y al tocarlo pasa al siguiente. Después **Información** (versión, ranura, encendido, por qué arrancó, IP, chip, ESP-IDF) y *Reiniciar*, con confirmación: en una lista que se recorre con el dedo, un toque de más no puede costar un reinicio. |
 
+**El modo noche y el sol** (desde el 22-11-2026). El reloj lee
+`labo/estado/sol`, que HA publica retenido (automatización `publicar_sol`), y
+separa dos noches que antes eran una sola franja:
+
+| | Lo manda | Por qué |
+|---|---|---|
+| Silenciar avisos | la franja de Ajustes | es la hora de **dormir**: en junio oscurece a las 17:45 y la casa sigue despierta |
+| Despertar la pantalla atenuada | la franja **o** el sol abajo | lo que encandila es la pieza a oscuras, no la hora |
+| La mascota con sueño | 23 a 7, **o** sol abajo con todo apagado | oscureció y no hay luz: le da sueño; con una luz prendida sigue contenta |
+
+Las dos primeras solo con el modo noche activado. Sin el dato del sol (HA caído
+o recién arrancado) todo vuelve a la hora, como antes.
+
 Los valores de la lista se refrescan cada segundo, pero solo se redibuja lo que
 cambió (`label_poner`, `color_poner`). Las subpáginas que se mueven solas
 (orientación, sensibilidad, mapa, memoria) llevan su timer en `page_vivir`.
@@ -619,7 +632,7 @@ segundo:
 | preocupada (cejas, sudor) | el servidor a 70 °C o más, el mismo umbral del monitor |
 | concentrada (ojos entornados mirando abajo, boca recta) | un rato de trabajo del modo foco; en su pausa, contenta. Manda sobre la hora: trabajando de noche no tiene sueño |
 | dormida (ojos `u u`, `z z Z`) | modo noche/silencio, o de 23 a 7 con todo apagado |
-| con sueño (ojos entrecerrados) | de 23 a 7 con algo prendido, o si no hay nadie en casa |
+| con sueño (ojos entrecerrados) | de 23 a 7 con algo prendido, **con el sol abajo y todo apagado**, o si no hay nadie en casa |
 | contenta (sonrisa grande) | hay luces prendidas |
 | neutra | lo demás |
 
@@ -776,10 +789,6 @@ bus de alertas como todos: de eso se trata que el bus sea agnóstico.
 
 ## Pendientes
 
-- Que el reloj sepa del sol: hoy su modo noche usa horas fijas, justo lo que le
-  sacamos a las luces. El dato ya está en el bus desde el 06-10-2026: HA publica
-  `arriba` / `abajo`, retenido, en `labo/estado/sol` (automatización
-  `publicar_sol`). Falta que el firmware lo lea.
 - Probar el camino directo **con la casa caída**. Está probado de punta a punta
   con todo andando (28-10-2026: consultas, orden firmada, confirmación), y no
   usa el broker. Falta verlo con el broker apagado (que Luces muestre la

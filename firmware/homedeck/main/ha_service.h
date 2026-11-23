@@ -326,6 +326,16 @@ bool ha_historial_get(ha_hist_t que, ha_historial_t *out);
 /* Presencia, publicada por HA en labo/estado/presencia. */
 bool ha_hay_alguien(void);
 
+/* El sol, publicado por HA en labo/estado/sol ("arriba" / "abajo", retenido;
+ * automatizacion publicar_sol). Es lo que ya manda en las luces de la casa: en
+ * Chile el atardecer se mueve tres horas entre junio y enero, y una hora fija
+ * acierta pocos meses al año.
+ *   HA_SOL_NS     todavia no llego (HA caido, recien arrancado): quien lo use
+ *                 tiene que tener un plan B, normalmente la hora de siempre
+ *   HA_SOL_ARRIBA / HA_SOL_ABAJO */
+typedef enum { HA_SOL_NS = 0, HA_SOL_ARRIBA, HA_SOL_ABAJO } ha_sol_t;
+ha_sol_t ha_sol(void);
+
 /* Sube cada vez que cambia CUALQUIER dato. La UI guarda el valor y se redibuja
  * solo cuando cambió, en vez de repintar en cada vuelta del timer. */
 uint32_t ha_generacion(void);

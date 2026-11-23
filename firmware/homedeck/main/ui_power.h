@@ -88,6 +88,10 @@ int  ui_power_get_sleep_s(void);
  * muestran ni encienden la pantalla (siguen quedando en el historial de la
  * tool Alertas), y si la despertás a mano lo hace con brillo reducido.
  *
+ * El brillo reducido también va con el sol abajo (labo/estado/sol), aunque
+ * sea antes de la franja: oscurece mucho antes de la hora de dormir. El
+ * silencio, no: sigue solo con la franja.
+ *
  * Las alertas de nivel crítico (NOTIFY_ALERT) sí pasan: para eso están.
  */
 void ui_power_set_night(bool on);

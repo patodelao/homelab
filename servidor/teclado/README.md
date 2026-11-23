@@ -568,7 +568,5 @@ Ordenadas por lo que rinden contra lo que cuestan.
   HC-06— y el puente **no cambiaría una línea**, porque el protocolo es el
   mismo. Suma RAM para gráficos de verdad en la OLED y actualización sin cable,
   como el HomeDeck.
-- Que el **HomeDeck** también use `labo/estado/sol` para su modo noche: el dato
-  ya está en el bus desde el 06-10-2026, falta que el firmware lo lea.
 - Cambiar de modo **solo**: p. ej. *Media* al encender el PC y *Casa* al
   apagarlo, con una automatización sobre `select.mk_16_modo` (ver arriba).
