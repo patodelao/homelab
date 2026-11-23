@@ -43,8 +43,9 @@ teclado/teclado_mk16.py|$H/teclado_mk16.py|sudo systemctl restart homelab-teclad
 teclado/teclado.toml|$H/teclado.toml|sudo systemctl restart homelab-teclado
 teclado/flashear_mk16.sh|$H/flashear_mk16.sh|-
 homeassistant/ha_discovery.py|$H/ha_discovery.py|-
-homeassistant/automations.yaml|$H/ha-config/automations.yaml|recargar automatizaciones en HA
-homeassistant/scripts.yaml|$H/ha-config/scripts.yaml|recargar scripts en HA
+homeassistant/automations.yaml|$H/ha-config/automations.yaml|ssh homelab homelab/recargar.sh
+homeassistant/scripts.yaml|$H/ha-config/scripts.yaml|ssh homelab homelab/recargar.sh scripts
+homeassistant/recargar.sh|$H/recargar.sh|-
 homeassistant/configuration.yaml|$H/ha-config/configuration.yaml|reiniciar HA (docker restart homeassistant)
 homeassistant/firmar_pc.py|$H/ha-config/firmar_pc.py|reiniciar HA (docker restart homeassistant)
 backup-servidor.sh|$H/backup-servidor.sh|- (lo corre cron)

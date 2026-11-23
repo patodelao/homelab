@@ -37,6 +37,9 @@ topic deny labo/nodo/+/cmd
 # con una clave que solo tienen el HomeDeck y el PC, asi que esto es una capa
 # de mas: que un anonimo ni siquiera pueda leerlo ni borrarlo.
 topic deny labo/nodo/+/permiso
+# Ordenes de administracion (recargar HA): solo fleet. Ver
+# servidor/homeassistant/recargar.sh.
+topic deny labo/admin/#
 
 # --- con credenciales: sin limites ----------------------------------------
 # El usuario se crea con:  sudo mosquitto_passwd /etc/mosquitto/passwd fleet
