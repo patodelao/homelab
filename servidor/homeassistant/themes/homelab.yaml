@@ -87,6 +87,14 @@ homelab:
       rgb-success-color: "111, 211, 155"
       rgb-warning-color: "255, 200, 87"
       rgb-error-color: "255, 107, 107"
+      # Las series de los gráficos (statistics-graph, history-graph): la
+      # primera en ámbar, como lo encendido; la segunda, gris claro. Sin esto
+      # salen en el azul de HA. (La vista Sistema: horas por día, temperatura
+      # y CPU, con media en ámbar y máximo en gris.)
+      graph-color-1: "#FFC857"
+      graph-color-2: "#D0D4DA"
+      graph-color-3: "#7FA7FF"
+      graph-color-4: "#6FD39B"
 
       # Que el resto de la interfaz (diálogos, listas, códigos) sepa que es oscuro
       code-editor-background-color: "#10162A"

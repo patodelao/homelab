@@ -163,7 +163,36 @@ izquierda hasta encontrarla):
 
 ![La página de la cortina con las luces y Buenas noches](img/widgets/14-cortina.png)
 
-## 5. Comprobar
+## 5. El widget de sistema (en su propia página)
+
+Un segundo widget de plantilla, en una página aparte de la pantalla de inicio,
+con la salud de la casa: el servidor, el respaldo, las horas de juego y el PC.
+Cada línea lleva un punto de color: **verde** bien, **ámbar** aviso, **rojo**
+alarma (servidor caído o a 80 °C, disco al 90 %, respaldo de más de 8 días).
+
+![El widget de sistema](img/widgets/15-widget-sistema.png)
+
+1. **Crear la página:** el launcher no tiene un "+" para páginas nuevas. Se
+   crea **arrastrando algo hasta el borde derecho de la última página** y
+   dejándolo ahí un par de segundos: aparece una página vacía y se suelta en
+   ella. Lo más fácil es poner primero el widget en la última página (pasos 2 y
+   3) y después arrastrarlo al borde.
+2. Mantener apretado un lugar vacío → **Widgets** → **Home Assistant** →
+   **Widget de plantilla**.
+3. Llenarlo igual que el de luces, cambiando solo la plantilla:
+
+   | Campo | Valor |
+   |---|---|
+   | Plantilla | `{{ state_attr("sensor.widget_sistema", "html") }}` |
+   | Tamaño del texto del widget | `15` |
+   | Tema del widget | **Transparente** |
+   | Color del texto del widget | **Blanco** |
+
+4. Agrandarlo con los tiradores (ver *Agrandar el encabezado*, arriba): a
+   **todo el ancho** (5 columnas) y **dos filas** de alto, o la última línea
+   (el PC) queda cortada.
+
+## 6. Comprobar
 
 - Tocar **Escritorio**: la lámpara del escritorio tiene que prenderse, y el
   encabezado pasar a "1 de 4" con *Lámpara* en ámbar. Tocar de nuevo para

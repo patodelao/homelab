@@ -34,6 +34,12 @@ Todo con fondo **transparente** y texto **blanco**.
   (no versionado): se cambió desde la interfaz, porque el registro le gana a
   `customize:` en los selectores de la app.
 
+- **El widget de sistema**: `sensor.widget_sistema`, igual idea. Servidor
+  (temperatura, CPU, disco), respaldo, horas de juego y el PC, cada línea con
+  un ● verde / ámbar / rojo. Límites: los de `estado.sh` (respaldo 8 días,
+  disco 90 %) y 70 / 80 °C para la temperatura. Va solo en la **página 10**
+  del launcher, a 5×2.
+
 ## Rearmarlo en un celular nuevo
 
 ### El encabezado (widget de plantilla)
