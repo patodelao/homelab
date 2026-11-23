@@ -18,6 +18,7 @@
  */
 #include "ui_power.h"
 #include "bsp.h"
+#include "ha_service.h"
 #include "qmi8658.h"
 
 #include "lvgl.h"
@@ -131,10 +132,17 @@ bool ui_power_get_mute(void)    { return s_mute; }
 
 bool ui_power_quiet_now(void)   { return s_mute || ui_power_night_now(); }
 
-/* Brillo con el que corresponde encender ahora. */
+/* Brillo con el que corresponde encender ahora: atenuado dentro de la franja
+ * de la noche, y tambien con el sol abajo (desde el 22-11-2026). La franja es
+ * la hora de DORMIR, y por eso sigue mandando en el silencio de los avisos;
+ * pero lo que encandila es la pieza a oscuras, y eso lo dice el sol: en junio
+ * oscurece a las 17:45, cinco horas antes de la franja. Sin el dato del sol
+ * (HA caido) queda solo la franja, como antes. Todo esto, solo con el modo
+ * noche activado en Ajustes. */
 static int wake_brightness(void)
 {
-    if (!ui_power_night_now()) return s_brightness;
+    bool oscuro = ui_power_night_now() || (s_night && ha_sol() == HA_SOL_ABAJO);
+    if (!oscuro) return s_brightness;
     return (s_brightness < NIGHT_BRIGHTNESS) ? s_brightness : NIGHT_BRIGHTNESS;
 }
 

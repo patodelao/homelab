@@ -263,16 +263,23 @@ static gesto_id_t calcular_animo(void)
     if (foco_estado() == FOCO_TRABAJO) return F_CONCENTRADA;
     if (foco_estado() == FOCO_PAUSA)   return F_CONTENTA;
 
-    bool noche = false;
+    /* Dos noches distintas. La de dormir es una hora (23 a 7): ahi, con las
+     * luces apagadas, se duerme. La de afuera la dice el sol: oscurecio y no
+     * hay luz prendida, le da sueño; con una luz prendida sigue contenta, que
+     * a las 18:30 de junio la casa esta despierta. Sin el dato del sol (HA
+     * caido), la oscuridad es la hora de dormir, como era antes. */
+    bool dormir = false;
     time_t t = time(NULL);
     if (t > 1600000000) {
         struct tm tm;
         localtime_r(&t, &tm);
-        noche = tm.tm_hour >= 23 || tm.tm_hour < 7;
+        dormir = tm.tm_hour >= 23 || tm.tm_hour < 7;
     }
+    ha_sol_t sol = ha_sol();
+    bool oscuro = sol == HA_SOL_NS ? dormir : sol == HA_SOL_ABAJO;
     int luces = ha_luces_encendidas();
-    if (ui_power_quiet_now() || (noche && luces == 0)) return F_DORMIDA;
-    if (noche || !ha_hay_alguien()) return F_SUENO;
+    if (ui_power_quiet_now() || (dormir && luces == 0)) return F_DORMIDA;
+    if (dormir || (oscuro && luces == 0) || !ha_hay_alguien()) return F_SUENO;
     return luces > 0 ? F_CONTENTA : F_NEUTRA;
 }
 

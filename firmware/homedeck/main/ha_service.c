@@ -241,6 +241,19 @@ static void on_presencia(const char *topic, int topic_len,
     if (s_presencia != hay) { s_presencia = hay; cambio(); }
 }
 
+/* labo/estado/sol -> "arriba" / "abajo" (retenido). Otro valor = no se sabe. */
+static ha_sol_t s_sol;
+static void on_sol(const char *topic, int topic_len,
+                   const char *data, int data_len, void *arg)
+{
+    (void)arg; (void)topic; (void)topic_len;
+    char d[16];
+    copiar(d, sizeof(d), data, data_len);
+    ha_sol_t sol = strcmp(d, "arriba") == 0 ? HA_SOL_ARRIBA
+                 : strcmp(d, "abajo")  == 0 ? HA_SOL_ABAJO : HA_SOL_NS;
+    if (s_sol != sol) { s_sol = sol; ESP_LOGI(TAG, "sol: %s", d); cambio(); }
+}
+
 /* labo/nodo/pc/estado -> "online" / "offline" (retenido, con Last Will) */
 static void on_pc(const char *topic, int topic_len,
                   const char *data, int data_len, void *arg)
@@ -573,6 +586,7 @@ void ha_service_init(void)
     mqtt_hub_subscribe("labo/sensor/macmini/+", on_sensor, NULL);
     mqtt_hub_subscribe("labo/nodo/macmini/status", on_servidor, NULL);
     mqtt_hub_subscribe("labo/estado/presencia", on_presencia, NULL);
+    mqtt_hub_subscribe("labo/estado/sol", on_sol, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/estado", on_pc, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/ack", on_pc_ack, NULL);
     mqtt_hub_subscribe("labo/nodo/pc/apagado", on_pc_apagado, NULL);
@@ -642,6 +656,7 @@ bool ha_servidor_get(ha_servidor_t *out)
 }
 
 bool ha_hay_alguien(void) { return s_presencia; }
+ha_sol_t ha_sol(void) { return s_sol; }
 
 bool ha_pc_monitor_get(ha_pc_monitor_t *out)
 {
