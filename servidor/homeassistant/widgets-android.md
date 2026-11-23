@@ -18,6 +18,8 @@ app de HA 2026.10.1. Diseño: [`docs/superpowers/specs/2026-11-23-widgets-androi
 
 Todo con fondo **transparente** y texto **blanco**.
 
+**Guía paso a paso con capturas, para reinstalarlo:** [`docs/guia-widgets-android.md`](../../docs/guia-widgets-android.md).
+
 ## Lo que vive en Home Assistant (este repo)
 
 - **Nombres e íconos** de las luces: `homeassistant: customize:` en
