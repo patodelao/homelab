@@ -7,6 +7,7 @@
 //   labo/nodo/<NODE_ID>/state   -> estado real "ON" / "OFF"         [retain]
 //   labo/nodo/<NODE_ID>/status  -> "online" / "offline" (LWT)       [retain]
 //   labo/nodo/<NODE_ID>/ip      -> IP del nodo (para el OTA)         [retain]
+//   labo/nodo/<NODE_ID>/version -> commit del firmware (version.py)   [retain]
 //   labo/nodo/<NODE_ID>/cmd     <- "reset" / "estado"
 //   labo/sensor/<NODE_ID>/rssi|uptime|heap  -> telemetria de salud  [retain]
 //   labo/sensor/<NODE_ID>/directo -> JSON: lo que le llega al camino directo [retain]
@@ -109,6 +110,10 @@
 
 #define TOPIC_STATUS "labo/nodo/"   NODE_ID "/status"
 #define TOPIC_IP     "labo/nodo/"   NODE_ID "/ip"
+#define TOPIC_VER    "labo/nodo/"   NODE_ID "/version"
+#ifndef FW_VERSION
+#define FW_VERSION   "sin-version"
+#endif
 #define TOPIC_SET    "labo/nodo/"   NODE_ID "/set"
 #define TOPIC_STATE  "labo/nodo/"   NODE_ID "/state"
 #define TOPIC_CMD    "labo/nodo/"   NODE_ID "/cmd"
@@ -501,6 +506,7 @@ static void mqttAlConectar() {
   Serial.println("MQTT: conectado");
   mqtt.publish(TOPIC_STATUS, "online", true);
   mqtt.publish(TOPIC_IP, WiFi.localIP().toString().c_str(), true);
+  mqtt.publish(TOPIC_VER, FW_VERSION, true);
   anunciar();                     // discovery + estado
   mqtt.subscribe(TOPIC_SET);
   mqtt.subscribe(TOPIC_CMD);
