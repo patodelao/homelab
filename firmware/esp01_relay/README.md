@@ -182,11 +182,15 @@ pio device monitor -e prueba
 
 ## Flashear por cable
 
-1. Crea tu `secrets.ini` (WiFi + clave OTA):
+1. Trae `secrets.ini` del servidor, donde está la copia buena (600, dentro del
+   respaldo semanal):
    ```bash
-   copy secrets.ini.example secrets.ini
+   scp homelab:~/homelab/firmware/esp01_relay-secrets.ini secrets.ini
    ```
-   y completa `wifi_ssid` / `wifi_password` / `ota_password`, y `directo_clave`
+   Hasta el 20-11-2026 vivía solo en el PC con Windows y se perdió al
+   reinstalarlo, con la clave OTA adentro: por eso hubo que volver al cable. Si
+   alguna vez hay que armarlo de cero, se copia de `secrets.ini.example` y se
+   completan `wifi_ssid` / `wifi_password` / `ota_password`, y `directo_clave`
    con la misma clave que `RELE_DIRECTO_CLAVE` en el `secrets.h` del HomeDeck
    (ver *El camino directo*). Los ESP8266 solo ven la red de **2,4 GHz**
    (la de la casa).

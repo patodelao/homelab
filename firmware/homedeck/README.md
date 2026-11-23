@@ -142,10 +142,10 @@ Si `build/` viene de otro equipo o de otro Python, `idf.py` se niega y pide
   Antes vivía solo en el equipo de desarrollo, y al reinstalar el PC con
   Windows (20-11-2026) se perdió: sin él no hay compilación ni OTA. El script lo
   rearmó con lo que el servidor ya sabía: `fleet` de `teclado.env`, la clave
-  del permiso de `permiso-pc.key` y el WiFi de este notebook. Lo único que no
-  se pudo recuperar es `RELE_DIRECTO_CLAVE`, que no tenía copia. Sin ella la
-  lámpara va solo por MQTT; para recuperar el camino directo hay que poner una
-  clave nueva aquí y en `esp01_relay/secrets.ini`, y flashear los dos.
+  del permiso de `permiso-pc.key` y el WiFi de este notebook. `RELE_DIRECTO_CLAVE`
+  no tenía copia: se generó una nueva, se puso aquí y en `esp01_relay/secrets.ini`
+  (que también se perdió y tiene su copia en `~/homelab/firmware/` del servidor)
+  y se flashearon los dos el 23-11-2026. Si se cambia, se cambia en ambos.
 
 ## IP fija: `192.168.1.60`
 
