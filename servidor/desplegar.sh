@@ -42,6 +42,7 @@ led/led_ble.py|$H/led_ble.py|sudo systemctl restart homelab-led
 logger/mqtt_logger.py|$H/mqtt_logger.py|sudo systemctl restart homelab-logger
 monitor/pi_monitor.py|$H/pi_monitor.py|sudo systemctl restart homelab-monitor
 presencia/presencia_wifi.py|$H/presencia_wifi.py|sudo systemctl restart homelab-presencia
+graficos/graficos_widget.py|$H/graficos_widget.py|- (lo corre homelab-graficos.timer)
 push/homelab_push.py|$H/homelab_push.py|sudo systemctl restart homelab-push
 teclado/teclado_mk16.py|$H/teclado_mk16.py|sudo systemctl restart homelab-teclado
 teclado/teclado.toml|$H/teclado.toml|sudo systemctl restart homelab-teclado
@@ -61,6 +62,7 @@ mosquitto/acl|/etc/mosquitto/acl|sudo systemctl restart mosquitto
 mosquitto/auth.conf|/etc/mosquitto/conf.d/auth.conf|sudo systemctl restart mosquitto
 mosquitto/lan.conf|/etc/mosquitto/conf.d/lan.conf|sudo systemctl restart mosquitto
 udev/90-homelab-respaldo.rules|/etc/udev/rules.d/90-homelab-respaldo.rules|sudo udevadm control --reload
+systemd/homelab-graficos.timer|/etc/systemd/system/homelab-graficos.timer|sudo systemctl daemon-reload
 ssh/10-solo-clave.conf|/etc/ssh/sshd_config.d/10-solo-clave.conf|sudo sshd -t && sudo systemctl reload ssh
 ssh/20-respaldo.conf|/etc/ssh/sshd_config.d/20-respaldo.conf|opcional: lo instala obsidian/preparar-respaldo.sh
 "
