@@ -483,87 +483,180 @@
       "icon": "mdi:server",
       "type": "sections",
       "max_columns": 2,
-      "badges": [
-        {
-          "type": "entity",
-          "entity": "binary_sensor.servidor",
-          "name": "Servidor"
-        },
-        {
-          "type": "entity",
-          "entity": "sensor.servidor_temperatura",
-          "name": "Temp"
-        }
-      ],
       "sections": [
         {
           "type": "grid",
           "cards": [
             {
               "type": "heading",
-              "heading": "Servidor (Mac mini)",
+              "heading": "De un vistazo",
               "heading_style": "title",
-              "icon": "mdi:server"
+              "icon": "mdi:monitor-dashboard"
             },
             {
               "type": "tile",
               "entity": "binary_sensor.servidor",
-              "name": "Conexión",
-              "color": "green"
+              "name": "Servidor",
+              "grid_options": {
+                "columns": 6
+              }
             },
             {
-              "type": "gauge",
+              "type": "tile",
+              "entity": "sensor.servidor_ultimo_respaldo",
+              "name": "Respaldo",
+              "grid_options": {
+                "columns": 6
+              },
+              "icon": "mdi:backup-restore"
+            },
+            {
+              "type": "tile",
               "entity": "sensor.servidor_temperatura",
-              "name": "Temperatura",
-              "min": 20,
-              "max": 90,
-              "needle": true,
-              "severity": {
-                "green": 20,
-                "yellow": 60,
-                "red": 75
+              "name": "Temp",
+              "vertical": true,
+              "grid_options": {
+                "columns": 4,
+                "rows": 2
               }
             },
             {
               "type": "tile",
               "entity": "sensor.servidor_cpu",
-              "name": "CPU"
-            },
-            {
-              "type": "gauge",
-              "entity": "sensor.servidor_disco",
-              "name": "Disco",
-              "min": 0,
-              "max": 100,
-              "severity": {
-                "green": 0,
-                "yellow": 75,
-                "red": 90
+              "name": "CPU",
+              "vertical": true,
+              "grid_options": {
+                "columns": 4,
+                "rows": 2
               }
             },
             {
               "type": "tile",
-              "entity": "sensor.servidor_encendido",
-              "name": "Encendido"
+              "entity": "sensor.servidor_disco",
+              "name": "Disco",
+              "vertical": true,
+              "grid_options": {
+                "columns": 4,
+                "rows": 2
+              }
             },
             {
               "type": "tile",
-              "entity": "sensor.servidor_ultimo_respaldo",
-              "name": "Último respaldo"
+              "entity": "binary_sensor.pc_escritorio",
+              "name": "PC",
+              "grid_options": {
+                "columns": 6
+              },
+              "icon": "mdi:desktop-tower-monitor"
             },
             {
-              "type": "history-graph",
-              "hours_to_show": 24,
+              "type": "tile",
+              "entity": "binary_sensor.pc_escritorio_jugando",
+              "name": "Jugando",
+              "grid_options": {
+                "columns": 6
+              },
+              "icon": "mdi:controller"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Juego",
+              "heading_style": "title",
+              "icon": "mdi:controller"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.jugado_hoy",
+              "name": "Hoy",
+              "grid_options": {
+                "columns": 6
+              },
+              "icon": "mdi:timer-outline"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.jugado_esta_semana",
+              "name": "Esta semana",
+              "grid_options": {
+                "columns": 6
+              },
+              "icon": "mdi:calendar-week"
+            },
+            {
+              "type": "statistics-graph",
+              "title": "Horas por día",
+              "entities": [
+                {
+                  "entity": "sensor.jugado_hoy",
+                  "name": "Jugado"
+                }
+              ],
+              "period": "day",
+              "stat_types": [
+                "max"
+              ],
+              "chart_type": "bar",
+              "days_to_show": 14,
+              "hide_legend": true,
+              "grid_options": {
+                "columns": 12
+              }
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Servidor, 7 días",
+              "heading_style": "title",
+              "icon": "mdi:chart-line"
+            },
+            {
+              "type": "statistics-graph",
+              "title": "Temperatura",
               "entities": [
                 {
                   "entity": "sensor.servidor_temperatura",
                   "name": "Temp"
-                },
+                }
+              ],
+              "period": "hour",
+              "stat_types": [
+                "mean",
+                "max"
+              ],
+              "chart_type": "line",
+              "days_to_show": 7,
+              "grid_options": {
+                "columns": 12
+              }
+            },
+            {
+              "type": "statistics-graph",
+              "title": "CPU",
+              "entities": [
                 {
                   "entity": "sensor.servidor_cpu",
                   "name": "CPU"
                 }
-              ]
+              ],
+              "period": "hour",
+              "stat_types": [
+                "mean",
+                "max"
+              ],
+              "chart_type": "line",
+              "days_to_show": 7,
+              "grid_options": {
+                "columns": 12
+              }
             }
           ]
         },
@@ -579,12 +672,18 @@
             {
               "type": "tile",
               "entity": "sensor.celu_alonso_battery_level",
-              "name": "Batería"
+              "name": "Batería",
+              "grid_options": {
+                "columns": 6
+              }
             },
             {
               "type": "tile",
               "entity": "device_tracker.celular",
-              "name": "Ubicación"
+              "name": "Ubicación",
+              "grid_options": {
+                "columns": 6
+              }
             }
           ]
         },
@@ -624,16 +723,12 @@
                 {
                   "entity": "automation.pieza_tira_led_monitor",
                   "name": "Pieza: tira LED con el monitor"
-                },
-                {
-                  "entity": "automation.pc_apagado_apagar_tv_verificado",
-                  "name": "PC apagado: apagar TV (en pausa)"
                 }
               ]
             },
             {
               "type": "markdown",
-              "content": "Las automatizaciones se editan en **Ajustes → Automatizaciones**. La copia de referencia vive en el repo, en `homelab/homeassistant/automations.yaml`."
+              "content": "Las automatizaciones se editan en **Ajustes → Automatizaciones**. La copia de referencia vive en el repo, en `servidor/homeassistant/automations.yaml`."
             }
           ]
         }

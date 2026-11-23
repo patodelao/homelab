@@ -63,9 +63,14 @@ Tres vistas, con el formato de **secciones** de HA:
   *PC escritorio* (un interruptor para prenderlo y apagarlo, *Sesión* para
   bloquearlo y desbloquearlo, y *Cancelar apagado*). Cada tarjeta trae el
   control directo: brillo, temperatura de color, encendido.
-- **Sistema** — salud del servidor (temperatura, CPU, disco, encendido + gráfico
-  de 24 h), batería del celular y el listado de automatizaciones para poder
-  apagar cualquiera con un clic.
+- **Sistema** — *De un vistazo*: servidor conectado, último respaldo (en tiempo
+  relativo), temperatura, CPU y disco, PC prendido y jugando. *Juego*: horas
+  jugadas hoy y en la semana, y un gráfico de barras con las horas por día de
+  las últimas dos semanas. *Servidor, 7 días*: temperatura y CPU por hora
+  (promedio y máximo), de las estadísticas de largo plazo. Al final, batería y
+  ubicación del celular y el listado de automatizaciones para poder apagar
+  cualquiera con un clic. Mismo estilo que *Luces*: `heading`, `tile` y
+  `statistics-graph`, todo nativo.
 
 ## El tema
 

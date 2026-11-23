@@ -150,6 +150,56 @@ template:
             <big><b>Luces</b></big> <font color="#D0D4DA">· {{ 'todo apagado' if n == 0 else n ~ ' de 4' }}</font><br>
             {{- luz('light.ampolleta', 'Living') }} &nbsp;&nbsp; {{ luz('light.luz_pieza', 'Pieza') }}<br>
             {{- luz('light.lampara_escritorio', 'Lámpara') }} &nbsp;&nbsp; {{ luz('light.tira_led', 'Tira') }}
+  # --- El widget de sistema del celular -------------------------------------
+  # Igual que el de luces: el widget de plantilla solo dice
+  #   {{ state_attr('sensor.widget_sistema', 'html') }}
+  # y el diseno vive aca. Cada linea lleva un ● de color: verde bien, ambar
+  # aviso, rojo alarma. Los limites son los de estado.sh (respaldo 8 dias,
+  # disco 90 %); la temperatura (70 / 80 °C) no tiene en estado.sh. El estado
+  # del sensor es bien / aviso / alarma: lo peor de las lineas.
+  - sensor:
+      - name: "Widget sistema"
+        unique_id: labo_widget_sistema
+        icon: mdi:server
+        state: >
+          {%- set t = states('sensor.servidor_temperatura') | float(0) -%}
+          {%- set d = states('sensor.servidor_disco') | float(0) -%}
+          {%- set u = states('sensor.servidor_ultimo_respaldo') | as_datetime(none) -%}
+          {%- set dias = (now() - u).days if u else 99 -%}
+          {%- if not is_state('binary_sensor.servidor', 'on') or t >= 80 or d >= 90 or dias > 8 -%} alarma
+          {%- elif t >= 70 or d >= 80 or dias > 6 -%} aviso
+          {%- else -%} bien
+          {%- endif -%}
+        attributes:
+          html: >
+            {%- set verde, ambar, rojo, gris = '#7BD88F', '#FFC857', '#FF6B6B', '#D0D4DA' -%}
+            {%- macro punto(c) -%}<font color="{{ c }}">●</font>{%- endmacro -%}
+            {%- macro horas(h) -%}
+              {%- set m = ((h | float(0)) * 60) | round | int -%}
+              {{- (m // 60) ~ ' h ' ~ ('%02d' | format(m % 60)) if m >= 60 else m ~ ' min' -}}
+            {%- endmacro -%}
+            {%- set t = states('sensor.servidor_temperatura') | float(0) -%}
+            {%- set cpu = states('sensor.servidor_cpu') | float(0) -%}
+            {%- set d = states('sensor.servidor_disco') | float(0) -%}
+            {%- set vivo = is_state('binary_sensor.servidor', 'on') -%}
+            {%- set u = states('sensor.servidor_ultimo_respaldo') | as_datetime(none) -%}
+            {%- set dias = (now() - u).days if u else none -%}
+            {%- set c_srv = rojo if not vivo or t >= 80 or d >= 90 else ambar if t >= 70 or d >= 80 else verde -%}
+            {%- set c_resp = rojo if dias is none or dias > 8 else ambar if dias > 6 else verde -%}
+            {%- set peor = 'alarma' if rojo in [c_srv, c_resp] else 'aviso' if ambar in [c_srv, c_resp] else 'todo bien' -%}
+            <big><b>Sistema</b></big> <font color="{{ gris }}">· {{ peor }}</font><br>
+            {{- punto(c_srv) }} Servidor
+            {%- if vivo %} {{ t | round | int }} °C · CPU {{ cpu | round | int }} % · disco {{ d | round | int }} %
+            {%- else %} sin conexión{% endif %}<br>
+            {{- punto(c_resp) }} Respaldo {{ 'sin dato' if dias is none else 'de hoy' if dias == 0 else 'hace ' ~ dias ~ (' día' if dias == 1 else ' días') }}<br>
+            {{- punto(gris) }} Jugado hoy {{ horas(states('sensor.jugado_hoy')) }} · semana {{ horas(states('sensor.jugado_esta_semana')) }}<br>
+            {%- if is_state('binary_sensor.pc_escritorio_jugando', 'on') -%}
+              <font color="{{ ambar }}">●</font> PC jugando
+            {%- elif is_state('binary_sensor.pc_escritorio', 'on') -%}
+              {{ punto(verde) }} PC prendido
+            {%- else -%}
+              <font color="{{ gris }}">○</font> PC apagado
+            {%- endif -%}
   - binary_sensor:
       - name: "Alguien en casa"
         unique_id: labo_alguien_en_casa
