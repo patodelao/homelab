@@ -771,7 +771,7 @@ static bool firmar(const char *accion, char out[FIRMA_LEN])
  * no esta mandando nada. */
 static bool publicar_permiso(void)
 {
-    char firma[FIRMA_LEN];
+    char firma[FIRMA_LEN] = "";   /* sin PC_PERMISO_KEY, GCC no ve que firmar() sale antes */
     if (!firmar("entrar", firma)) return false;
     return mqtt_hub_publish("labo/nodo/pc/permiso", firma, 1, true) >= 0;
 }
@@ -788,7 +788,7 @@ void ha_pc_bloquear(void)
 
 bool ha_pc_desbloquear(void)
 {
-    char firma[FIRMA_LEN];
+    char firma[FIRMA_LEN] = "";   /* sin PC_PERMISO_KEY, GCC no ve que firmar() sale antes */
     if (!firmar("desbloquear", firma)) return false;
     /* No retenido: es una orden de una vez, y el agente igual rechaza un
      * pedido que ya uso o que tiene mas de 30 s. */
