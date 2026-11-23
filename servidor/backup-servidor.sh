@@ -57,7 +57,24 @@ ULTIMO_OK=/home/macmini/backup-servidor.ultimo-ok
 # externo no este, que es justo cuando hay algo que contar.
 exec >> /home/macmini/backup-servidor.log 2>&1
 trap 'rm -rf "$TMP"' EXIT
-echo "=== $(date) : inicio ==="
+echo "=== $(date) : inicio ${1:-} ==="
+
+# --si-toca: lo usa homelab-respaldo-disco.service, que udev arranca al
+# enchufar el disco (servidor/udev/). Monta siempre, porque un disco enchufado
+# y sin montar es lo que hacia fallar el domingo; respalda solo si el ultimo
+# bueno tiene mas de SI_TOCA_DIAS. Asi llevarse el disco y traerlo deja el
+# respaldo al dia sin acordarse de nada, y enchufarlo dos veces el mismo dia no
+# hace dos respaldos.
+SI_TOCA_DIAS=${SI_TOCA_DIAS:-6}
+if [ "${1:-}" = "--si-toca" ] && [ -s "$ULTIMO_OK" ]; then
+    hace=$(( ( $(date +%s) - $(date -d "$(cat "$ULTIMO_OK")" +%s) ) / 86400 ))
+    if [ "$hace" -lt "$SI_TOCA_DIAS" ]; then
+        mountpoint -q /mnt/respaldo || mount /mnt/respaldo
+        echo "disco enchufado: montado; el ultimo respaldo es de hace $hace dias, no toca"
+        exit 0
+    fi
+    echo "disco enchufado: el ultimo respaldo es de hace $hace dias, respaldo ahora"
+fi
 
 # --- avisos por MQTT ---------------------------------------------------------
 # Si el broker esta caido, el respaldo sigue igual: avisar es lo secundario.

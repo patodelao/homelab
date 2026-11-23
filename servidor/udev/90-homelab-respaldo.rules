@@ -1,0 +1,12 @@
+# 90-homelab-respaldo.rules — al enchufar el disco de respaldos, que el
+# servidor lo monte y, si toca, respalde (backup-servidor.sh --si-toca).
+#
+# Va en /etc/udev/rules.d/ y se activa con: sudo udevadm control --reload
+#
+# Se reconoce por la ETIQUETA de la particion (respaldo), no por el UUID: el
+# repo es publico y la etiqueta basta. Si se cambia de disco, formatearlo con
+# esa etiqueta (mkfs.ext4 -L respaldo) y agregar su UUID al fstab.
+#
+# udev mata lo que lanza con RUN si tarda, y un respaldo tarda: por eso la
+# regla solo pide el servicio y es systemd el que lo corre.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="respaldo", ENV{ID_FS_TYPE}=="ext4", TAG+="systemd", ENV{SYSTEMD_WANTS}+="homelab-respaldo-disco.service"

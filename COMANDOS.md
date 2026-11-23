@@ -205,7 +205,14 @@ ssh homelab tail -20 backup-servidor.log           # cómo terminaron los últim
 ssh homelab ls -lh /mnt/respaldo/homelab/          # qué hay guardado
 ssh homelab sudo homelab/backup-servidor.sh        # correrlo ahora (cron lo corre los domingos 04:00)
 ssh homelab sudo mount /mnt/respaldo               # el disco está enchufado pero sin montar
+ssh homelab sudo umount /mnt/respaldo              # ANTES de desenchufarlo
 ```
+
+Al enchufar el disco, el servidor lo monta solo y, si el último respaldo
+bueno tiene más de 6 días, respalda en el momento
+(`homelab-respaldo-disco.service`, que arranca la regla de
+[`servidor/udev/`](servidor/udev/90-homelab-respaldo.rules)). Lo que hizo queda
+en el mismo `backup-servidor.log`, con `--si-toca` en la línea de inicio.
 
 ## Home Assistant
 
