@@ -51,6 +51,7 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | [`monitor/`](monitor) | La salud del servidor, por MQTT | `homelab-monitor` |
 | [`logger/`](logger) | El registro de sensores en CSV, y un script para graficarlo | `homelab-logger` |
 | [`presencia/`](presencia) | Si el celular está en el WiFi de la casa: la presencia que usa HA | `homelab-presencia` |
+| [`graficos/`](graficos/README.md) | Los módulos de gráficos del celular (temperatura, CPU, juego, disco, respaldo), como cámaras MQTT | `homelab-graficos.timer` (cada 10 min) |
 | [`obsidian/`](obsidian/README.md) | CouchDB para sincronizar la bóveda de Obsidian (LiveSync) | contenedor `couchdb-livesync` |
 | [`systemd/`](systemd), [`ssh/`](ssh) | Las unidades de los servicios y la configuración de SSH | |
 | [`backup-servidor.sh`](backup-servidor.sh), [`restaurar.sh`](restaurar.sh) | El respaldo semanal y la restauración | `cron` (`/etc/cron.d/homelab-backup`) |
@@ -335,7 +336,7 @@ sudo tailscale up --hostname=homelab --accept-dns=false
    de la Pi en la migración de septiembre de 2026. Ese paquete vivía en el PC,
    que se formateó; queda solo como registro de cómo se hizo.
 5. Las unidades de [`systemd/`](systemd) ya vienen en el respaldo: activarlas
-   (`sudo systemctl enable --now homelab-tuya homelab-tuya-switch@luz_pieza homelab-led homelab-teclado homelab-push homelab-monitor homelab-logger homelab-presencia`),
+   (`sudo systemctl enable --now homelab-tuya homelab-tuya-switch@luz_pieza homelab-led homelab-teclado homelab-push homelab-monitor homelab-logger homelab-presencia homelab-graficos.timer`),
    levantar CouchDB (`docker compose up -d` en `~/homelab/obsidian`) y lanzar HA:
    ```bash
    sudo docker run -d --name homeassistant --restart unless-stopped --network host --log-opt max-size=10m --log-opt max-file=3 -e TZ=America/Santiago -v /home/macmini/homelab/ha-config:/config -v /etc/localtime:/etc/localtime:ro ghcr.io/home-assistant/home-assistant:stable
