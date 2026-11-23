@@ -49,6 +49,7 @@ teclado/flashear_mk16.sh|$H/flashear_mk16.sh|-
 homeassistant/ha_discovery.py|$H/ha_discovery.py|-
 homeassistant/automations.yaml|$H/ha-config/automations.yaml|ssh homelab homelab/recargar.sh
 homeassistant/scripts.yaml|$H/ha-config/scripts.yaml|ssh homelab homelab/recargar.sh scripts
+homeassistant/themes/homelab.yaml|$H/ha-config/themes/homelab.yaml|ssh homelab homelab/recargar.sh temas
 homeassistant/recargar.sh|$H/recargar.sh|-
 homeassistant/configuration.yaml|$H/ha-config/configuration.yaml|reiniciar HA (docker restart homeassistant)
 homeassistant/firmar_pc.py|$H/ha-config/firmar_pc.py|reiniciar HA (docker restart homeassistant)

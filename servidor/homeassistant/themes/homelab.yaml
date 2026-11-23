@@ -1,0 +1,130 @@
+# Tema "homelab": el de la casa, pensado para el celular.
+#
+# Combina con los widgets de luces de Android (sensor.widget_luces, ver
+# widgets-android.md): fondo azul noche casi negro, ámbar #FFC857 para lo
+# encendido y gris claro #D0D4DA para el texto secundario.
+#
+# El oscuro es el que importa: el claro está para que el tema no se rompa si el
+# celular pasa a modo claro, con el mismo ámbar oscurecido para que se lea sobre
+# blanco.
+#
+# Solo variables estándar de HA, sin tarjetas ni recursos de terceros. Se carga
+# por el `frontend: themes: !include_dir_merge_named themes` de
+# configuration.yaml y se recarga sin reiniciar HA:
+#   ssh homelab homelab/recargar.sh temas
+# (eso además lo deja como tema por defecto, claro y oscuro: ver el README).
+homelab:
+  # --- Comunes a los dos modos ----------------------------------------------
+  # Tarjetas redondeadas y sin sombra: en el celular se ven como los widgets.
+  ha-card-border-radius: "20px"
+  ha-card-box-shadow: "none"
+  ha-tile-icon-border-radius: "14px"
+  ha-dialog-border-radius: "24px"
+
+  modes:
+    dark:
+      # Fondo: azul noche, con un brillo de nebulosa arriba que se apaga hacia
+      # abajo. `fixed` para que no se corte al hacer scroll.
+      primary-background-color: "#0B1020"
+      secondary-background-color: "#10162A"
+      lovelace-background: "radial-gradient(ellipse 120% 60% at 50% 0%, #1E2452 0%, #121838 35%, #0B1020 70%) fixed"
+      card-background-color: "#151B30"
+      ha-card-background: "rgba(21, 27, 48, 0.88)"
+      ha-card-border-color: "#232B45"
+      divider-color: "#232B45"
+      rgb-card-background-color: "21, 27, 48"
+
+      # Barra de arriba y menú lateral: del mismo fondo, para que no corten.
+      app-header-background-color: "#0B1020"
+      app-header-text-color: "#EEF1F5"
+      app-header-selection-bar-color: "#FFC857"
+      sidebar-background-color: "#0B1020"
+      sidebar-text-color: "#D0D4DA"
+      sidebar-icon-color: "#8C929A"
+      sidebar-selected-text-color: "#FFC857"
+      sidebar-selected-icon-color: "#FFC857"
+
+      # Texto
+      primary-text-color: "#EEF1F5"
+      secondary-text-color: "#D0D4DA"
+      disabled-text-color: "#6B7385"
+      rgb-primary-text-color: "238, 241, 245"
+      rgb-secondary-text-color: "208, 212, 218"
+
+      # Acentos: ámbar. El texto sobre un botón ámbar va oscuro.
+      primary-color: "#FFC857"
+      accent-color: "#FFC857"
+      dark-primary-color: "#E0A93A"
+      light-primary-color: "#FFE3A3"
+      rgb-primary-color: "255, 200, 87"
+      rgb-accent-color: "255, 200, 87"
+      text-primary-color: "#1A1405"
+      text-accent-color: "#1A1405"
+      rgb-text-primary-color: "26, 20, 5"
+      switch-checked-color: "#FFC857"
+      switch-checked-button-color: "#FFC857"
+      switch-checked-track-color: "#FFC857"
+
+      # Estados: lo encendido en ámbar, lo apagado en gris claro, lo caído en
+      # gris oscuro (igual que el ●, ○ y ✕ del widget).
+      state-icon-color: "#D0D4DA"
+      state-light-on-color: "#FFC857"
+      state-light-active-color: "#FFC857"
+      state-switch-on-color: "#FFC857"
+      state-switch-active-color: "#FFC857"
+      state-script-active-color: "#FFC857"
+      state-input_boolean-on-color: "#FFC857"
+      state-input_boolean-active-color: "#FFC857"
+      state-unavailable-color: "#8C929A"
+      state-inactive-color: "#8C929A"
+
+      # Gráficos e indicadores, para que no queden con los colores del tema base
+      info-color: "#7FA7FF"
+      success-color: "#6FD39B"
+      warning-color: "#FFC857"
+      error-color: "#FF6B6B"
+      rgb-info-color: "127, 167, 255"
+      rgb-success-color: "111, 211, 155"
+      rgb-warning-color: "255, 200, 87"
+      rgb-error-color: "255, 107, 107"
+
+      # Que el resto de la interfaz (diálogos, listas, códigos) sepa que es oscuro
+      code-editor-background-color: "#10162A"
+      input-fill-color: "#151B30"
+      mdc-theme-surface: "#151B30"
+      markdown-code-background-color: "#10162A"
+
+    light:
+      primary-background-color: "#F3F4F8"
+      secondary-background-color: "#E8EAF0"
+      lovelace-background: "#F3F4F8"
+      card-background-color: "#FFFFFF"
+      ha-card-border-color: "#E0E3EA"
+      divider-color: "#E0E3EA"
+      rgb-card-background-color: "255, 255, 255"
+
+      app-header-background-color: "#F3F4F8"
+      app-header-text-color: "#1B2233"
+      app-header-selection-bar-color: "#B57E00"
+      sidebar-background-color: "#F3F4F8"
+      sidebar-selected-text-color: "#B57E00"
+      sidebar-selected-icon-color: "#B57E00"
+
+      primary-text-color: "#1B2233"
+      secondary-text-color: "#5A6272"
+      rgb-primary-text-color: "27, 34, 51"
+      rgb-secondary-text-color: "90, 98, 114"
+
+      # El ámbar puro no se lee sobre blanco: el mismo tono, más oscuro.
+      primary-color: "#B57E00"
+      accent-color: "#B57E00"
+      rgb-primary-color: "181, 126, 0"
+      rgb-accent-color: "181, 126, 0"
+      text-primary-color: "#FFFFFF"
+      switch-checked-color: "#B57E00"
+
+      state-light-on-color: "#E0A100"
+      state-light-active-color: "#E0A100"
+      state-switch-active-color: "#E0A100"
+      state-script-active-color: "#E0A100"
+      state-input_boolean-active-color: "#E0A100"
