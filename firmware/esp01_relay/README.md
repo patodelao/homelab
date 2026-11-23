@@ -143,6 +143,19 @@ Quedó en **11 dBm** (retenido en el broker): con eso, una orden de HA se confir
 en 11–32 ms. Ojo: el binario instalado ese día trae `TX_DBM_DEFAULT = 14` y arranca
 así hasta que le llega el retenido; el fuente ya dice 11 para el próximo flasheo.
 
+**El 23-11-2026 subió a 13 dBm**, por el camino directo. La potencia es también
+la de las respuestas al HomeDeck, que está lejos del relé, y con 11 dBm le
+llegaban a −96 dBm, por debajo del borde. Medido con el relé en su placa,
+20 `reafirmar` desde el reloj y pings desde el notebook:
+
+| dBm | Directo: perdidas | Directo: RTT típico | Router: pérdida de ping |
+|---|---|---|---|
+| 11 | **17 de 26** | ~1,6 s (reintentos) | 0 % (50) |
+| **13** | **1 de 41** | 15–260 ms | **0 % (250)** |
+| 14 | 0 de 43 | 15–30 ms | 3,5 % (200) |
+
+13 es el punto donde el directo deja de perder sin que el router lo note.
+
 > **¿Y el 11n?** El 28-10-2026, en 802.11n pero ya con 11 dBm, 320 pings dieron
 > 0 % de pérdida. Así que lo que rompía el 11n quizá era la potencia de fábrica, y
 > no el 11n. Se quedó en 11g igual: anda, y ESP-NOW ya está resuelto para 11g.
@@ -150,7 +163,7 @@ así hasta que le llega el retenido; el fuente ya dice 11 para el próximo flash
 Cambiar la potencia sin flashear (borrar el retenido vuelve al default):
 
 ```bash
-ssh homelab "mosquitto_pub -r -t labo/config/rele/tx_dbm -m 11"
+ssh homelab "mosquitto_pub -r -t labo/config/rele/tx_dbm -m 13"
 ```
 
 Medir el enlace desde el servidor (lo sano es 0 % de pérdida):
