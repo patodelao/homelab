@@ -15,6 +15,9 @@
 #   servidor/desplegar.sh -q         solo las diferencias
 #   servidor/desplegar.sh -d         y el diff de cada una (- servidor, + repo)
 #
+# Al final compara el firmware del HomeDeck y del rele, y la version del agente
+# del PC, con el ultimo cambio de su carpeta en el repo.
+#
 # Salida: 0 si todo coincide, 1 si hay diferencias, 2 si no hubo conexion.
 set -u
 cd "$(dirname "$0")" || exit 2
@@ -82,6 +85,9 @@ done
 for f in /home/macmini/homelab/*.py /home/macmini/homelab/*.sh /etc/systemd/system/homelab-*.service; do
     [ -e "$f" ] && echo "E|$f"
 done
+# Versiones que publican los aparatos (retenidas): V|<nodo>|<version>
+mosquitto_sub -h 127.0.0.1 -v -W 2 -t 'labo/nodo/+/version' 2>/dev/null \
+    | sed -n 's|^labo/nodo/\([^/]*\)/version |V\|\1\||p'
 EOF
 ) || { echo "Sin conexion con $SRV." >&2; exit 2; }
 
@@ -127,6 +133,53 @@ if [ -n "$extra" ]; then
     echo
     echo "En el servidor, pero no en el repo:"
     printf '%s' "$extra"
+fi
+
+# --- Firmware y agente: lo que corre en cada aparato contra el repo ---------
+# El servidor es solo la mitad de la casa. Un aparato esta al dia si el commit
+# que corre ya contiene el ultimo cambio de su carpeta; -dirty quiere decir que
+# se compilo con cambios sin commit, y entonces no se puede saber que tiene.
+declare -A VER
+while IFS='|' read -r tipo nodo v; do
+    [ "$tipo" = V ] && VER[$nodo]=$v
+done <<< "$REMOTO"
+# El HomeDeck no la publica por MQTT: la dice su pagina de estado.
+VER[homedeck]=$(curl -s -m 4 "http://192.168.1.60/?key=homedeck-ota" 2>/dev/null \
+    | sed -n 's|.*<td>version</td><td>\([^<]*\)</td>.*|\1|p' | head -1)
+
+firmware() {   # firmware <nombre> <version que corre> <carpetas, desde la raiz del repo...>
+    local nombre=$1 v=$2; shift 2
+    local hash=${v%-dirty} ultimo
+    # Solo cuenta lo que entra al binario: la documentacion y las pruebas de
+    # host no cambian lo que corre en el aparato.
+    ultimo=$(git -C .. log -1 --format=%h -- "$@" ':(exclude,glob)**/*.md' ':(exclude,glob)**/test/**')
+    if [ -z "$ultimo" ]; then
+        estado="no encuentro su carpeta en el repo"; dif=1
+    elif [ -z "$v" ]; then
+        estado="no contesto"
+    elif ! git -C .. cat-file -e "$hash^{commit}" 2>/dev/null; then
+        estado="corre $v, que no esta en este repo (git pull?)"; dif=1
+    elif ! git -C .. merge-base --is-ancestor "$ultimo" "$hash"; then
+        estado="ATRASADO: corre $v, el ultimo cambio es $ultimo"; dif=1
+    elif [ "$v" != "$hash" ]; then
+        estado="corre $v: compilado con cambios sin commit"
+    else
+        estado="al dia ($v)"
+    fi
+    if [ $SOLO_DIF = 0 ] || [ "${estado#al dia}" = "$estado" ]; then
+        printf '%-34s %s\n' "$nombre" "$estado"
+    fi
+}
+echo
+printf '%-34s %s\n' "APARATO" "FIRMWARE"
+firmware "HomeDeck"        "${VER[homedeck]:-}" firmware/homedeck firmware/comun
+firmware "Rele (lampara)"  "${VER[rele]:-}"     firmware/esp01_relay firmware/comun
+# El agente del PC lleva una fecha, no un commit: se compara con la del repo.
+v_pc=$(sed -n 's/^VERSION *= *"\([^"]*\)".*/\1/p' ../pc/pc_agente.py)
+if [ "${VER[pc]:-}" = "$v_pc" ]; then
+    [ $SOLO_DIF = 1 ] || printf '%-34s %s\n' "Agente del PC" "al dia ($v_pc)"
+elif [ -n "${VER[pc]:-}" ]; then
+    printf '%-34s %s\n' "Agente del PC" "corre ${VER[pc]}, el repo dice $v_pc  ->  pc\\instalar.ps1"; dif=1
 fi
 
 exit $dif
