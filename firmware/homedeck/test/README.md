@@ -23,6 +23,11 @@ que más se rompió:
   redibuja), campos que faltan, negativos o texto, ceros, retenido borrado.
 - **`ha_texto.c`**: el aviso del clima y el formato de las horas (*45 min*,
   *2 h*, *2 h 05*, la semana redondeada).
+- **`lvgl_espera.h`**: cuánto duerme la tarea de LVGL entre vueltas. Que
+  nunca dé 0 ticks (con el tick de 10 ms, esperas de 1 a 9 ms daban
+  `vTaskDelay(0)` y LVGL no soltaba la CPU 0), que 30 ms sean 3
+  ticks y que lo largo se recorte a 500 ms. El FreeRTOS de `falsos/` tiene el
+  tick del reloj (`CONFIG_FREERTOS_HZ=100`).
 
 Cada caso imprime `OK` o `FALLA`; al final, si hubo alguna falla, sale con 1 y
 `make` falla. El CI ([`firmware.yml`](../../../.github/workflows/firmware.yml))

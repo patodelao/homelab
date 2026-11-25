@@ -3,6 +3,7 @@
 #include <time.h>
 #include "ha_service.h"
 #include "ha_texto.h"
+#include "lvgl_espera.h"
 #include "mqtt_hub.h"
 #include "rele_directo.h"
 
@@ -218,6 +219,37 @@ int main(void) {
         for (unsigned i = 0; i < sizeof l / sizeof l[0]; i++) {
             char caso[48]; snprintf(caso, sizeof caso, "linea hoy=%d semana=%d", l[i].hoy, l[i].sem);
             ha_texto_juego(b, sizeof b, l[i].hoy, l[i].sem); texto_ok(caso, b, l[i].e); }
+    }
+
+    printf("\n-- La espera de la tarea de LVGL (lvgl_espera.h, tick de 10 ms) --\n");
+    {
+        /* Lo que importa: nunca 0 ticks, porque vTaskDelay(0) no duerme y la
+         * IDLE de la CPU 0 no corre. Lo demás, que no se pase del tope. */
+        struct { const char *caso; uint32_t ms; TickType_t min, max; } e[] = {
+            {"0 ms: un timer ya vencido",            0,          1,  1},
+            {"1 ms",                                 1,          1,  1},
+            {"9 ms: lo que colgaba el reloj",        9,          1,  1},
+            {"10 ms: un tick justo",                 10,         1,  1},
+            {"30 ms: el refresco de la pantalla",    30,         3,  3},
+            {"500 ms: el tope",                      500,        50, 50},
+            {"900 ms: se recorta al tope",           900,        50, 50},
+            {"sin timers (LV_NO_TIMER_READY)",       0xFFFFFFFFu, 50, 50} };
+        for (unsigned i = 0; i < sizeof e / sizeof e[0]; i++) {
+            TickType_t t = lvgl_ticks_espera(e[i].ms);
+            int ok = t >= e[i].min && t <= e[i].max;
+            if (!ok) fallas++;
+            printf("%s %-58s %u ticks\n", ok ? "OK  " : "FALLA", e[i].caso, (unsigned)t);
+        }
+        unsigned ceros = 0, largos = 0;
+        for (uint32_t ms = 0; ms <= 1000; ms++) {
+            TickType_t t = lvgl_ticks_espera(ms);
+            if (t == 0) ceros++;
+            if (t > pdMS_TO_TICKS(LVGL_ESPERA_MAX_MS)) largos++;
+        }
+        int ok = ceros == 0 && largos == 0;
+        if (!ok) fallas++;
+        printf("%s %-58s %u en 0, %u sobre el tope\n", ok ? "OK  " : "FALLA",
+               "de 0 a 1000 ms, ninguna espera en 0 ticks", ceros, largos);
     }
 
     printf("\n%s: %d fallas\n", fallas ? "MAL" : "TODO BIEN", fallas);
