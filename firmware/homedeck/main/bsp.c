@@ -23,6 +23,8 @@
 #include "esp_lcd_gc9a01.h"
 #include "esp_lcd_touch_cst816s.h"
 
+#include "lvgl_espera.h"
+
 static const char *TAG = "bsp";
 
 /* ------------------------- Pines (Waveshare 1.28") ------------------------- */
@@ -44,8 +46,6 @@ static const char *TAG = "bsp";
 
 /* ------------------------- Parámetros de LVGL ------------------------- */
 #define LVGL_TICK_PERIOD_MS    2
-#define LVGL_TASK_MAX_DELAY_MS 500
-#define LVGL_TASK_MIN_DELAY_MS 1
 #define LVGL_TASK_STACK_SIZE   (4 * 1024)
 #define LVGL_TASK_PRIORITY     2
 #define LVGL_DRAW_BUF_LINES    20
@@ -185,15 +185,14 @@ static void lvgl_tick_cb(void *arg)
 static void lvgl_task(void *arg)
 {
     ESP_LOGI(TAG, "LVGL task started");
-    uint32_t delay_ms = LVGL_TASK_MAX_DELAY_MS;
+    uint32_t delay_ms = LVGL_ESPERA_MAX_MS;
     while (1) {
         if (bsp_lvgl_lock(-1)) {
             delay_ms = lv_timer_handler();
             bsp_lvgl_unlock();
         }
-        if (delay_ms > LVGL_TASK_MAX_DELAY_MS) delay_ms = LVGL_TASK_MAX_DELAY_MS;
-        else if (delay_ms < LVGL_TASK_MIN_DELAY_MS) delay_ms = LVGL_TASK_MIN_DELAY_MS;
-        vTaskDelay(pdMS_TO_TICKS(delay_ms));
+        /* En ticks y nunca 0: ver lvgl_espera.h, el porqué de los reinicios. */
+        vTaskDelay(lvgl_ticks_espera(delay_ms));
     }
 }
 

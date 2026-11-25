@@ -277,6 +277,83 @@ curl -X POST "http://192.168.1.60/toque?key=homedeck-ota&x=120&y=120"
 > todo". Antes de cada toque hay que capturar, y hay que actuar antes de que la
 > pantalla cambie sola. Lejos de *Luces*, *Escenas*, *PC* y del reposo.
 
+## Los reinicios: lo que midió la consola serie (25-11-2026)
+
+El reloj se reiniciaba solo, a veces cada pocos minutos: la pantalla se
+congelaba, volvía el "Buenos días" y la interfaz arrancaba sin girar (la red de
+seguridad de *Girar la interfaz*). El motivo que guarda el chip (`reinicio` en
+`GET /directo`) era casi siempre `6` (watchdog de tareas) y alguna vez `5`
+(watchdog de interrupciones). Con la consola serie conectada salieron **dos
+cosas distintas**.
+
+**1. La tarea de LVGL no dormía (arreglado).** Cada 5 s, `task_wdt` con `CPU 0:
+LVGL` y `CPU 1: IDLE1`, y la traza en `lvgl_task → vTaskDelay`. La tarea duerme
+lo que falta para su próximo timer, pero `vTaskDelay()` cuenta en ticks, y con
+`CONFIG_FREERTOS_HZ=100` un tick son 10 ms: una espera de 1 a 9 ms era
+`vTaskDelay(0)`, que no duerme. Con el giro del menú (20 ms), la mascota
+(33 ms), el refresco y el touch (30 ms), casi siempre falta menos de 10 ms, así
+que LVGL no soltaba la CPU 0. El mínimo de "1 ms" venía del ejemplo
+`spi_lcd_touch` de ESP-IDF, que tiene el tick de 1 ms. Ahora la espera se
+cuenta en ticks y nunca es 0 ([`lvgl_espera.h`](main/lvgl_espera.h), con su
+prueba en `test/`): de 29 avisos en 15 minutos de uso a ninguno.
+
+Esto **no** era lo que reiniciaba el reloj: el aviso del watchdog lo rearma, y
+con 2 minutos seguidos de avisos el reloj siguió andando.
+
+**2. El tick de la CPU 0 se descompone (abierto).** Los reinicios son de otro
+tipo:
+
+| Motivo | Lo que dice la consola |
+|---|---|
+| `6` | `rst:0x7 (TG0WDT_SYS_RST)`, sin ningún aviso antes: 15 s de silencio total y la CPU 0, al reiniciarse, dentro de la interrupción del tick (`xTaskIncrementTick`) |
+| `5` | `Interrupt wdt timeout on CPU0` con las dos CPUs dormidas en la IDLE (`waiti`): a la CPU 0 no le llegó el tick en 300 ms |
+
+En los cinco `6` con consola, la CPU 0 estaba en el camino del tick al
+reiniciarse: tres veces en `xTaskIncrementTick` y dos en `wdt_hal_feed` /
+`wdt_hal_write_protect_enable` de la ROM (las nombra el ELF de la ROM, en
+`~/.espressif/tools/esp-rom-elfs/`), que es como el gancho del tick alimenta al
+watchdog de interrupciones. El manejador (`port_systick.c`) atiende `contador /
+período − ya atendidos` ticks de una vez: si una lectura del contador sale
+corrida, ese número se vuelve enorme (una resta negativa da 4 mil millones) y la
+CPU 0 se queda atendiendo ticks. Como cada tick alimenta al watchdog de
+interrupciones, ese no salta; el de tareas no alcanza a avisar, y a los 15 s
+resetea por hardware. Si el contador se corre para atrás, el tick deja de llegar
+y salta el de interrupciones (el `5`). Nadie escribe ese contador después del
+arranque.
+
+Lo que se descartó, con la consola conectada:
+
+- **El firmware**: pasa igual con el anterior (`f07f813`), con el nuevo, sin el
+  ping de 15 s del camino directo, y con el centinela de abajo.
+- **La radio**: sin el ping, se cayó a los 105 s y a los 47 s.
+- **Memoria pisada**: alrededor de `s_handled_systicks` solo hay variables de
+  FreeRTOS y newlib.
+- **Otra fuente de tick**: en el S3, FreeRTOS solo puede usar el systimer.
+
+Un centinela de prueba en la CPU 1 (una interrupción de gptimer que anotaba en
+la RAM del RTC las interrupciones encendidas cuando la CPU 0 dejaba de latir; no
+quedó en el repo) no vio nada en esas caídas: durante el bucle de ticks la CPU 0
+tiene casi siempre el lock del kernel, y la CPU 1 también queda esperándolo. Lo
+único que alcanzó a anotar fue un tropiezo de 250 ms al desenchufar el cable,
+con `WIFI_BB` y `SPI2` encendidas.
+
+**Lo que apunta al hardware:** las dos caídas con un error de I2C del touch
+(`unexpected nack detected`) lo tuvieron **exactamente 16 s antes del reset**,
+o sea, en el instante en que se trabó. Dos periféricos que no tienen nada que
+ver (el touch y el systimer) fallando en el mismo momento es una perturbación
+eléctrica, no un bug: lo más probable, la alimentación con la batería en mal
+estado (o el USB del notebook al límite, cargándola). El 25-11-2026 se cayó 8
+veces por hora; otros días, una por día.
+
+**Lo que lo decidió:** se cae **cuando se lo manipula enchufado al USB del
+notebook**. Con un cargador de pared de 5 V / 2 A, haciendo lo mismo (tocarlo,
+moverlo, recorrer las herramientas), pasó más de 20 minutos sin un reinicio;
+en el notebook se caía cada ~4,5 minutos. Lo más probable es ruido de modo
+común del cargador del notebook, que llega por la masa del USB: al tocar el
+reloj, la mano cierra el camino, y es la misma perturbación que desordena un
+touch capacitivo (el NACK del CST816S) y, acá, el systimer. Mientras se lo use
+o se lo toque, va en un cargador de pared, no en el USB del notebook ni del PC.
+
 ## Memoria: 2 MB de PSRAM
 
 El chip es un **ESP32-S3R2**: trae 2 MB de PSRAM adentro (eFuse `PSRAM_CAP`,
@@ -888,6 +965,12 @@ nadie**, para un nodo retirado hace meses. Si alguna vez vuelve, que publique al
 bus de alertas como todos: de eso se trata que el bus sea agnóstico.
 
 ## Pendientes
+
+- **Los reinicios por el tick de la CPU 0** (ver *Los reinicios*). Con el
+  cargador de pared no pasan. Falta confirmar que es el cargador del notebook:
+  manipularlo en el USB del notebook con el notebook desenchufado (a batería).
+  Si ahí tampoco pasa, era el ruido del cargador. La batería del reloj sigue en
+  mal estado: su tensión se puede medir en el GPIO1 (divisor 200k/100k, ×3).
 
 - Probar el camino directo **con la casa caída**. Está probado de punta a punta
   con todo andando (28-10-2026: consultas, orden firmada, confirmación), y no
