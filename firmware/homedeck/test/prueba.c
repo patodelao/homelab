@@ -5,7 +5,6 @@
 #include "ha_texto.h"
 #include "lvgl_espera.h"
 #include "mqtt_hub.h"
-#include "rele_directo.h"
 
 /* --- el mundo falso: reloj, broker --- */
 static int64_t g_us = 1000000;           /* esp_timer: 1 s desde el arranque */
@@ -19,9 +18,6 @@ static struct { const char *f; mqtt_hub_cb_t cb; void *arg; } subs[MAXS]; static
 void mqtt_hub_subscribe(const char *f, mqtt_hub_cb_t cb, void *arg) { subs[nsubs].f=f; subs[nsubs].cb=cb; subs[nsubs++].arg=arg; }
 int mqtt_hub_publish(const char *t, const char *p, int q, bool r) { (void)q;(void)r; printf("    (publica %s = %s)\n", t, p); return 0; }
 bool mqtt_hub_connected(void) { return true; }
-void rele_directo_init(rele_directo_cb_t cb) { (void)cb; }
-void rele_directo_pedir(bool on) { (void)on; }
-bool rele_directo_vivo(void) { return false; }
 
 static void llega(const char *topic, const char *payload) {
     for (int i = 0; i < nsubs; i++) if (strcmp(subs[i].f, topic) == 0) {

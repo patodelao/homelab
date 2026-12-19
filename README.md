@@ -37,9 +37,9 @@ Tailscale, and the router has zero ports open.
 - **A focus timer with company.** Pick a work session on the HomeDeck: the
   mascot concentrates, non-urgent alerts wait, the desk strip turns blue, and a
   break follows on its own.
-- **Keeps working when parts fail.** The desk lamp answers the HomeDeck over
-  ESP-NOW even with the router or the broker down. The "all lights off" gesture
-  goes straight to MQTT, so it doesn't need Home Assistant.
+- **Keeps working when Home Assistant restarts.** The HomeDeck and the keypad
+  talk to the MQTT broker, not to HA, and the "all lights off" gesture goes
+  straight to MQTT.
 - **Watches itself.** The server publishes its own temperature, CPU and disk
   usage, and tapping a gauge on the HomeDeck shows its last 24 hours. Alerts reach the phone through ntfy. Configuration changes are checked
   in CI before they ship, and backups run every week to an external disk.
@@ -79,7 +79,6 @@ flowchart TB
   BR -->|BLE| LED
   MQ <--> LAMP
   MQ <--> PC
-  HD -.->|"ESP-NOW, no router"| LAMP
 ```
 
 **MQTT is the backbone.** Every device, bridge and agent talks to the broker,
@@ -93,7 +92,7 @@ security model are described in [`docs/arquitectura.md`](docs/arquitectura.md).
 | | What it is | Built with |
 |---|---|---|
 | [**HomeDeck**](firmware/homedeck/README.md) | Desk controller with a round touchscreen. It has one screen per area of the house, a mascot, and an HTTP server for OTA updates and remote testing | ESP32-S3, ESP-IDF 5.3, LVGL 8, C |
-| [**Lamp relay**](firmware/esp01_relay/README.md) | ESP-01S that switches the desk lamp, over MQTT and over a signed ESP-NOW link to the HomeDeck | ESP8266, PlatformIO/Arduino, C++ |
+| [**Lamp relay**](firmware/esp01_relay/README.md) | ESP-01S that switches the desk lamp, over MQTT | ESP8266, PlatformIO/Arduino, C++ |
 | [**Irrigation** *(in progress)*](firmware/riego/README.md) | NodeMCU that measures air and soil moisture and runs a small pump. The automatic watering runs on the board, so the plant keeps being watered if the network goes down. Firmware and host tests are written; the hardware is not assembled yet | ESP8266, PlatformIO/Arduino, C++ |
 | [**PC agent**](pc/README.md) | Presence through an MQTT Last Will, remote commands, a signed login permit, and an on-demand resource monitor that includes FPS | Python, ctypes on Win32 (PDH, DXGI, D3DKMT), RTSS shared memory |
 | [**MK-16 bridge**](servidor/teclado/README.md) | Connects a homemade 16-key keypad to the house. It also drives the two monitors over infrared | Python asyncio, USB serial or Bluetooth RFCOMM |
@@ -112,15 +111,6 @@ jump to any screen (`/abrir`) and update itself (`/update`). Every screenshot in
 this README came from those endpoints, and the same loop (build, OTA, capture,
 check) is how the UI gets verified.
 → [`firmware/homedeck`](firmware/homedeck/README.md#ver-y-tocar-la-pantalla-desde-la-computadora)
-
-**Two radio paths to the lamp.** Every command goes out over MQTT and over
-ESP-NOW at the same time. Commands say "on" or "off", never "toggle", so a
-duplicate is harmless. Frames are signed with HMAC-SHA256 and carry a session,
-a counter and a nonce, so a recorded command can't be replayed. Getting an
-ESP8266 and an ESP32-S3 to hear each other took some debugging: the HomeDeck has
-to transmit at 6 Mbps, because the relay, forced into 802.11g, can't hear
-802.11b frames.
-→ [`firmware/comun/rele_directo_trama.h`](firmware/comun/rele_directo_trama.h)
 
 **Presence without ping.** Windows' Fast Startup keeps the network card
 answering pings for minutes after shutdown, so a ping sensor took about 13
@@ -174,14 +164,6 @@ the HomeDeck's host tests on every push that touches them.
 - **One long swipe sent the HomeDeck "back" three times.** Deleting an LVGL
   screen resets the input device, so the same finger kept producing new
   gestures. The fix was to wait for the release.
-- **The relay's ESP-NOW replies reached the HomeDeck and were thrown away.**
-  Listening to the air in promiscuous mode showed why. The ESP8266 puts the
-  destination MAC where ESP-NOW expects `ff:ff:ff:ff:ff:ff`, and ESP-IDF 5
-  drops those frames. Now the relay replies by broadcast, and the signature
-  still says who each reply is for.
-- **Without a router, the ESP8266 scans all 13 channels** looking for it, and
-  ESP-NOW only works on a shared channel. Both devices now store the router's
-  channel and wait there.
 
 ## Mascots
 
@@ -205,8 +187,7 @@ homelab/
 ├── firmware/            Firmware for the devices
 │   ├── homedeck/        Desk controller: ESP32-S3, ESP-IDF, LVGL
 │   ├── esp01_relay/     Lamp relay: ESP-01S, PlatformIO
-│   ├── riego/           Irrigation node (in progress): ESP8266, PlatformIO
-│   └── comun/           ESP-NOW frame format shared by both
+│   └── riego/           Irrigation node (in progress): ESP8266, PlatformIO
 ├── servidor/            Everything that runs on the Mac mini
 │   ├── homeassistant/   Configuration, automations, dashboard
 │   ├── mosquitto/       Broker configuration and ACL

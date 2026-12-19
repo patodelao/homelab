@@ -23,8 +23,7 @@
  *     redondo.
  *
  * Cuatro secciones, por lo que tiene el reloj (28-10-2026): Pantalla,
- * Movimiento (el IMU), Conexiones (WiFi, broker y el camino directo a la
- * lampara) y Sistema (memoria, version, reinicio). Lo que se mira en vivo
+ * Movimiento (el IMU), Conexiones (WiFi, broker y la lampara) y Sistema (memoria, version, reinicio). Lo que se mira en vivo
  * -el movimiento contra el umbral, el mapa de enlaces, la memoria- se dibuja
  * con anillos, como el resto del reloj, y se actualiza solo mientras esta
  * abierto.
@@ -40,7 +39,6 @@
 #include "ui_rotacion.h"
 #include "ui_theme.h"
 #include "ha_service.h"
-#include "rele_directo.h"
 #include "wifi_manager.h"
 #include "mqtt_hub.h"
 #include "qmi8658.h"
@@ -917,24 +915,22 @@ static void page_sleep(lv_event_t *e)
  *
  * La pregunta que importa cuando algo no anda es DONDE se corto, y eso es un
  * dibujo, no una lista: el reloj y la lampara a los lados del router, el
- * servidor (el broker) arriba, y por debajo, rodeando al router, el camino
- * directo por ESP-NOW. Cada enlace va del color de su estado:
+ * servidor (el broker) arriba. Cada enlace va del color de su estado:
  *
  *   verde  anda          rojo  se corto
  *   ambar  conectando    gris  no se sabe (lo que esta detras de un corte)
  *
- * La lampara llega por dos lados, y el mapa lo muestra: con el router caido
- * el arco de abajo sigue verde. Se toca un nodo y abajo dice su detalle. */
+ * Se toca un nodo y abajo dice su detalle. */
 
 #define MAPA_Y      (-22)   /* fila del reloj, el router y la lampara */
-#define MAPA_DX       60    /* del router a cada lado; tambien el radio del arco */
+#define MAPA_DX       60    /* del router a cada lado */
 #define MAPA_S_Y    (-80)   /* el servidor */
 #define MAPA_NODO     32
 
 enum { N_RELOJ, N_ROUTER, N_SERVIDOR, N_LAMPARA, N_COUNT };
 
 static lv_obj_t *s_mapa_nodo[N_COUNT];
-static lv_obj_t *s_mapa_wifi, *s_mapa_broker, *s_mapa_lwifi, *s_mapa_directo;
+static lv_obj_t *s_mapa_wifi, *s_mapa_broker, *s_mapa_lwifi;
 static lv_obj_t *s_mapa_icono_l, *s_mapa_det;
 static int s_mapa_sel;
 /* lv_line guarda el puntero: los puntos tienen que sobrevivir a la funcion. */
@@ -946,8 +942,6 @@ static void mapa_pintar(void)
     bool broker = mqtt_hub_connected();
     ha_luz_state_t luz;
     ha_luz_get(HA_LUZ_LAMPARA, &luz);
-    rele_directo_resumen_t d;
-    rele_directo_resumen(&d);
 
     color_poner(s_mapa_wifi, LV_STYLE_LINE_COLOR, 0,
                 wifi ? UI_OK : wifi_manager_should_connect() ? UI_WARN : UI_ALERT);
@@ -956,8 +950,6 @@ static void mapa_pintar(void)
     /* Si la lampara esta en el WiFi se sabe por el broker: sin el, gris. */
     color_poner(s_mapa_lwifi, LV_STYLE_LINE_COLOR, 0,
                 !broker ? UI_DIM : luz.online ? UI_OK : UI_ALERT);
-    color_poner(s_mapa_directo, LV_STYLE_ARC_COLOR, LV_PART_MAIN,
-                !d.hay_clave ? UI_DIM : d.vivo ? UI_OK : UI_ALERT);
 
     /* La lampara, del color de su luz si esta prendida y el dato es de fiar. */
     bool prendida = luz.on && ha_luz_alcanzable(HA_LUZ_LAMPARA);
@@ -992,15 +984,14 @@ static void mapa_pintar(void)
         txt = broker ? "Broker conectado" : "Broker sin conexión";
         break;
     case N_LAMPARA:
-        if (!d.hay_clave) txt = "Sin camino directo";
-        else if (d.vivo)  snprintf(b, sizeof(b), "Directo: %d dBm", d.rssi);
-        else              txt = "Directo: no contesta";
+        if (!broker)         txt = "Sin broker: no se sabe";
+        else if (luz.online) txt = "Lámpara en línea";
+        else                 txt = "La lámpara no contesta";
         break;
     default:
         if (!wifi)            txt = wifi_manager_should_connect() ? "Buscando el Wi-Fi" : "Sin Wi-Fi";
         else if (!broker)     txt = "El broker no contesta";
-        else if (!luz.online) txt = d.vivo ? "Lámpara: solo directo" : "La lámpara no contesta";
-        else if (d.hay_clave && !d.vivo) txt = "En línea, sin directo";
+        else if (!luz.online) txt = "La lámpara no contesta";
         else                  txt = "Todo en línea";
         break;
     }
@@ -1071,16 +1062,6 @@ static void page_mapa(lv_event_t *e)
     lv_obj_t *p = page_create(NULL);
 
     /* Primero los enlaces, para que los nodos queden encima de las puntas. */
-    s_mapa_directo = lv_arc_create(p);
-    lv_obj_set_size(s_mapa_directo, 2 * MAPA_DX, 2 * MAPA_DX);
-    lv_obj_align(s_mapa_directo, LV_ALIGN_CENTER, 0, MAPA_Y);
-    lv_arc_set_rotation(s_mapa_directo, 0);
-    lv_arc_set_bg_angles(s_mapa_directo, 0, 180);     /* la mitad de abajo */
-    lv_obj_remove_style(s_mapa_directo, NULL, LV_PART_KNOB);
-    lv_obj_remove_style(s_mapa_directo, NULL, LV_PART_INDICATOR);
-    lv_obj_clear_flag(s_mapa_directo, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_arc_width(s_mapa_directo, 4, LV_PART_MAIN);
-
     s_mapa_wifi   = mapa_linea(p, 0, -MAPA_DX, MAPA_Y, 0, MAPA_Y);
     s_mapa_lwifi  = mapa_linea(p, 1, 0, MAPA_Y, MAPA_DX, MAPA_Y);
     s_mapa_broker = mapa_linea(p, 2, 0, MAPA_Y, 0, MAPA_S_Y);

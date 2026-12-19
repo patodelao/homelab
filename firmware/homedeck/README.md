@@ -36,7 +36,7 @@ URL entre comillas simples, porque `?` y `&` son especiales:
 | Versión, red y memoria | `curl.exe -s http://192.168.1.60/` (o abrirlo en el navegador) |
 | Una captura de la pantalla | `curl.exe -o pantalla.bmp 'http://192.168.1.60/captura?key=homedeck-ota'` |
 | Tocar la pantalla | `curl.exe -X POST 'http://192.168.1.60/toque?key=homedeck-ota&x=120&y=120'` |
-| El camino directo con la lámpara | `curl.exe -s http://192.168.1.60/directo` |
+| Memoria libre y por qué fue el último reinicio | `curl.exe -s http://192.168.1.60/salud` |
 | Lo que publica | `ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/homedeck/#` |
 
 Si no compila: `idf.py fullclean` cuando `build/` viene de otro equipo, y
@@ -104,52 +104,6 @@ Las **escenas** sí son de HA (son `script.*`), así que se piden publicando su
 nombre en `labo/escena/set`; la automatización `homedeck_escenas` lo traduce a
 `script.turn_on`. Así una escena se cambia en HA sin reflashear el reloj.
 
-## La lámpara sin router: el camino directo
-
-MQTT depende del router y del Mac mini. Para la lámpara del escritorio hay un
-**segundo camino**: el reloj le habla al relé ESP-01S directo por **ESP-NOW**, la
-radio del WiFi usada de aparato a aparato ([`rele_directo.c`](main/rele_directo.c)).
-Bluetooth no servía: el ESP8266 del relé no tiene, y las luces Tuya solo se
-manejan por WiFi, así que esto alcanza solo a la lámpara.
-
-- **Cada orden sale por los dos caminos a la vez.** Dice "encender" o
-  "apagar", nunca "cambiar", así que llegar dos veces no hace nada. El
-  "enviando" de Luces se cierra con la primera confirmación que llegue.
-- **Cada 15 s el reloj le pregunta al relé cómo está.** Si contestó en los
-  últimos 40 s, la lámpara cuenta como *alcanzable* (`ha_luz_alcanzable()`) y se
-  ve y se toca aunque el broker esté caído. Las demás luces, sin broker, dicen
-  "sin señal" como siempre.
-- **Firmado:** HMAC con `RELE_DIRECTO_CLAVE` de `secrets.h`, la misma
-  `directo_clave` del `secrets.ini` del relé. Sin la clave el camino queda
-  cerrado y la lámpara va solo por MQTT. El formato, y por qué una orden grabada
-  no se puede repetir, está en
-  [`../comun/rele_directo_trama.h`](../comun/rele_directo_trama.h).
-- **Sin router:** ESP-NOW necesita que los dos estén en el mismo canal. El reloj
-  guarda el canal del router en NVS (`cfg/canal`) y, mientras no está asociado,
-  manda en ese canal. El relé, sin red, se queda esperando en el mismo (ver su
-  README).
-- **La batería:** con el WiFi en modem-sleep el reloj casi nunca escucha. Se
-  despierta solo mientras espera una respuesta (unos cientos de ms cada 15 s).
-
-Lo que no salía solo, medido el 28-10-2026, está explicado en el README del relé:
-el reloj manda a **6 Mbps** porque el relé, en 11g, no oye 11b; y el relé
-contesta **por difusión** porque, de a uno, el ESP-IDF 5 descarta sus tramas.
-
-`GET http://192.168.1.60/directo` cuenta cómo anda: si el relé está vivo, la
-**señal** de la última respuesta (`rssi`; −90 dBm ya es el borde), el canal, lo
-enviado y lo respondido, la memoria libre y por qué fue el último reinicio.
-Con `?reafirmar=1` recorre el camino entero **sin cambiar la luz**: pregunta
-cómo está y le manda eso mismo como orden.
-
-Lo que dice si el camino anda es **`sin_respuesta`** (órdenes que no tuvieron
-respuesta a tiempo: tiene que estar en 0) y **`rtt_ms`**. **`tx_falla` alto es
-normal**: cuenta el acuse de radio (el ACK de 802.11) que el reloj no oyó, no
-las tramas perdidas. Al relé le llegan igual (lo dice su `recibidas` en
-`labo/sensor/rele/directo`), pero su ACK vuelve tan débil como sus respuestas,
-y el reloj no lo alcanza a oír. El 23-11-2026: 1099 `tx_falla`, 0 `sin_respuesta`,
-6 ms de `rtt_ms`, la respuesta a −94 dBm. Lo que sí vale la pena mirar es ese
-`rssi`: más abajo de −90 dBm, el camino depende de los reenvíos.
-
 ## Compilar
 
 Con ESP-IDF 5.3.2 en `~/esp/v5.3.2/esp-idf` (las herramientas quedan en
@@ -176,10 +130,9 @@ Si `build/` viene de otro equipo o de otro Python, `idf.py` se niega y pide
   Antes vivía solo en el equipo de desarrollo, y al reinstalar el PC con
   Windows (20-11-2026) se perdió: sin él no hay compilación ni OTA. El script lo
   rearmó con lo que el servidor ya sabía: `fleet` de `teclado.env`, la clave
-  del permiso de `permiso-pc.key` y el WiFi de este notebook. `RELE_DIRECTO_CLAVE`
-  no tenía copia: se generó una nueva, se puso aquí y en `esp01_relay/secrets.ini`
-  (que también se perdió y tiene su copia en `~/homelab/firmware/` del servidor)
-  y se flashearon los dos el 23-11-2026. Si se cambia, se cambia en ambos.
+  del permiso de `permiso-pc.key` y el WiFi de este notebook. El
+  `secrets.ini` del relé también se perdió y tiene su copia en
+  `~/homelab/firmware/` del servidor.
 
 ## IP fija: `192.168.1.60`
 
@@ -282,9 +235,9 @@ curl -X POST "http://192.168.1.60/toque?key=homedeck-ota&x=120&y=120"
 El reloj se reiniciaba solo, a veces cada pocos minutos: la pantalla se
 congelaba, volvía el "Buenos días" y la interfaz arrancaba sin girar (la red de
 seguridad de *Girar la interfaz*). El motivo que guarda el chip (`reinicio` en
-`GET /directo`) era casi siempre `6` (watchdog de tareas) y alguna vez `5`
-(watchdog de interrupciones). Con la consola serie conectada salieron **dos
-cosas distintas**.
+`GET /salud`, antes `/directo`) era casi siempre `6` (watchdog de tareas) y
+alguna vez `5` (watchdog de interrupciones). Con la consola serie conectada
+salieron **dos cosas distintas**.
 
 **1. La tarea de LVGL no dormía (arreglado).** Cada 5 s, `task_wdt` con `CPU 0:
 LVGL` y `CPU 1: IDLE1`, y la traza en `lvgl_task → vTaskDelay`. La tarea duerme
@@ -324,7 +277,8 @@ arranque.
 Lo que se descartó, con la consola conectada:
 
 - **El firmware**: pasa igual con el anterior (`f07f813`), con el nuevo, sin el
-  ping de 15 s del camino directo, y con el centinela de abajo.
+  ping de 15 s del camino directo (que ya no existe), y con el centinela de
+  abajo.
 - **La radio**: sin el ping, se cayó a los 105 s y a los 47 s.
 - **Memoria pisada**: alrededor de `s_handled_systicks` solo hay variables de
   FreeRTOS y newlib.
@@ -376,8 +330,6 @@ proveedor AP 3,3 V). Nadie la había prendido hasta el 28-10-2026; está en
   fábrica la interna libre bajó de 128 a 108 kB; quedaron en 8.
 - **Si la PSRAM no arranca**, el reloj sigue con la interna como antes
   (`SPIRAM_IGNORE_NOTFOUND`).
-- **No le hace nada al camino directo.** Se probó una imagen igual sin PSRAM, y
-  ESP-NOW se comportó igual (28-10-2026).
 
 `esp_chip_info()` no sirve para saber si hay PSRAM: en el S3 nunca marca
 `CHIP_FEATURE_EMB_PSRAM`. La página de estado lee el eFuse.
@@ -680,7 +632,7 @@ reloj. Lo que se mira en vivo se dibuja con anillos, como el resto del reloj:
 |---|---|
 | *Pantalla* | Brillo (arco), Apagar, Orientación (giroscopio, abajo), **Modo noche**: el switch y la franja en una sola página, con dos rodillos de horas que dan la vuelta, como la franja, que puede cruzar la medianoche. Antes eran dos listas de 24 filas. |
 | *Movimiento* | Al mover (switch) y **Sensibilidad, probándola**: el detector de `ui_power` corre en vivo, con la misma cuenta que despierta la pantalla apagada (`ui_power_mov_nivel`), y un anillo marca el movimiento contra el umbral de la sensibilidad elegida. El umbral es la raya de arriba. Se golpea el escritorio, se ve si alcanza, y se cambia ahí mismo. |
-| *Conexiones* | **Estado**, un mapa: el reloj y la lámpara a los lados del router, el servidor (broker) arriba, y abajo el camino directo por ESP-NOW, que rodea al router. Cada enlace sale verde, rojo, ámbar (conectando) o gris (no se sabe, porque está detrás de un corte). Al tocar un nodo se ve su detalle (IP, dBm en palabras, broker, dBm del directo). Después vienen Wi-Fi (con el SSID) y Redes. |
+| *Conexiones* | **Estado**, un mapa: el reloj y la lámpara a los lados del router, el servidor (broker) arriba. Cada enlace sale verde, rojo, ámbar (conectando) o gris (no se sabe, porque está detrás de un corte). Al tocar un nodo se ve su detalle (IP, dBm en palabras, broker, si la lámpara está en línea). Después vienen Wi-Fi (con el SSID) y Redes. |
 | *Sistema* | **Memoria**, en tres anillos: RAM interna, PSRAM y firmware contra su ranura. Cada uno se llena con lo usado, el centro dice lo que queda, y al tocarlo pasa al siguiente. Después **Información** (versión, ranura, encendido, por qué arrancó, IP, chip, ESP-IDF) y *Reiniciar*, con confirmación: en una lista que se recorre con el dedo, un toque de más no puede costar un reinicio. |
 
 **El modo noche y el sol** (desde el 22-11-2026). El reloj lee
@@ -971,9 +923,3 @@ bus de alertas como todos: de eso se trata que el bus sea agnóstico.
   manipularlo en el USB del notebook con el notebook desenchufado (a batería).
   Si ahí tampoco pasa, era el ruido del cargador. La batería del reloj sigue en
   mal estado: su tensión se puede medir en el GPIO1 (divisor 200k/100k, ×3).
-
-- Probar el camino directo **con la casa caída**. Está probado de punta a punta
-  con todo andando (28-10-2026: consultas, orden firmada, confirmación), y no
-  usa el broker. Falta verlo con el broker apagado (que Luces muestre la
-  lámpara y las demás "sin señal") y con el router apagado (que los dos se
-  queden esperando en el mismo canal).

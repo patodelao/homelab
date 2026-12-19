@@ -35,20 +35,6 @@ bool wifi_manager_is_connected(void);
  * pantalla de Estado las distingue. */
 bool wifi_manager_should_connect(void);
 
-/* Canal del router: el último en que se conectó, guardado en NVS (0 si nunca).
- * Lo usa el camino directo a la lámpara (rele_directo): ESP-NOW va por la radio
- * del WiFi, y el relé, sin router, espera al reloj en ese mismo canal. */
-int wifi_manager_canal(void);
-
-/* Deja la radio en el canal del router, para mandar por ESP-NOW. Asociado ya
- * está ahí; si no, la mueve, salvo en medio de un intento de conexión (ESP-IDF
- * no deja cambiar de canal mientras busca). Devuelve true si quedó en él. */
-bool wifi_manager_al_canal(void);
-
-/* true: la radio escucha siempre (sin modem-sleep), para no perder una
- * respuesta por ESP-NOW. false: vuelve al ahorro de siempre. */
-void wifi_manager_despierto(bool si);
-
 /* SSID configurado actualmente (copia a buf). */
 void wifi_manager_get_ssid(char *buf, size_t len);
 
