@@ -104,7 +104,11 @@ Las **escenas** sí son de HA (son `script.*`), así que se piden publicando su
 nombre en `labo/escena/set`; la automatización `homedeck_escenas` lo traduce a
 `script.turn_on`. Así una escena se cambia en HA sin reflashear el reloj.
 
-## La lámpara sin router: el camino directo
+## La lámpara sin router: el camino directo (experimental)
+
+> **Experimental, no confiable.** Este camino dio demasiados problemas para
+> contar con él: la lámpara se maneja por MQTT. Lo de abajo queda como
+> referencia de lo que se intentó.
 
 MQTT depende del router y del Mac mini. Para la lámpara del escritorio hay un
 **segundo camino**: el reloj le habla al relé ESP-01S directo por **ESP-NOW**, la

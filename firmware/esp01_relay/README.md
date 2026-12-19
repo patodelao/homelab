@@ -83,7 +83,11 @@ discovery en `homeassistant/…`. La IP del broker y la del nodo viven en
 | `labo/sensor/rele/directo` | → | JSON del camino directo: cuántas tramas le llegaron, cuántas con firma mala, cuántas contestó (ver abajo) |
 | `homeassistant/light/labo_rele/config` | → | discovery para HA (retenido) |
 
-## El camino directo con el HomeDeck (ESP-NOW)
+## El camino directo con el HomeDeck (ESP-NOW, experimental)
+
+> **Experimental, no confiable.** Este camino dio demasiados problemas para
+> contar con él: la lámpara se maneja por MQTT. Lo de abajo queda como
+> referencia de lo que se intentó.
 
 Además de MQTT, el nodo escucha al **HomeDeck directo**, por ESP-NOW: la misma
 radio del WiFi, pero de aparato a aparato, sin router ni broker. Si se cuelga el
