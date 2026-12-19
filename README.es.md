@@ -104,6 +104,7 @@ flujos y el modelo de seguridad están en
 | [**Puente del MK-16**](servidor/teclado/README.md) | Conecta un teclado casero de 16 teclas con la casa. También maneja los dos monitores por infrarrojo | Python asyncio, serie por USB o Bluetooth RFCOMM |
 | [**Puentes Tuya**](servidor/tuya/README.md) | Una ampolleta y un interruptor de pared, manejados en local sin la nube del fabricante | Python, tinytuya (protocolos 3.3 y 3.5) |
 | [**Puente de la tira LED**](servidor/led/led_ble.py) | Una tira LED BLE barata, convertida en una luz normal | Python, bleak |
+| [**Ampolleta solo-Bluetooth**](servidor/tuya_beacon/README.md) | Una ampolleta Smart Life sin WiFi, que no acepta conexiones. El servidor le manda los mismos anuncios BLE cifrados que manda la app | Python, HCI crudo, Tuya Beacon Mesh |
 | [**Home Assistant**](servidor/homeassistant/README.md) | Panel, automatizaciones, presencia por el WiFi del celular, escenas | YAML, plantillas Jinja, GitHub Actions |
 | [**Broker**](servidor/mosquitto/README.md) | Mosquitto, con un ACL que cierra solo los topics que pueden hacer daño de verdad | Mosquitto |
 | [**Servidor**](servidor/README.md) | Mac mini Late 2014 con Debian 13: unidades de systemd, SSH solo con clave, respaldos semanales, reconstrucción desde cero | Debian, Docker, systemd, Tailscale |
@@ -214,6 +215,7 @@ homelab/
 │   ├── homeassistant/   Configuración, automatizaciones, panel
 │   ├── mosquitto/       Configuración del broker y ACL
 │   ├── tuya/  led/      Puentes de luces: Tuya (local) y BLE
+│   ├── tuya_beacon/     Ampolleta Tuya solo-Bluetooth (anuncios BLE)
 │   ├── teclado/         Puente del teclado MK-16
 │   ├── push/  monitor/  logger/   Avisos al celular, salud del servidor, registro de sensores
 │   ├── obsidian/        CouchDB para sincronizar Obsidian por Tailscale

@@ -11,6 +11,7 @@
   interruptores o enchufes Tuya / Smart Life (Westinghouse, Nexxt y muchas marcas
   genericas son Tuya por dentro: si la app es Smart Life, sirve).
   NO sirve para: Philips Hue, IKEA (Zigbee) ni luces solo-Bluetooth.
+  (Las Smart Life solo-Bluetooth tienen su propio puente: servidor/tuya_beacon/README.md)
 
   Tiempo: ~5 minutos. Todo se hace en el servidor (Mac mini), entrando con:
 

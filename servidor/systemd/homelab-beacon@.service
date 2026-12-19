@@ -1,0 +1,22 @@
+[Unit]
+# Una instancia por ampolleta Tuya Beacon Mesh (solo Bluetooth, sin conexion).
+#   sudo systemctl enable --now homelab-beacon@luz_bt
+# Lee /home/macmini/homelab/tuya-beacon-luz_bt.env (lo arma importar_claves.py).
+Description=Home-lab puente MQTT->ampolleta Bluetooth (Tuya Beacon) %i
+After=bluetooth.service mosquitto.service network-online.target
+Wants=bluetooth.service
+
+[Service]
+EnvironmentFile=/home/macmini/homelab/tuya-beacon-%i.env
+WorkingDirectory=/home/macmini/homelab
+ExecStart=/home/macmini/venv/bin/python /home/macmini/homelab/tuya_beacon_luz.py
+Restart=always
+RestartSec=10
+# Emite por HCI crudo: necesita CAP_NET_RAW, y nada mas. No hace falta root.
+User=macmini
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
