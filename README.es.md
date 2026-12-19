@@ -233,6 +233,15 @@ Para el día a día, [`COMANDOS.md`](COMANDOS.md): los comandos para mirar y
 arreglar cada parte desde la terminal, por aparato y por síntoma. Cada README
 empieza, además, con los de su parte.
 
+## Usarlo en otra red
+
+El código tiene las direcciones reales de mi red: IPs `192.168.1.x` (el
+servidor, el HomeDeck, el relé) y algunas MAC (la tira LED, el teclado, el PC
+para Wake-on-LAN). Son direcciones de la red local, que no se alcanzan desde
+internet. Para correr alguna parte en otra casa, hay que cambiarlas por las de
+esa red: `grep -rn "192\.168\." .` las lista. Las claves nunca están en el
+repo; cada una tiene un archivo `.example` para copiar.
+
 ## En números
 
 Cerca de 11.600 líneas de C en el HomeDeck, 5.500 de Python, 900 de C++ en el
