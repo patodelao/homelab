@@ -39,6 +39,9 @@ tuya/tuya_switch.py|$H/tuya_switch.py|sudo systemctl restart homelab-tuya-switch
 tuya/nuevo_tuya.py|$H/nuevo_tuya.py|-
 tuya/refrescar_clave.py|$H/refrescar_clave.py|-
 led/led_ble.py|$H/led_ble.py|sudo systemctl restart homelab-led
+tuya_beacon/tuya_beacon_luz.py|$H/tuya_beacon_luz.py|sudo systemctl restart homelab-beacon@luz_bt
+tuya_beacon/beacon_p2.py|$H/beacon_p2.py|sudo systemctl restart homelab-beacon@luz_bt
+tuya_beacon/importar_claves.py|$H/importar_claves.py|-
 logger/mqtt_logger.py|$H/mqtt_logger.py|sudo systemctl restart homelab-logger
 monitor/pi_monitor.py|$H/pi_monitor.py|sudo systemctl restart homelab-monitor
 presencia/presencia_wifi.py|$H/presencia_wifi.py|sudo systemctl restart homelab-presencia

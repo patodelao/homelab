@@ -98,6 +98,7 @@ security model are described in [`docs/arquitectura.md`](docs/arquitectura.md).
 | [**MK-16 bridge**](servidor/teclado/README.md) | Connects a homemade 16-key keypad to the house. It also drives the two monitors over infrared | Python asyncio, USB serial or Bluetooth RFCOMM |
 | [**Tuya bridges**](servidor/tuya/README.md) | A smart bulb and a wall switch, controlled locally without the vendor's cloud | Python, tinytuya (protocols 3.3 and 3.5) |
 | [**LED strip bridge**](servidor/led/led_ble.py) | A cheap BLE LED strip, exposed as a normal light | Python, bleak |
+| [**Bluetooth-only bulb**](servidor/tuya_beacon/README.md) | A Smart Life bulb with no Wi-Fi, which never accepts a connection. The server sends it the same encrypted BLE advertisements the phone app does | Python, raw HCI, Tuya Beacon Mesh |
 | [**Home Assistant**](servidor/homeassistant/README.md) | Dashboard, automations, presence from the phone's Wi-Fi, scenes | YAML, Jinja templates, GitHub Actions |
 | [**Broker**](servidor/mosquitto/README.md) | Mosquitto, with an ACL that locks only the topics that can do real harm | Mosquitto |
 | [**Server**](servidor/README.md) | Mac mini Late 2014 on Debian 13: systemd units, key-only SSH, weekly backups, restore from scratch | Debian, Docker, systemd, Tailscale |
@@ -191,6 +192,7 @@ homelab/
 │   ├── homeassistant/   Configuration, automations, dashboard
 │   ├── mosquitto/       Broker configuration and ACL
 │   ├── tuya/  led/      Light bridges: Tuya (local) and BLE
+│   ├── tuya_beacon/     Bluetooth-only Tuya bulb (BLE advertisements)
 │   ├── teclado/         MK-16 keypad bridge
 │   ├── push/  monitor/  logger/   Alerts to the phone, server health, sensor log
 │   ├── obsidian/        CouchDB for Obsidian sync over Tailscale
