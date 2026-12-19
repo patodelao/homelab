@@ -11,18 +11,11 @@
 
 static const char *TAG = "mqtt_hub";
 
-/* Broker primario del home-lab: la Mosquitto de la Raspberry Pi (.100).
- *
- * Historia: por un tiempo el primario fue el nodo del refri (opendoor, .108),
- * con un broker embebido (Mongoose), para que la flota no dependiera de la Pi.
- * Se revirtió (2026-09) porque el refri resultó ser el punto único de falla —
- * con el refri caído, TODA la flota se queda sin broker — y porque el centro
- * del home-lab ahora es la Pi: ahí viven Home Assistant, el monitor, el puente
- * de la tira LED y el push. La Pi escucha en la LAN (conf.d/lan.conf).
- *
- * OJO: la Pi NO tiene reserva DHCP todavía, así que su IP se mueve (era .100,
- * hoy .99). Si un día la tool Sensores aparece vacía, lo primero a revisar es
- * si la Pi cambió de IP: `ping homelab.local` o mirarlo en el router. */
+/* Historia: el broker primario fue primero la Raspberry Pi y, por un tiempo,
+ * el nodo del refri (opendoor), con un broker embebido (Mongoose). Se volvio a
+ * un broker central (2026-09) porque el refri era el punto unico de falla: con
+ * el refri caido, TODA la flota se quedaba sin broker. Desde la migracion de
+ * septiembre de 2026 ese broker es la Mosquitto del Mac mini. */
 /* El servidor del home-lab. La IP esta FIJA en el propio Debian (no es una
  * reserva del router), asi que es estable; si algun dia se muda, hay que
  * recompilar este archivo. Sintoma de tenerla mal: el reloj conecta al WiFi

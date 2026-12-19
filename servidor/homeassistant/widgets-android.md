@@ -3,7 +3,7 @@
 Las luces en el celular, sin abrir la app de Home Assistant: un bloque de
 widgets en la pantalla de inicio y una página propia en la cortina. Armado el
 23-11-2026 en un Redmi Note 10 5G (Android 13, MIUI 14, Launcher POCO) con la
-app de HA 2026.10.1. Diseño: [`docs/superpowers/specs/2026-11-23-widgets-android-design.md`](../../docs/superpowers/specs/2026-11-23-widgets-android-design.md).
+app de HA 2026.10.1. Guía paso a paso: [`docs/guia-widgets-android.md`](../../docs/guia-widgets-android.md).
 
 ```
         Luces · 2 de 4                  ← widget de plantilla (4×1): el estado

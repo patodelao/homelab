@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-pi_monitor.py — La Pi se auto-monitorea publicando a MQTT como un nodo más.
+pi_monitor.py — El servidor se auto-monitorea publicando a MQTT como un nodo más.
 
 Sigue las convenciones de la flota (las mismas que usan el minitool y los ESP),
-así que la Pi aparece sola en las tools **Nodos** y **Sensores** del minitool,
+así que el servidor aparece solo en las tools **Nodos** y **Sensores** del minitool,
 sin nada de config extra allá:
 
     labo/nodo/pi/status     online / offline   [retain + LWT]

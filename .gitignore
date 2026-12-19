@@ -29,11 +29,11 @@ sdkconfig.old
 # Datos de la casa (red, MAC, pendientes): solo en local
 privado/
 
-# Datos de la casa (red, MAC, pendientes): solo en local
-privado/
-
 # Logs locales
 *.log
 
 # Claude Code: ajustes personales (permisos de este equipo)
 .claude/settings.local.json
+
+# Notas para Claude Code y planes de trabajo: solo en local
+/CLAUDE.md
