@@ -92,6 +92,12 @@ ampolleta no obedece.
   responde `status 0xc` (*Command Disallowed*). Por eso `beacon_p2.py` emite
   `ADV_NONCONN_IND` cada 100 ms, el mínimo que permite BT 4.0 para ese tipo. A
   la ampolleta le da lo mismo.
+- **Y tampoco deja volver a encender un anuncio que ya está andando** (otra vez
+  `0xc`). Una orden de varios bloques (prender + modo + brillo + temperatura)
+  fallaba desde el segundo bloque: el apagado, de un solo bloque, andaba, y el
+  blanco cálido no. Ahora se enciende una vez y después solo se cambian los
+  datos. tuya-beacon-linux tiene el mismo problema en `bright`, `temp` y
+  `color` con este adaptador.
 - **El anuncio tiene que empezar con `02 01 06`** (Flags), o la ampolleta lo
   ignora. Lo documenta tuya-beacon-linux.
 - **No hay que prender y apagar la ampolleta varias veces seguidas en la pared:**

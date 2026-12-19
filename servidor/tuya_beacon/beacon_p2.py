@@ -10,11 +10,17 @@ Las dos licencias estan en LICENCIAS.md, al lado.
 Va en un solo archivo, y no clonado, para que el servidor corra lo mismo que
 el repo y se despliegue con un scp, como el resto de los puentes.
 
-EL CAMBIO: los anuncios salen NO CONECTABLES (ADV_NONCONN_IND, tipo 0x03)
+LOS CAMBIOS (los dos por el Broadcom BT 4.0 del Mac, probados el 19-12-2026):
+
+1) Los anuncios salen NO CONECTABLES (ADV_NONCONN_IND, tipo 0x03)
 cada 100 ms. El original usa ADV_IND, y el Broadcom del Mac lo rechaza con
 "Command Disallowed" (status 0xc) mientras mantiene conectados la tira LED
 (LE) y el teclado MK-16 (clasico). La ampolleta no se conecta nunca, asi que
-le da lo mismo. Probado el 19-12-2026.
+le da lo mismo.
+
+2) Una orden de varios bloques (prender + modo + brillo) enciende el anuncio
+una sola vez y despues solo cambia los datos. Encenderlo de nuevo con el
+anuncio andando tambien da 0xc en este adaptador.
 
 Una orden P2 es un bloque de 26 bytes dentro de un anuncio BLE:
 
@@ -248,13 +254,18 @@ class Radio:
             self.command(0x06, bytes.fromhex("A000A0000301000000000000000700"))
             self.command(0x09, b"\0" * 32)
         try:
-            for ad in ads:
+            for i, ad in enumerate(ads):
                 if self.extended:
                     self.command(0x37, bytes([1, 3, 1, len(ad)]) + ad)
                     self.command(0x39, bytes.fromhex("010101000000"))
                 else:
                     self.command(0x08, bytes([len(ad)]) + ad.ljust(31, b"\0"))
-                    self.command(0x0A, b"\x01")
+                    # Se enciende UNA vez: los datos se pueden cambiar con el
+                    # anuncio andando. Volver a encenderlo da "Command
+                    # Disallowed" (0xc) en el Broadcom del Mac (BT 4.0); los
+                    # controladores BT 5 lo ignoran, por eso el original lo hace.
+                    if i == 0:
+                        self.command(0x0A, b"\x01")
                 time.sleep(hold)
         finally:
             self.stop_advertising()

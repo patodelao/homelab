@@ -153,6 +153,8 @@ def fundir(estado, cmd):
     """Suma una orden de HA al estado deseado (solo trae lo que cambia)."""
     if "state" in cmd:
         estado["state"] = "ON" if str(cmd["state"]).upper() == "ON" else "OFF"
+    elif any(k in cmd for k in ("brightness", "color", "color_temp")):
+        estado["state"] = "ON"   # pedir un color es pedir la luz prendida
     if "brightness" in cmd:
         estado["brightness"] = max(1, min(255, int(cmd["brightness"])))
     if isinstance(cmd.get("color"), dict) and "h" in cmd["color"]:

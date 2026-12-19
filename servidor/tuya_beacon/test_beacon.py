@@ -68,8 +68,30 @@ class DeHaADps(unittest.TestCase):
         e = self.base()
         luz.fundir(e, {"state": "ON", "color": {"h": 120, "s": 80}})
         self.assertEqual((e["color_mode"], e["hs"]), ("hs", [120.0, 80.0]))
+        e["state"] = "OFF"
         luz.fundir(e, {"color_temp": 999})
+        self.assertEqual(e["state"], "ON")
         self.assertEqual((e["color_mode"], e["color_temp"]), ("color_temp", 370))
+
+
+class RadioFalsa(p2.Radio):
+    def __init__(self):
+        super().__init__("hci0")
+        self.extended, self.ordenes = False, []
+
+    def command(self, ocf, payload=b"", allow_disabled=False):
+        self.ordenes.append(ocf)
+        return b""
+
+
+class Radio(unittest.TestCase):
+    def test_enciende_el_anuncio_una_vez(self):
+        r = RadioFalsa()
+        r.advertise([bytes(31)] * 3, hold=0)
+        enciende = [i for i, o in enumerate(r.ordenes) if o == 0x0A]
+        # apagar antes, encender una vez, apagar al final
+        self.assertEqual(len(enciende), 3)
+        self.assertEqual(r.ordenes.count(0x08), 3)
 
 
 if __name__ == "__main__":
