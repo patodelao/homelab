@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-led_test.py — prueba de control de la tira ELK-BLEDOM desde la Pi (bleak + led-ble).
+led_test.py — prueba de control de la tira ELK-BLEDOM desde el servidor (bleak + led-ble).
 
 Solo valida que podemos conectar y encender/apagar/colorear la tira. Si esto anda,
 después armamos el puente BLE<->MQTT para que HA la vea como una luz.

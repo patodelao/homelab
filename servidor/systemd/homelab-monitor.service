@@ -1,5 +1,5 @@
 [Unit]
-Description=Home-lab self-monitor (la Pi publica su estado a MQTT)
+Description=Home-lab self-monitor (el servidor publica su estado a MQTT)
 After=network-online.target mosquitto.service
 Wants=network-online.target
 

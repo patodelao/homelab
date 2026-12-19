@@ -9,8 +9,8 @@ filtra/pivota por sensor y por rango de fechas (de minutos a días) sin drama.
 
 Salida:  ~/homelab/logs/sensores-AAAA-MM-DD.csv   (uno por día)
 
-Solo necesita paho-mqtt (ya instalado en la Pi: python3-paho-mqtt). Puede correr
-en la Pi como servicio systemd (ver homelab-logger.service) o suelto en la PC
+Solo necesita paho-mqtt (ya instalado en el servidor: python3-paho-mqtt). Puede correr
+en el servidor como servicio systemd (ver homelab-logger.service) o suelto en la PC
 con:  python mqtt_logger.py
 """
 import csv
