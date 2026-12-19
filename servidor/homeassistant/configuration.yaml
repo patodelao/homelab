@@ -120,7 +120,8 @@ template:
         unique_id: labo_widget_luces
         icon: mdi:lightbulb-group
         state: >
-          {{ ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio', 'light.tira_led']
+          {{ ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio', 'light.tira_led',
+              'light.luz_bluetooth']
              | select('is_state', 'on') | list | count }}
         attributes:
           html: >
@@ -145,11 +146,13 @@ template:
                 <font color="#8C929A">✕ {{ nombre }}</font>
               {%- endif -%}
             {%- endmacro -%}
-            {%- set n = ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio', 'light.tira_led']
+            {%- set n = ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio', 'light.tira_led',
+                 'light.luz_bluetooth']
                  | select('is_state', 'on') | list | count -%}
-            <big><b>Luces</b></big> <font color="#D0D4DA">· {{ 'todo apagado' if n == 0 else n ~ ' de 4' }}</font><br>
+            <big><b>Luces</b></big> <font color="#D0D4DA">· {{ 'todo apagado' if n == 0 else n ~ ' de 5' }}</font><br>
             {{- luz('light.ampolleta', 'Living') }} &nbsp;&nbsp; {{ luz('light.luz_pieza', 'Pieza') }}<br>
-            {{- luz('light.lampara_escritorio', 'Lámpara') }} &nbsp;&nbsp; {{ luz('light.tira_led', 'Tira') }}
+            {{- luz('light.lampara_escritorio', 'Lámpara') }} &nbsp;&nbsp; {{ luz('light.tira_led', 'Tira') }}<br>
+            {{- luz('light.luz_bluetooth', 'Ampolleta BT') }}
   # --- El widget de sistema del celular -------------------------------------
   # Igual que el de luces: el widget de plantilla solo dice
   #   {{ state_attr('sensor.widget_sistema', 'html') }}
@@ -337,6 +340,11 @@ input_boolean:
   pieza_luz_automatica:
     name: Luz pieza automática
     icon: mdi:weather-sunset-down
+  # Lo prende la escena Buenas noches y lo apaga la salida del sol (o Peli y
+  # Trabajo). Mientras esta prendido, nada prende luces solo: ver scripts.yaml.
+  modo_noche:
+    name: Modo noche
+    icon: mdi:weather-night
 
 # Encender el PC de escritorio con un paquete magico (script.encender_pc).
 # Sin este bloque no existe la accion wake_on_lan.send_magic_packet.
