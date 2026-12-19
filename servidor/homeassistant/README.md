@@ -53,13 +53,13 @@ Tres vistas, con el formato de **secciones** de HA:
 
 - **Luces** — la primera, la que abre la app: hecha para el pulgar en el
   celular. Una línea de resumen (cuántas encendidas, cuáles, y cuáles sin red),
-  *Living* y *Tira* a lo ancho con brillo y colores favoritos (la ampolleta
-  además temperatura de color), *Pieza* y *Lámpara* como dos cuadrados grandes
+  *Living*, *Tira* y *Ampolleta BT* a lo ancho con brillo y colores
+  favoritos (las ampolletas además temperatura de color), *Pieza* y *Lámpara* como dos cuadrados grandes
   que se tocan enteros para prender y apagar, y abajo las tres escenas. En
   todas las luces, tocar prende o apaga y **mantener** abre el detalle. Solo
   tarjetas nativas (`tile`, `heading`, `markdown`): nada de HACS.
 - **Casa** — *Living* (ampolleta), *Pieza* (luz de techo, su *Encendido
-  automático* y tira LED), *Estado de la casa* (presencia, clima), *Escenas* y
+  automático*, tira LED y ampolleta Bluetooth), *Estado de la casa* (presencia, clima), *Escenas* y
   *PC escritorio* (un interruptor para prenderlo y apagarlo, *Sesión* para
   bloquearlo y desbloquearlo, y *Cancelar apagado*). Cada tarjeta trae el
   control directo: brillo, temperatura de color, encendido.

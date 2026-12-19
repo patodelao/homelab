@@ -67,6 +67,7 @@ DISCOVERY = {
     "schema": "json",
     "name": None,                  # hereda el del device (no duplica el id)
     "unique_id": "labo_%s" % SLUG,
+    "icon": "mdi:lightbulb-on-outline",
     "command_topic": T_SET,
     "state_topic": T_STATE,
     "availability_topic": T_AVAIL,
