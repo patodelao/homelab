@@ -78,47 +78,12 @@ static char s_pass[WIFI_PASS_MAX + 1] = WIFI_PASS_DEFAULT;
 static bool s_connected = false;      /* hay IP asignada */
 static bool s_should_connect = true;  /* intención del usuario: mantener conexión */
 static bool s_sntp_started = false;
-static bool s_buscando = false;       /* hay un esp_wifi_connect() en curso */
-static uint8_t s_canal = 0;           /* canal del router (NVS "canal"); 0 = nunca */
 
 bool wifi_manager_is_connected(void) { return s_connected; }
 
-int wifi_manager_canal(void) { return s_canal; }
-
-bool wifi_manager_al_canal(void)
-{
-    if (s_connected) return true;
-    if (s_buscando || !s_canal) return false;
-    return esp_wifi_set_channel(s_canal, WIFI_SECOND_CHAN_NONE) == ESP_OK;
-}
-
-void wifi_manager_despierto(bool si)
-{
-    /* MIN_MODEM es el ahorro de siempre: ver "Estabilidad con batería" en
-     * wifi_manager_init(). */
-    esp_wifi_set_ps(si ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM);
-}
-
 static void conectar(void)
 {
-    s_buscando = true;
     esp_wifi_connect();
-}
-
-/* Se guarda solo cuando cambia: el router lo cambia al reiniciar, a lo sumo. */
-static void recordar_canal(void)
-{
-    uint8_t prim;
-    wifi_second_chan_t sec;
-    if (esp_wifi_get_channel(&prim, &sec) != ESP_OK || prim == s_canal) return;
-    s_canal = prim;
-    nvs_handle_t nvs;
-    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs) == ESP_OK) {
-        nvs_set_u8(nvs, "canal", s_canal);
-        nvs_commit(nvs);
-        nvs_close(nvs);
-    }
-    ESP_LOGI(TAG, "Canal del router: %u", s_canal);
 }
 
 bool wifi_manager_should_connect(void) { return s_should_connect; }
@@ -160,8 +125,6 @@ static void load_credentials(void)
     if (nvs_get_u8(nvs, "autoconnect", &auto_conn) == ESP_OK) {
         s_should_connect = (auto_conn == 1);
     }
-
-    nvs_get_u8(nvs, "canal", &s_canal);
 
     nvs_close(nvs);
 }
@@ -310,7 +273,6 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
         if (s_should_connect) conectar();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         s_connected = false;
-        s_buscando = false;
         /* Solo reintentar si el usuario quiere seguir conectado, y con espera:
          * insistir sin pausa no acelera nada y deja la radio a full. */
         retry_schedule();
@@ -318,9 +280,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
         ip_event_got_ip_t *event = (ip_event_got_ip_t *)data;
         ESP_LOGI(TAG, "IP: " IPSTR, IP2STR(&event->ip_info.ip));
         s_connected = true;
-        s_buscando = false;
         retry_reset();
-        recordar_canal();
         start_sntp_once();
     }
 }

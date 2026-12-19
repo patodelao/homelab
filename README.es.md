@@ -39,9 +39,9 @@ afuera se entra por Tailscale, con cero puertos abiertos en el router.
 - **Un temporizador de foco con compañía.** Eliges un rato de trabajo en el
   HomeDeck: la mascota se concentra, los avisos que no urgen esperan, la tira
   del escritorio se pone azul y después viene sola una pausa.
-- **Sigue andando cuando algo falla.** La lámpara del escritorio le responde al
-  HomeDeck por ESP-NOW aunque estén caídos el router o el broker. El gesto de
-  "apagar todo" va directo por MQTT, así que no necesita a Home Assistant.
+- **Sigue andando si Home Assistant se reinicia.** El HomeDeck y el teclado
+  hablan con el broker MQTT, no con HA, y el gesto de "apagar todo" va directo
+  por MQTT.
 - **Se vigila sola.** El servidor publica su propia temperatura, CPU y disco,
   y tocar un aro en el HomeDeck muestra sus últimas 24 horas.
   Las alertas llegan al celular por ntfy. Los cambios de configuración se
@@ -83,7 +83,6 @@ flowchart TB
   BR -->|BLE| LED
   MQ <--> LAMP
   MQ <--> PC
-  HD -.->|"ESP-NOW, sin router"| LAMP
 ```
 
 **MQTT es la columna vertebral.** Todos los aparatos, puentes y agentes le
@@ -98,7 +97,7 @@ flujos y el modelo de seguridad están en
 | | Qué es | Con qué está hecho |
 |---|---|---|
 | [**HomeDeck**](firmware/homedeck/README.md) | Control de escritorio con pantalla táctil redonda. Tiene una pantalla por cada área de la casa, una mascota y un servidor HTTP para actualizarse por OTA y probarlo a distancia | ESP32-S3, ESP-IDF 5.3, LVGL 8, C |
-| [**Relé de la lámpara**](firmware/esp01_relay/README.md) | ESP-01S que prende la lámpara del escritorio, por MQTT y por un enlace ESP-NOW firmado con el HomeDeck | ESP8266, PlatformIO/Arduino, C++ |
+| [**Relé de la lámpara**](firmware/esp01_relay/README.md) | ESP-01S que prende la lámpara del escritorio, por MQTT | ESP8266, PlatformIO/Arduino, C++ |
 | [**Riego** *(en progreso)*](firmware/riego/README.md) | NodeMCU que mide la humedad del aire y de la tierra y maneja una bomba chica. El riego automático corre en la placa, así que la planta se sigue regando si se cae la red. El firmware y sus pruebas están escritos; falta armar el hardware | ESP8266, PlatformIO/Arduino, C++ |
 | [**Agente del PC**](pc/README.md) | Presencia con un Last Will de MQTT, órdenes a distancia, permiso firmado para entrar a la sesión, y un monitor de recursos a pedido que incluye los FPS | Python, ctypes sobre Win32 (PDH, DXGI, D3DKMT), memoria compartida de RTSS |
 | [**Puente del MK-16**](servidor/teclado/README.md) | Conecta un teclado casero de 16 teclas con la casa. También maneja los dos monitores por infrarrojo | Python asyncio, serie por USB o Bluetooth RFCOMM |
@@ -116,14 +115,6 @@ puede saltar a cualquier pantalla (`/abrir`) y actualizarse (`/update`). Todas
 las capturas de este README salieron de ahí, y ese mismo ciclo (compilar, OTA,
 capturar, revisar) es como se verifica la interfaz.
 → [`firmware/homedeck`](firmware/homedeck/README.md#ver-y-tocar-la-pantalla-desde-la-computadora)
-
-**Dos caminos de radio a la lámpara.** Cada orden sale por MQTT y por ESP-NOW a
-la vez. Las órdenes dicen "encender" o "apagar", nunca "cambiar", así que una
-repetida no hace nada. Las tramas van firmadas con HMAC-SHA256 y llevan sesión,
-contador y nonce, así que una orden grabada no se puede repetir. Que un ESP8266
-y un ESP32-S3 se oyeran costó: el HomeDeck tiene que transmitir a 6 Mbps,
-porque el relé, forzado a 802.11g, no oye las tramas 802.11b.
-→ [`firmware/comun/rele_directo_trama.h`](firmware/comun/rele_directo_trama.h)
 
 **Presencia sin ping.** El Inicio rápido de Windows deja la tarjeta de red
 respondiendo pings varios minutos después de apagar, así que un sensor de ping
@@ -177,14 +168,6 @@ Assistant con la misma imagen de contenedor que corre el servidor.
 - **Un deslizamiento largo hacía "volver" tres veces en el HomeDeck.** Borrar
   una pantalla de LVGL reinicia el dispositivo de entrada, así que el mismo dedo
   seguía generando gestos nuevos. Se arregló esperando a que se levante el dedo.
-- **Las respuestas ESP-NOW del relé llegaban al HomeDeck y se descartaban.**
-  Escuchar el aire en modo promiscuo mostró por qué. El ESP8266 pone la MAC de
-  destino donde ESP-NOW espera `ff:ff:ff:ff:ff:ff`, y ESP-IDF 5 descarta esas
-  tramas. Ahora el relé contesta por difusión, y la firma igual dice para quién
-  es cada respuesta.
-- **Sin router, el ESP8266 recorre los 13 canales buscándolo**, y ESP-NOW solo
-  funciona en un canal compartido. Los dos aparatos guardan el canal del router
-  y esperan ahí.
 
 ## Las mascotas
 
@@ -208,8 +191,7 @@ homelab/
 ├── firmware/            Firmware de los aparatos
 │   ├── homedeck/        Control de escritorio: ESP32-S3, ESP-IDF, LVGL
 │   ├── esp01_relay/     Relé de la lámpara: ESP-01S, PlatformIO
-│   ├── riego/           Nodo de riego (en progreso): ESP8266, PlatformIO
-│   └── comun/           Formato de las tramas ESP-NOW, compartido por los dos
+│   └── riego/           Nodo de riego (en progreso): ESP8266, PlatformIO
 ├── servidor/            Todo lo que corre en el Mac mini
 │   ├── homeassistant/   Configuración, automatizaciones, panel
 │   ├── mosquitto/       Configuración del broker y ACL

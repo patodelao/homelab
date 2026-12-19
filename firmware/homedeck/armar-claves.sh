@@ -20,8 +20,6 @@
 #   WIFI_*                 la red WiFi a la que esta conectado este notebook, si
 #                          NetworkManager la entrega. Es solo el respaldo: el
 #                          reloj usa la red guardada en su NVS.
-#   RELE_DIRECTO_CLAVE     no hay copia en ninguna parte: queda comentada y la
-#                          lampara va solo por MQTT. Ver firmware/esp01_relay.
 set -u
 cd "$(dirname "$0")" || exit 1
 SRV=${SRV:-homelab}
@@ -116,11 +114,6 @@ fi
     else
         echo "// #define PC_PERMISO_KEY \"64-caracteres-hex\"   /* permiso-pc.key invalida */"
     fi
-    echo
-    echo "/* Sin copia: la lampara va solo por MQTT. Para volver al camino directo,"
-    echo " * una clave nueva aca y la misma en esp01_relay/secrets.ini, y flashear los dos."
-    echo " * Despues: ./armar-claves.sh --subir */"
-    echo "// #define RELE_DIRECTO_CLAVE \"64-caracteres-hex\""
 } > "$LOCAL"
 
 # Lo que quedo, sin valores

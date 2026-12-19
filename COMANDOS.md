@@ -317,7 +317,6 @@ pio run -e rele_ota -t upload       # subir por WiFi (~11 s; la lámpara se apag
 
 ```powershell
 ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/rele/#     # ¿está en el broker?
-curl.exe -s http://192.168.1.60/directo                                # ¿el camino directo con el HomeDeck anda?
 ```
 
 ## El riego

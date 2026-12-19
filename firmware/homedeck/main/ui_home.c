@@ -54,8 +54,6 @@ static int s_recorrido;
  */
 static void apagar_todo(void)
 {
-    /* Sin broker igual se recorre: la lámpara puede estar al alcance por el
-     * camino directo. */
     int apagadas = 0;
     for (int i = 0; i < HA_LUZ_COUNT; i++) {
         ha_luz_state_t st;
@@ -165,8 +163,7 @@ static void pintar_anillo(void)
         if (!s_anillo[i]) continue;
         ha_luz_state_t st;
         /* Sin bus o sin el puente, lo que sabemos esta viejo: se apaga el arco
-         * en vez de mentir con el ultimo color conocido. La lampara se salva
-         * si contesta por el camino directo. */
+         * en vez de mentir con el ultimo color conocido. */
         uint32_t color = UI_CARD;
         bool on = false;
         if (ha_luz_alcanzable((ha_luz_t)i) && ha_luz_get((ha_luz_t)i, &st)) {

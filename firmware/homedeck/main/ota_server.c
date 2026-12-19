@@ -29,7 +29,6 @@
 #include "bsp.h"
 #include "mascota.h"
 #include "qmi8658.h"
-#include "rele_directo.h"
 #include "tool.h"
 #include "ui_home.h"
 #include "ui_menu.h"
@@ -190,27 +189,18 @@ static esp_err_t imu_post(httpd_req_t *req)
     return httpd_resp_sendstr(req, "ok\n");
 }
 
-/* GET /directo: cómo anda el camino directo a la lámpara (rele_directo.h), la
- * memoria que queda y por qué fue el último reinicio (esp_reset_reason_t).
- * Con ?reafirmar=1 lo recorre entero sin cambiar la luz: le pregunta al relé
- * cómo está y le manda eso mismo como orden. */
-static esp_err_t directo_get(httpd_req_t *req)
+/* GET /salud: la memoria que queda y por qué fue el último reinicio
+ * (esp_reset_reason_t). */
+static esp_err_t salud_get(httpd_req_t *req)
 {
-    char query[32], v[4];
-    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
-        httpd_query_key_value(query, "reafirmar", v, sizeof(v)) == ESP_OK) {
-        rele_directo_reafirmar();
-    }
-    char json[768];
+    char json[160];
     int n = snprintf(json, sizeof(json),
-                     "{\"heap\":%lu,\"heap_min\":%lu,\"psram\":%lu,\"reinicio\":%d,\"directo\":",
+                     "{\"heap\":%lu,\"heap_min\":%lu,\"psram\":%lu,\"reinicio\":%d}\n",
                      (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                      (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
                      (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
                      (int)esp_reset_reason());
-    n += rele_directo_diagnostico(json + n, sizeof(json) - n);
-    if (n > (int)sizeof(json) - 3) n = sizeof(json) - 3;
-    n += snprintf(json + n, sizeof(json) - n, "}\n");
+    if (n > (int)sizeof(json) - 1) n = sizeof(json) - 1;
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, json, n);
 }
@@ -480,7 +470,7 @@ void ota_server_start(void)
     httpd_uri_t raiz = { .uri = "/", .method = HTTP_GET, .handler = raiz_get };
     httpd_uri_t upd  = { .uri = "/update", .method = HTTP_POST, .handler = update_post };
     httpd_uri_t imu  = { .uri = "/imu", .method = HTTP_GET, .handler = imu_get };
-    httpd_uri_t dir  = { .uri = "/directo", .method = HTTP_GET, .handler = directo_get };
+    httpd_uri_t sal  = { .uri = "/salud", .method = HTTP_GET, .handler = salud_get };
     httpd_uri_t cap  = { .uri = "/captura", .method = HTTP_GET, .handler = captura_get };
     httpd_uri_t toq  = { .uri = "/toque", .method = HTTP_POST, .handler = toque_post };
     httpd_uri_t abr  = { .uri = "/abrir", .method = HTTP_POST, .handler = abrir_post };
@@ -489,7 +479,7 @@ void ota_server_start(void)
     httpd_register_uri_handler(s_server, &raiz);
     httpd_register_uri_handler(s_server, &upd);
     httpd_register_uri_handler(s_server, &imu);
-    httpd_register_uri_handler(s_server, &dir);
+    httpd_register_uri_handler(s_server, &sal);
     httpd_register_uri_handler(s_server, &cap);
     httpd_register_uri_handler(s_server, &toq);
     httpd_register_uri_handler(s_server, &abr);
