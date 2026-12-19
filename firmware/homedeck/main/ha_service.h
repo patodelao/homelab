@@ -68,10 +68,7 @@ bool ha_luz_tiene_temperatura(ha_luz_t luz);
 bool ha_luz_get(ha_luz_t luz, ha_luz_state_t *out);
 
 /* true si una orden a esa luz puede llegar, y por lo tanto su estado es de
- * fiar: hay broker y su puente está en línea, o -solo la lámpara- el relé
- * contesta por el camino directo (rele_directo.h), aunque no haya ni router
- * ni broker. La UI la usa en vez de mirar el bus: sin ella, con el broker
- * caído la lámpara figuraba "sin señal" aunque se pudiera manejar. */
+ * fiar: hay broker y su puente está en línea. */
 bool ha_luz_alcanzable(ha_luz_t luz);
 
 /* Comandos. Son "dispara y olvida": el estado real vuelve por MQTT cuando el

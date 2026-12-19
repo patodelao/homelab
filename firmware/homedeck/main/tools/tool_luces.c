@@ -241,8 +241,7 @@ static void pintar_baldosa(ha_luz_t luz)
     char buf[24];
 
     if (!alcanzable) {
-        /* Sin bus o sin el puente (y la lámpara, tampoco por el camino
-         * directo), lo que sabemos está viejo: como el arco del reposo, se
+        /* Sin bus o sin el puente, lo que sabemos está viejo: como el arco del reposo, se
          * apaga en vez de mentir con el último estado conocido. */
         snprintf(buf, sizeof(buf), "sin señal");
         nombre = linea = UI_DIM;

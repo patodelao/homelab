@@ -97,7 +97,7 @@ flujos y el modelo de seguridad están en
 | | Qué es | Con qué está hecho |
 |---|---|---|
 | [**HomeDeck**](firmware/homedeck/README.md) | Control de escritorio con pantalla táctil redonda. Tiene una pantalla por cada área de la casa, una mascota y un servidor HTTP para actualizarse por OTA y probarlo a distancia | ESP32-S3, ESP-IDF 5.3, LVGL 8, C |
-| [**Relé de la lámpara**](firmware/esp01_relay/README.md) | ESP-01S que prende la lámpara del escritorio, por MQTT (más un enlace ESP-NOW experimental con el HomeDeck, ver abajo) | ESP8266, PlatformIO/Arduino, C++ |
+| [**Relé de la lámpara**](firmware/esp01_relay/README.md) | ESP-01S que prende la lámpara del escritorio, por MQTT | ESP8266, PlatformIO/Arduino, C++ |
 | [**Riego** *(en progreso)*](firmware/riego/README.md) | NodeMCU que mide la humedad del aire y de la tierra y maneja una bomba chica. El riego automático corre en la placa, así que la planta se sigue regando si se cae la red. El firmware y sus pruebas están escritos; falta armar el hardware | ESP8266, PlatformIO/Arduino, C++ |
 | [**Agente del PC**](pc/README.md) | Presencia con un Last Will de MQTT, órdenes a distancia, permiso firmado para entrar a la sesión, y un monitor de recursos a pedido que incluye los FPS | Python, ctypes sobre Win32 (PDH, DXGI, D3DKMT), memoria compartida de RTSS |
 | [**Puente del MK-16**](servidor/teclado/README.md) | Conecta un teclado casero de 16 teclas con la casa. También maneja los dos monitores por infrarrojo | Python asyncio, serie por USB o Bluetooth RFCOMM |
@@ -115,15 +115,6 @@ puede saltar a cualquier pantalla (`/abrir`) y actualizarse (`/update`). Todas
 las capturas de este README salieron de ahí, y ese mismo ciclo (compilar, OTA,
 capturar, revisar) es como se verifica la interfaz.
 → [`firmware/homedeck`](firmware/homedeck/README.md#ver-y-tocar-la-pantalla-desde-la-computadora)
-
-**Un segundo camino a la lámpara, experimental (no confiable).** Probé un
-enlace directo por ESP-NOW entre el HomeDeck y el relé, para que la lámpara se
-pudiera manejar aunque cayeran el router o el broker. Las tramas van firmadas
-con HMAC-SHA256 y llevan sesión, contador y nonce. En la práctica el enlace
-entre el ESP32-S3 y el ESP8266 dio demasiados problemas para contar con él, así
-que la lámpara se maneja por MQTT y este camino no es una función que funcione.
-El código y las notas de lo que falló quedan como referencia.
-→ [`firmware/comun/rele_directo_trama.h`](firmware/comun/rele_directo_trama.h)
 
 **Presencia sin ping.** El Inicio rápido de Windows deja la tarjeta de red
 respondiendo pings varios minutos después de apagar, así que un sensor de ping
@@ -177,15 +168,6 @@ Assistant con la misma imagen de contenedor que corre el servidor.
 - **Un deslizamiento largo hacía "volver" tres veces en el HomeDeck.** Borrar
   una pantalla de LVGL reinicia el dispositivo de entrada, así que el mismo dedo
   seguía generando gestos nuevos. Se arregló esperando a que se levante el dedo.
-- **Las respuestas ESP-NOW del relé llegaban al HomeDeck y se descartaban**
-  (en el camino directo experimental).
-  Escuchar el aire en modo promiscuo mostró por qué. El ESP8266 pone la MAC de
-  destino donde ESP-NOW espera `ff:ff:ff:ff:ff:ff`, y ESP-IDF 5 descarta esas
-  tramas. Ahora el relé contesta por difusión, y la firma igual dice para quién
-  es cada respuesta.
-- **Sin router, el ESP8266 recorre los 13 canales buscándolo**, y ESP-NOW solo
-  funciona en un canal compartido. Los dos aparatos guardan el canal del router
-  y esperan ahí.
 
 ## Las mascotas
 
@@ -209,8 +191,7 @@ homelab/
 ├── firmware/            Firmware de los aparatos
 │   ├── homedeck/        Control de escritorio: ESP32-S3, ESP-IDF, LVGL
 │   ├── esp01_relay/     Relé de la lámpara: ESP-01S, PlatformIO
-│   ├── riego/           Nodo de riego (en progreso): ESP8266, PlatformIO
-│   └── comun/           Formato de las tramas ESP-NOW (camino directo experimental)
+│   └── riego/           Nodo de riego (en progreso): ESP8266, PlatformIO
 ├── servidor/            Todo lo que corre en el Mac mini
 │   ├── homeassistant/   Configuración, automatizaciones, panel
 │   ├── mosquitto/       Configuración del broker y ACL

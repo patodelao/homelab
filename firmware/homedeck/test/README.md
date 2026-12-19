@@ -37,8 +37,7 @@ lo corre en cada push que toque el firmware.
 
 - `prueba.c`: los casos, y el mundo falso que necesita `ha_service.c`: el
   reloj (`esp_timer_get_time` y `time`, que se cambia por `fake_time` con
-  `-Dtime=fake_time`), el broker (`mqtt_hub_*`) y el camino directo
-  (`rele_directo_*`).
+  `-Dtime=fake_time`) y el broker (`mqtt_hub_*`).
 - `falsos/`: encabezados de ESP-IDF reducidos a lo que usa `ha_service.c`
   (`esp_log.h`, `esp_timer.h`, FreeRTOS y mbedtls).
 - `Makefile`: copia `ha_service.c` a `build/` y lo compila ahí, junto a un

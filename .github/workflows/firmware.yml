@@ -11,9 +11,7 @@
 # Lo que NO prueba: que el binario ande en la placa. Las pruebas de host cubren
 # el parseo de ha_service.c; el resto es probarlo en el escritorio.
 #
-# firmware/comun entra en los filtros porque lo compilan los dos: un cambio en
-# la trama del camino directo puede romper a cualquiera. Los tres jobs corren
-# siempre juntos; partirlos por carpeta ahorraría minutos y costaría un
+# Los tres jobs corren siempre juntos; partirlos por carpeta ahorraría minutos y costaría un
 # workflow más difícil de leer.
 name: Firmware
 
@@ -23,7 +21,6 @@ on:
       - 'firmware/homedeck/**'
       - 'firmware/esp01_relay/**'
       - 'firmware/riego/**'
-      - 'firmware/comun/**'
       - '!firmware/**.md'
       - '.github/workflows/firmware.yml'
   pull_request:
@@ -31,7 +28,6 @@ on:
       - 'firmware/homedeck/**'
       - 'firmware/esp01_relay/**'
       - 'firmware/riego/**'
-      - 'firmware/comun/**'
       - '!firmware/**.md'
   workflow_dispatch:
 

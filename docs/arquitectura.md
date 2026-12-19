@@ -12,7 +12,7 @@ está cerrado y por qué. El detalle de cada pieza está en su propio README.
 | Ampolleta A60 Westinghouse | living | WiFi, Tuya local (v3.5) | `light.ampolleta` | [`servidor/tuya/`](../servidor/tuya) |
 | Interruptor de la luz de arriba | pieza | WiFi, Tuya local (v3.3) | `light.luz_pieza` | [`servidor/tuya/`](../servidor/tuya) |
 | Tira LED ELK-BLEDOM | escritorio | Bluetooth desde el servidor | `light.tira_led` | [`servidor/led/`](../servidor/led) |
-| Lámpara de escritorio (relé ESP-01S) | escritorio | WiFi, MQTT, y ESP-NOW directo con el HomeDeck | `light.lampara_escritorio` | [`firmware/esp01_relay/`](../firmware/esp01_relay) |
+| Lámpara de escritorio (relé ESP-01S) | escritorio | WiFi, MQTT | `light.lampara_escritorio` | [`firmware/esp01_relay/`](../firmware/esp01_relay) |
 | **HomeDeck** (control de escritorio) | escritorio | WiFi, MQTT | nodo `homedeck` | [`firmware/homedeck/`](../firmware/homedeck) |
 | **MK-16** (teclado de 16 teclas) | escritorio | USB o Bluetooth clásico, al servidor | dispositivo `MK-16` | [`servidor/teclado/`](../servidor/teclado) |
 | PC de escritorio | escritorio | MQTT, desde `pc_agente.py` | `binary_sensor.pc_escritorio` | [`pc/`](../pc) |
@@ -74,10 +74,7 @@ sequenceDiagram
   Note over HD: confirmada. Si en 3 s no hay eco, "no llegó"
 ```
 
-La orden no se da por hecha hasta que el estado **real** vuelve del puente. La
-lámpara del escritorio tiene además un segundo camino, sin router ni broker:
-el HomeDeck le habla al relé por ESP-NOW con tramas firmadas
-([`firmware/comun/rele_directo_trama.h`](../firmware/comun/rele_directo_trama.h)).
+La orden no se da por hecha hasta que el estado **real** vuelve del puente.
 
 ### Encender el PC y entrar a su sesión
 
@@ -142,7 +139,6 @@ Lo que sí está cerrado:
 |---|---|
 | Apagar un PC | pide credenciales MQTT ([`servidor/mosquitto/`](../servidor/mosquitto/README.md)) |
 | Entrar a la sesión del PC | un permiso firmado con HMAC-SHA256, de un solo uso y que vence a los 3 minutos |
-| La lámpara por ESP-NOW | tramas firmadas, con sesión, contador y nonce contra la repetición |
 | Entrar al servidor | SSH solo con clave, sin root, sin contraseña |
 | Entrar a HA | baneo de la IP a los 5 intentos fallidos |
 | Llegar de afuera | Tailscale; **cero puertos abiertos en el router** |

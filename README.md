@@ -92,7 +92,7 @@ security model are described in [`docs/arquitectura.md`](docs/arquitectura.md).
 | | What it is | Built with |
 |---|---|---|
 | [**HomeDeck**](firmware/homedeck/README.md) | Desk controller with a round touchscreen. It has one screen per area of the house, a mascot, and an HTTP server for OTA updates and remote testing | ESP32-S3, ESP-IDF 5.3, LVGL 8, C |
-| [**Lamp relay**](firmware/esp01_relay/README.md) | ESP-01S that switches the desk lamp, over MQTT (plus an experimental ESP-NOW link to the HomeDeck, see below) | ESP8266, PlatformIO/Arduino, C++ |
+| [**Lamp relay**](firmware/esp01_relay/README.md) | ESP-01S that switches the desk lamp, over MQTT | ESP8266, PlatformIO/Arduino, C++ |
 | [**Irrigation** *(in progress)*](firmware/riego/README.md) | NodeMCU that measures air and soil moisture and runs a small pump. The automatic watering runs on the board, so the plant keeps being watered if the network goes down. Firmware and host tests are written; the hardware is not assembled yet | ESP8266, PlatformIO/Arduino, C++ |
 | [**PC agent**](pc/README.md) | Presence through an MQTT Last Will, remote commands, a signed login permit, and an on-demand resource monitor that includes FPS | Python, ctypes on Win32 (PDH, DXGI, D3DKMT), RTSS shared memory |
 | [**MK-16 bridge**](servidor/teclado/README.md) | Connects a homemade 16-key keypad to the house. It also drives the two monitors over infrared | Python asyncio, USB serial or Bluetooth RFCOMM |
@@ -110,15 +110,6 @@ jump to any screen (`/abrir`) and update itself (`/update`). Every screenshot in
 this README came from those endpoints, and the same loop (build, OTA, capture,
 check) is how the UI gets verified.
 → [`firmware/homedeck`](firmware/homedeck/README.md#ver-y-tocar-la-pantalla-desde-la-computadora)
-
-**An experimental second path to the lamp (not reliable).** I tried a direct
-ESP-NOW link between the HomeDeck and the lamp relay, so the lamp could still be
-switched with the router or the broker down. Frames are signed with HMAC-SHA256
-and carry a session, a counter and a nonce. In practice the link between the
-ESP32-S3 and the ESP8266 gave too many problems to count on, so the lamp is
-controlled over MQTT and this path is not a working feature. The code and the
-notes on what went wrong are kept for reference.
-→ [`firmware/comun/rele_directo_trama.h`](firmware/comun/rele_directo_trama.h)
 
 **Presence without ping.** Windows' Fast Startup keeps the network card
 answering pings for minutes after shutdown, so a ping sensor took about 13
@@ -172,15 +163,6 @@ the HomeDeck's host tests on every push that touches them.
 - **One long swipe sent the HomeDeck "back" three times.** Deleting an LVGL
   screen resets the input device, so the same finger kept producing new
   gestures. The fix was to wait for the release.
-- **The relay's ESP-NOW replies reached the HomeDeck and were thrown away**
-  (from the experimental direct path).
-  Listening to the air in promiscuous mode showed why. The ESP8266 puts the
-  destination MAC where ESP-NOW expects `ff:ff:ff:ff:ff:ff`, and ESP-IDF 5
-  drops those frames. Now the relay replies by broadcast, and the signature
-  still says who each reply is for.
-- **Without a router, the ESP8266 scans all 13 channels** looking for it, and
-  ESP-NOW only works on a shared channel. Both devices now store the router's
-  channel and wait there.
 
 ## Mascots
 
@@ -204,8 +186,7 @@ homelab/
 ├── firmware/            Firmware for the devices
 │   ├── homedeck/        Desk controller: ESP32-S3, ESP-IDF, LVGL
 │   ├── esp01_relay/     Lamp relay: ESP-01S, PlatformIO
-│   ├── riego/           Irrigation node (in progress): ESP8266, PlatformIO
-│   └── comun/           ESP-NOW frame format (experimental direct path)
+│   └── riego/           Irrigation node (in progress): ESP8266, PlatformIO
 ├── servidor/            Everything that runs on the Mac mini
 │   ├── homeassistant/   Configuration, automations, dashboard
 │   ├── mosquitto/       Broker configuration and ACL
