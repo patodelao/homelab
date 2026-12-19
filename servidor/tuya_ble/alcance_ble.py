@@ -29,6 +29,9 @@ from bleak import BleakClient, BleakScanner
 
 TUYA_FABRICANTE = 0x07D0
 TUYA_SERVICIOS = ("0000a201", "0000fd50")
+# Bluetooth mesh (SIG): muchas ampolletas "solo-BT" de Smart Life son mesh y no
+# usan el protocolo Tuya BLE punto a punto. 1827 = sin provisionar, 1828 = proxy.
+MESH_SERVICIOS = {"00001827": "mesh-sin-provisionar", "00001828": "mesh-proxy"}
 # Caracteristicas del protocolo Tuya BLE (las usa el puente que viene despues).
 CHAR_NOTIFY = "00002b10-0000-1000-8000-00805f9b34fb"
 CHAR_WRITE = "00002b11-0000-1000-8000-00805f9b34fb"
@@ -39,6 +42,15 @@ def es_tuya(adv):
         return True
     uuids = list(adv.service_uuids) + list(adv.service_data)
     return any(u.lower().startswith(TUYA_SERVICIOS) for u in uuids)
+
+
+def tipo_mesh(adv):
+    uuids = list(adv.service_uuids) + list(adv.service_data)
+    for u in uuids:
+        t = MESH_SERVICIOS.get(u.lower()[:8])
+        if t:
+            return t
+    return None
 
 
 def veredicto(rssi):
@@ -58,12 +70,17 @@ async def escuchar(segundos, mac, todos):
     def cb(dev, adv):
         if mac and dev.address.upper() != mac:
             return
-        tuya = es_tuya(adv)
+        tuya = es_tuya(adv) or bool(tipo_mesh(adv))
         if not (tuya or todos or mac):
             return
-        d = vistos.setdefault(dev.address, {"nombre": None, "tuya": tuya, "rssi": []})
+        d = vistos.setdefault(dev.address, {"nombre": None, "tuya": tuya, "rssi": [],
+                                            "fab": set(), "uuids": set(), "mesh": None})
         d["nombre"] = adv.local_name or d["nombre"]
         d["tuya"] = d["tuya"] or tuya
+        d["mesh"] = d["mesh"] or tipo_mesh(adv)
+        d["fab"].update(f"0x{k:04X}" for k in adv.manufacturer_data)
+        d["uuids"].update(u[4:8] if u.endswith("-0000-1000-8000-00805f9b34fb") else u
+                          for u in list(adv.service_uuids) + list(adv.service_data))
         d["rssi"].append(adv.rssi)
 
     print(f"escuchando {segundos} s...")
@@ -82,6 +99,15 @@ async def escuchar(segundos, mac, todos):
         med = round(statistics.median(r))
         print(f"{addr:17}  {(d['nombre'] or '-')[:18]:18} {'si' if d['tuya'] else 'no':4}  "
               f"{len(r):8}  {min(r):4} / {med:4} / {max(r):4}   {veredicto(med)}")
+        extra = []
+        if d["mesh"]:
+            extra.append(f"MESH ({d['mesh']})")
+        if d["fab"]:
+            extra.append("fabricante " + ",".join(sorted(d["fab"])))
+        if d["uuids"]:
+            extra.append("servicios " + ",".join(sorted(d["uuids"])))
+        if extra:
+            print(f"{'':19}{' · '.join(extra)}")
     print(f"\n(un anuncio cada ~{segundos / max(len(filas[0][1]['rssi']), 1):.1f} s "
           f"del mas fuerte; menos anuncios de lo normal tambien es senal de borde)")
 
