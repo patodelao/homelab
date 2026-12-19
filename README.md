@@ -227,6 +227,15 @@ scratch. A good place to start is [`docs/arquitectura.md`](docs/arquitectura.md)
 For day-to-day operation, [`COMANDOS.md`](COMANDOS.md) collects the commands to
 check and fix every part from a terminal, by device and by symptom.
 
+## Using it on your own network
+
+The code keeps the real addresses of my home network: `192.168.1.x` IPs (the
+server, the HomeDeck, the relay) and a few device MACs (the LED strip, the
+keypad, the PC for Wake-on-LAN). They are private LAN addresses, not reachable
+from the internet. To run any part elsewhere, change them to match your network:
+`grep -rn "192\.168\." .` lists them. Passwords and keys are never in the repo;
+each one has a `.example` file to copy.
+
 ## By the numbers
 
 About 11,600 lines of C in the HomeDeck, 5,500 of Python, 900 of C++ in the
