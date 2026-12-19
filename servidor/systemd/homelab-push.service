@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 User=macmini
 # Credenciales y topic NO van en git: se leen de un archivo de entorno que creás
-# en la Pi (ver push.env.example). Copiá push.env.example a /home/macmini/homelab/push.env
+# en el servidor (ver push.env.example). Copiá push.env.example a /home/macmini/homelab/push.env
 # y completá tus valores.
 EnvironmentFile=/home/macmini/homelab/push.env
 # Sin esto Python guarda los print en un buffer bajo systemd y el journal queda

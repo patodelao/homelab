@@ -1,5 +1,8 @@
 # riego — la planta, medida y regada desde HA
 
+> **En progreso.** El firmware y las pruebas de la lógica están escritos y pasan
+> en el CI; el hardware (sensores y bomba) todavía no está armado.
+
 El NodeMCU ESP8266 con tres cosas:
 
 - un **DHT22** para la temperatura y la humedad del aire,

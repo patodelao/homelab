@@ -1,5 +1,10 @@
 # homelab
 
+[![Firmware](https://github.com/patodelao/homelab/actions/workflows/firmware.yml/badge.svg)](https://github.com/patodelao/homelab/actions/workflows/firmware.yml)
+[![Home Assistant](https://github.com/patodelao/homelab/actions/workflows/homeassistant.yml/badge.svg)](https://github.com/patodelao/homelab/actions/workflows/homeassistant.yml)
+[![Scripts](https://github.com/patodelao/homelab/actions/workflows/scripts.yml/badge.svg)](https://github.com/patodelao/homelab/actions/workflows/scripts.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Una casa inteligente sin nube, hecha de punta a punta.** Abarca firmware propio
 para ESP32, un control de escritorio con pantalla táctil redonda, puentes locales
 para luces comerciales, un agente para el PC de juegos y un Mac mini que corre
@@ -94,6 +99,7 @@ flujos y el modelo de seguridad están en
 |---|---|---|
 | [**HomeDeck**](firmware/homedeck/README.md) | Control de escritorio con pantalla táctil redonda. Tiene una pantalla por cada área de la casa, una mascota y un servidor HTTP para actualizarse por OTA y probarlo a distancia | ESP32-S3, ESP-IDF 5.3, LVGL 8, C |
 | [**Relé de la lámpara**](firmware/esp01_relay/README.md) | ESP-01S que prende la lámpara del escritorio, por MQTT y por un enlace ESP-NOW firmado con el HomeDeck | ESP8266, PlatformIO/Arduino, C++ |
+| [**Riego** *(en progreso)*](firmware/riego/README.md) | NodeMCU que mide la humedad del aire y de la tierra y maneja una bomba chica. El riego automático corre en la placa, así que la planta se sigue regando si se cae la red. El firmware y sus pruebas están escritos; falta armar el hardware | ESP8266, PlatformIO/Arduino, C++ |
 | [**Agente del PC**](pc/README.md) | Presencia con un Last Will de MQTT, órdenes a distancia, permiso firmado para entrar a la sesión, y un monitor de recursos a pedido que incluye los FPS | Python, ctypes sobre Win32 (PDH, DXGI, D3DKMT), memoria compartida de RTSS |
 | [**Puente del MK-16**](servidor/teclado/README.md) | Conecta un teclado casero de 16 teclas con la casa. También maneja los dos monitores por infrarrojo | Python asyncio, serie por USB o Bluetooth RFCOMM |
 | [**Puentes Tuya**](servidor/tuya/README.md) | Una ampolleta y un interruptor de pared, manejados en local sin la nube del fabricante | Python, tinytuya (protocolos 3.3 y 3.5) |
@@ -202,6 +208,7 @@ homelab/
 ├── firmware/            Firmware de los aparatos
 │   ├── homedeck/        Control de escritorio: ESP32-S3, ESP-IDF, LVGL
 │   ├── esp01_relay/     Relé de la lámpara: ESP-01S, PlatformIO
+│   ├── riego/           Nodo de riego (en progreso): ESP8266, PlatformIO
 │   └── comun/           Formato de las tramas ESP-NOW, compartido por los dos
 ├── servidor/            Todo lo que corre en el Mac mini
 │   ├── homeassistant/   Configuración, automatizaciones, panel
@@ -231,3 +238,7 @@ empieza, además, con los de su parte.
 Cerca de 11.600 líneas de C en el HomeDeck, 5.500 de Python, 900 de C++ en el
 relé y 1.000 de YAML de Home Assistant, más 4.800 líneas de documentación. En
 uso diario desde septiembre de 2026.
+
+## Licencia
+
+[MIT](LICENSE).

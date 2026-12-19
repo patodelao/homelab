@@ -1,5 +1,10 @@
 # homelab
 
+[![Firmware](https://github.com/patodelao/homelab/actions/workflows/firmware.yml/badge.svg)](https://github.com/patodelao/homelab/actions/workflows/firmware.yml)
+[![Home Assistant](https://github.com/patodelao/homelab/actions/workflows/homeassistant.yml/badge.svg)](https://github.com/patodelao/homelab/actions/workflows/homeassistant.yml)
+[![Scripts](https://github.com/patodelao/homelab/actions/workflows/scripts.yml/badge.svg)](https://github.com/patodelao/homelab/actions/workflows/scripts.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **A cloud-free smart home, built end to end.** It covers custom ESP32 firmware, a
 round touchscreen controller on my desk, local bridges for off-the-shelf lights,
 an agent for my gaming PC, and a Mac mini that runs Home Assistant and an MQTT
@@ -89,6 +94,7 @@ security model are described in [`docs/arquitectura.md`](docs/arquitectura.md).
 |---|---|---|
 | [**HomeDeck**](firmware/homedeck/README.md) | Desk controller with a round touchscreen. It has one screen per area of the house, a mascot, and an HTTP server for OTA updates and remote testing | ESP32-S3, ESP-IDF 5.3, LVGL 8, C |
 | [**Lamp relay**](firmware/esp01_relay/README.md) | ESP-01S that switches the desk lamp, over MQTT and over a signed ESP-NOW link to the HomeDeck | ESP8266, PlatformIO/Arduino, C++ |
+| [**Irrigation** *(in progress)*](firmware/riego/README.md) | NodeMCU that measures air and soil moisture and runs a small pump. The automatic watering runs on the board, so the plant keeps being watered if the network goes down. Firmware and host tests are written; the hardware is not assembled yet | ESP8266, PlatformIO/Arduino, C++ |
 | [**PC agent**](pc/README.md) | Presence through an MQTT Last Will, remote commands, a signed login permit, and an on-demand resource monitor that includes FPS | Python, ctypes on Win32 (PDH, DXGI, D3DKMT), RTSS shared memory |
 | [**MK-16 bridge**](servidor/teclado/README.md) | Connects a homemade 16-key keypad to the house. It also drives the two monitors over infrared | Python asyncio, USB serial or Bluetooth RFCOMM |
 | [**Tuya bridges**](servidor/tuya/README.md) | A smart bulb and a wall switch, controlled locally without the vendor's cloud | Python, tinytuya (protocols 3.3 and 3.5) |
@@ -198,6 +204,7 @@ homelab/
 ├── firmware/            Firmware for the devices
 │   ├── homedeck/        Desk controller: ESP32-S3, ESP-IDF, LVGL
 │   ├── esp01_relay/     Lamp relay: ESP-01S, PlatformIO
+│   ├── riego/           Irrigation node (in progress): ESP8266, PlatformIO
 │   └── comun/           ESP-NOW frame format shared by both
 ├── servidor/            Everything that runs on the Mac mini
 │   ├── homeassistant/   Configuration, automations, dashboard
@@ -225,3 +232,7 @@ check and fix every part from a terminal, by device and by symptom.
 About 11,600 lines of C in the HomeDeck, 5,500 of Python, 900 of C++ in the
 relay and 1,000 of Home Assistant YAML, plus 4,800 lines of documentation. In
 daily use since September 2026.
+
+## License
+
+[MIT](LICENSE).
