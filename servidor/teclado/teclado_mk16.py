@@ -102,7 +102,7 @@ BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
 USB     = os.environ.get("MK16_USB", "")   # vacío: el CH340 de /dev/serial/by-id, si está
 PERMISO = Path(os.environ.get("MK16_PERMISO", Path(__file__).resolve().with_name("permiso-pc.key")))
-VERSION = "2026-10-14g"
+VERSION = "2026-12-21"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -143,7 +143,7 @@ AGENTE_MINIMO = "2026-10-09"   # el agente del PC que entiende todas las teclas 
 N_TECLAS    = 16
 TECLA_ESC   = 0      # es del teclado: muestra el mapa y los datos del equipo
 LARGO_ETIQ  = 3      # lo que cabe en la caja grande y en el mapa
-LARGO_TEXTO = 10     # lo que cabe en la línea inferior
+LARGO_TEXTO = 16     # lo que cabe en la línea inferior (firmware 2.8.0; el de antes corta en 10)
 LARGO_MODO  = 8      # lo que cabe en la barra
 
 MANTENER = 0x01      # banderas de la línea L, iguales a teclas.h
@@ -225,11 +225,11 @@ def leer_accion(texto, donde):
         raise ValueError(f"{donde}: acción desconocida '{texto}'")
     if partes[0] == "luz" and (len(partes) < 3 or partes[2] not in
                                ("alternar", "encender", "apagar", "brillo")):
-        raise ValueError(f"{donde}: se espera 'luz <slug> alternar|encender|apagar|brillo <±n>'")
+        raise ValueError(f"{donde}: se espera 'luz <slug> alternar|encender|apagar|brillo <±n | =n>'")
     if partes[0] == "luz" and partes[2] == "brillo":
         if len(partes) != 4:
-            raise ValueError(f"{donde}: falta el paso del brillo, p. ej. 'brillo +10'")
-        int(partes[3])
+            raise ValueError(f"{donde}: falta el brillo, p. ej. 'brillo +10' o 'brillo =50'")
+        int(partes[3].removeprefix("="))
     if partes[0] == "tele" and (len(partes) != 3 or partes[2] not in QUE_TELE):
         raise ValueError(f"{donde}: se espera 'tele <nombre> {'|'.join(QUE_TELE)}'")
     if partes[0] in ("escena", "pc", "modo", "ir", "juego") and len(partes) != 2:
@@ -688,6 +688,8 @@ class Puente:
         if accion[0] == "varias":
             return any(self.activa(a) for a in accion[1:])
         if accion[0] == "luz":
+            if accion[2] == "brillo":
+                return False              # solo la tecla de la luz, no las de su brillo
             luz = self.luces.get(accion[1])
             return bool(luz and luz.online and luz.encendida)
         # Solo la tecla que lo enciende: si se marcaran también bloquear,
@@ -1190,10 +1192,14 @@ class Puente:
                 await self.aviso("Sin brillo")
                 return
             base = brillo if encendida else 0
-            if base == 0 and int(arg[0]) < 0:
-                await self.aviso(f"{nombre} OFF")
-                return
-            brillo = max(1, min(255, base + round(int(arg[0]) * 255 / 100)))
+            if arg[0].startswith("="):            # un nivel fijo: prende si hace falta
+                base, paso = 0, int(arg[0][1:])
+            else:
+                paso = int(arg[0])
+                if base == 0 and paso < 0:
+                    await self.aviso(f"{nombre} OFF")
+                    return
+            brillo = max(1, min(255, base + round(paso * 255 / 100)))
             self.objetivo[slug] = (True, brillo, time.monotonic())
             await self.publicar(f"{self.topic_luz(slug)}/set",
                                 json.dumps({"state": "ON", "brightness": brillo}))

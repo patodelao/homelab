@@ -5,15 +5,21 @@
 # Van con continue_on_error porque la ampolleta del living a veces esta sin
 # WiFi: que falle esa no debe cortar el resto de la escena.
 #
-# Las cinco luces de la casa: light.ampolleta (living), light.luz_pieza (techo),
-# light.lampara_escritorio (rele), light.tira_led (monitor) y
-# light.luz_bluetooth (la ampolleta BT de la pieza). Cada escena dice que hace
-# con CADA una, aunque sea "no la toca": al sumar una luz, revisar las tres.
+# Las cuatro luces de la casa: light.ampolleta (living), light.luz_pieza (techo),
+# light.tira_led (monitor) y light.luz_bluetooth (la lampara del escritorio).
+# Cada escena dice que hace con CADA una, aunque sea "no la toca": al sumar una
+# luz, revisar las tres.
 #
-#              Living    Techo   Lampara  Tira              Ampolleta BT
-#   Noches     apaga     apaga   apaga    apaga             apaga
-#   Peli       -         apaga   apaga    naranja 15 %      calida 10 %
-#   Trabajo    -         prende  prende   blanca 100 %      neutra 100 %
+#              Living    Techo   Tira              Lampara
+#   Noches     apaga     apaga   apaga             apaga
+#   Peli       -         apaga   naranja 15 %      calida 10 %
+#   Trabajo    -         prende  blanca 100 %      blanca 100 %
+#
+# La lampara es la ampolleta BT puesta en la lampara del rele, y su puente
+# (servidor/tuya_beacon) maneja las dos cosas. Las escenas NO tocan
+# light.lampara_escritorio, que es el rele solo: le cortaria la corriente. Al
+# prender sin decir color queda blanca; una escena especial pide el suyo aca, y
+# dura hasta que se apaga.
 #
 # El living no entra en Peli ni Trabajo: es otra pieza, y lo maneja su horario.
 #
@@ -38,7 +44,6 @@ buenas_noches:
           - light.ampolleta
           - light.luz_pieza
           - light.tira_led
-          - light.lampara_escritorio
           - light.luz_bluetooth
 
 modo_peli:
@@ -52,10 +57,8 @@ modo_peli:
     - action: light.turn_off
       continue_on_error: true
       target:
-        entity_id:
-          - light.luz_pieza
-          - light.lampara_escritorio
-    # La ampolleta BT, calida y casi apagada: que se vea donde se pisa sin
+        entity_id: light.luz_pieza
+    # La lampara, calida y casi apagada: que se vea donde se pisa sin
     # competir con la pantalla. 2700 K es lo mas calido que declara el puente
     # (370 mireds, ver tuya_beacon_luz.py).
     - action: light.turn_on
@@ -91,9 +94,7 @@ modo_escritorio:
     - action: light.turn_on
       continue_on_error: true
       target:
-        entity_id:
-          - light.luz_pieza
-          - light.lampara_escritorio
+        entity_id: light.luz_pieza
     - action: light.turn_on
       continue_on_error: true
       target:

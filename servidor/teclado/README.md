@@ -12,7 +12,7 @@ la confirmación en la pantalla.
 | | |
 |---|---|
 | Hardware | Arduino Uno, matriz 4×4 con diodos, OLED SSD1306 128×64, Bluetooth **HC-06**, receptor y LED **infrarrojos** |
-| Firmware | en `~/repos/teclado-mk16/firmware/mk16_v2` (repo [teclado-mk16](https://github.com/patodelao/teclado-mk16), v2.7.0, en git). La mascota se elige al compilar: amebas o capibara. Se flashea desde el servidor ([`flashear_mk16.sh`](flashear_mk16.sh)) |
+| Firmware | en `~/repos/teclado-mk16/firmware/mk16_v2` (repo [teclado-mk16](https://github.com/patodelao/teclado-mk16), v2.8.0, en git): muestra siempre el modo y las 16 teclas. Se flashea desde el servidor ([`flashear_mk16.sh`](flashear_mk16.sh)) |
 | Se conecta a | el Mac mini: por **USB** (`/dev/serial/by-id/usb-1a86_USB2.0-Serial-if00-port0`, el CH340 del Uno) y, sin el cable, por **RFCOMM** (el "puerto serie" del HC-06) |
 | Puente | [`teclado_mk16.py`](teclado_mk16.py) → servicio `homelab-teclado` |
 | Mapa de teclas | [`teclado.toml`](teclado.toml), se recarga solo |
@@ -41,17 +41,21 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
 [ESC] [LIV] [PZA] [LED]     [ESC] [ - ] [VL-] [VL+]     [ESC] [ - ] [ - ] [ - ]
 [NOC] [PEL] [TRB] [OFF]     [MUT] [ANT] [PLY] [SIG]     [FTE] [ TV] [ V-] [ V+]   Sony
 [ L-] [ L+] [ T-] [ T+]     [ - ] [ FS] [SUB] [ - ]     [FTE] [ TV] [ V-] [ V+]   Samsung
-[ PC] [BLQ] [APG] [ BT]     [ ^ ] [ < ] [ v ] [ > ]     [ - ] [ - ] [ - ] [ - ]
+[ PC] [BLQ] [APG] [LAM]     [ ^ ] [ < ] [ v ] [ > ]     [ - ] [ - ] [ - ] [ - ]
                                                                      - = libre
       Pieza
 [ESC] [ - ] [ - ] [TOD]     TOD: si hay alguna prendida apaga todas; si no, prende todas
-[TCH] [LAM] [LED] [ BT]     techo, lámpara, tira y ampolleta Bluetooth: prende / apaga
-[ - ] [ - ] [LD+] [BT+]     brillo de la tira y de la ampolleta BT, debajo de su luz
-[ - ] [ - ] [LD-] [BT-]     (se repite al mantener)
+[TCH] [LAM] [LED] [MAX]     techo, lámpara y tira: prende / apaga
+[ - ] [LM+] [LD+] [MED]     brillo de la lámpara y de la tira, debajo de su luz (se repite)
+[ - ] [LM-] [LD-] [MIN]     MAX / MED / MIN: la lámpara al 100, 50 o 10 %, y la prende
 ```
 
-- **ESC:** un toque cambia de modo. Mantenida muestra el **mapa** mientras se
-  sostiene, y a los 3 s los **datos del equipo**.
+- **La pantalla** muestra siempre el modo, la hora y las 16 teclas en su lugar;
+  las llenas son las que tienen su luz prendida. Abajo, el resultado de lo
+  último que se hizo. (Desde el firmware 2.8.0; antes el mapa se veía solo con
+  ESC mantenida, y ese lugar era del Juego de la Vida.)
+- **ESC:** un toque cambia de modo. Mantenida 3 s muestra los **datos del
+  equipo** mientras se sostiene.
 - **Combinaciones:** ESC + otra tecla mantenidas **medio segundo**, en
   cualquier orden (una barra muestra el avance). Con ESC apretada, la otra
   tecla no hace lo suyo. Hoy están **ESC + TV**: el modo Control, en
@@ -63,12 +67,9 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
   cada una con cada luz está en la tabla de arriba de
   [`scripts.yaml`](../homeassistant/scripts.yaml). Necesitan HA.
 - **OFF** (en Casa) apaga **todas** las luces de `[luces]`, directo a sus
-  puentes, así que anda con HA caído: living, techo, tira, ampolleta BT y
-  la lámpara del relé (que cuelga de `labo/nodo/rele`, no de
-  `labo/actuador/`: en `[luces]` va con su `topic`).
-- **BT** (en Casa, la esquina) prende y apaga la ampolleta Bluetooth de la
-  pieza. Va en un solo sentido: si se la cambió desde Smart Life, el primer
-  toque puede no hacer nada.
+  puentes, así que anda con HA caído: living, techo, tira y
+  lámpara.
+- **LAM** (en Casa, la esquina) prende y apaga la lámpara del escritorio.
 - **PC** (en Casa) prende el PC (la Samsung se prende cuando aparece; ver
   abajo), y el PC entra directo al
   escritorio: igual que el HomeDeck, el puente deja el permiso firmado que el
@@ -102,16 +103,14 @@ Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
 
 ### Pieza: una tecla por luz
 
-Las cuatro luces de la pieza en la segunda fila, cada una prende y apaga la
-suya, y **TOD** arriba a la derecha hace de interruptor general. Todo va
-directo a los puentes, así que anda con HA caído.
+Las luces de la pieza en la segunda fila, cada una prende y apaga la suya, y
+**TOD** arriba a la derecha hace de interruptor general. Todo va directo a los
+puentes, así que anda con HA caído.
 
-La **ampolleta BT** va en un solo sentido: el teclado sabe lo último que se le
-mandó, no cómo está. Si se la prendió desde Smart Life o con el interruptor
-de pared (al volver la corriente se prende sola), el teclado la cree apagada
-y el primer toque a **BT** la "prende" (no se ve nada); el segundo la apaga.
-**TOD** y el **OFF** de Casa la apagan siempre, porque al apagar le mandan la
-orden igual. Durante la cuenta del apagado del PC, **LD-** pasa a **CAN**
+La **lámpara** (`luz_bt`) es la ampolleta Bluetooth puesta en la lámpara del
+relé, y su puente maneja las dos cosas como una sola luz (ver
+[`tuya_beacon/`](../tuya_beacon/README.md#en-la-lámpara-del-escritorio-ampolleta-y-relé-una-sola-luz)).
+Prende siempre en blanco. Durante la cuenta del apagado del PC, **LD-** pasa a **CAN**
 (el mismo lugar que APG en Casa).
 
 ### Control: los monitores

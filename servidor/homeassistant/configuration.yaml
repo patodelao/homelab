@@ -28,9 +28,14 @@ homeassistant:
     light.luz_pieza:
       friendly_name: Pieza
       icon: mdi:ceiling-light
-    light.lampara_escritorio:
+    # La lampara del escritorio: la ampolleta BT y el rele que le da corriente,
+    # juntos en el puente servidor/tuya_beacon. El rele solo no se usa a mano.
+    light.luz_bluetooth:
       friendly_name: Lámpara
       icon: mdi:desk-lamp
+    light.lampara_escritorio:
+      friendly_name: Lámpara (relé)
+      icon: mdi:electric-switch
     light.tira_led:
       friendly_name: Tira
       icon: mdi:led-strip-variant
@@ -120,7 +125,7 @@ template:
         unique_id: labo_widget_luces
         icon: mdi:lightbulb-group
         state: >
-          {{ ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio', 'light.tira_led',
+          {{ ['light.ampolleta', 'light.luz_pieza', 'light.tira_led',
               'light.luz_bluetooth']
              | select('is_state', 'on') | list | count }}
         attributes:
@@ -146,13 +151,12 @@ template:
                 <font color="#8C929A">✕ {{ nombre }}</font>
               {%- endif -%}
             {%- endmacro -%}
-            {%- set n = ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio', 'light.tira_led',
+            {%- set n = ['light.ampolleta', 'light.luz_pieza', 'light.tira_led',
                  'light.luz_bluetooth']
                  | select('is_state', 'on') | list | count -%}
-            <big><b>Luces</b></big> <font color="#D0D4DA">· {{ 'todo apagado' if n == 0 else n ~ ' de 5' }}</font><br>
+            <big><b>Luces</b></big> <font color="#D0D4DA">· {{ 'todo apagado' if n == 0 else n ~ ' de 4' }}</font><br>
             {{- luz('light.ampolleta', 'Living') }} &nbsp;&nbsp; {{ luz('light.luz_pieza', 'Pieza') }}<br>
-            {{- luz('light.lampara_escritorio', 'Lámpara') }} &nbsp;&nbsp; {{ luz('light.tira_led', 'Tira') }}<br>
-            {{- luz('light.luz_bluetooth', 'Ampolleta BT') }}
+            {{- luz('light.luz_bluetooth', 'Lámpara') }} &nbsp;&nbsp; {{ luz('light.tira_led', 'Tira') }}
   # --- El widget de sistema del celular -------------------------------------
   # Igual que el de luces: el widget de plantilla solo dice
   #   {{ state_attr('sensor.widget_sistema', 'html') }}

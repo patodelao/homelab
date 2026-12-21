@@ -81,7 +81,7 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | `homelab-tuya` | Ampolleta del living (Tuya v3.5) → `light.ampolleta` |
 | `homelab-tuya-switch@luz_pieza` | Interruptor de la pieza (Tuya v3.3) → `light.luz_pieza` |
 | `homelab-led` | Tira LED por Bluetooth (ELK-BLEDOM) → `light.tira_led` |
-| `homelab-beacon@luz_bt` | Ampolleta solo-Bluetooth (Tuya Beacon Mesh, por anuncios) → `light.luz_bluetooth` (ver [`tuya_beacon/`](tuya_beacon/README.md)) |
+| `homelab-beacon@luz_bt` | Ampolleta solo-Bluetooth (Tuya Beacon Mesh, por anuncios) y el relé de su lámpara → `light.luz_bluetooth` (ver [`tuya_beacon/`](tuya_beacon/README.md)) |
 | `homelab-teclado` | Teclado MK-16 por Bluetooth clásico (RFCOMM) → dispositivo **MK-16** en HA (ver [`teclado/`](teclado/README.md)) |
 | `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
 | `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor**. Cada 10 min, además, arma desde los CSV del logger las últimas 24 h y las publica retenidas en `labo/historial/macmini/{temp,cpu,disco}`, para el Historial del HomeDeck |

@@ -7,7 +7,7 @@ y la tira de [`led/`](../led/led_ble.py).
 
 | Dispositivo | Servicio | Entidad en HA | Nodo |
 |---|---|---|---|
-| Ampolleta "8003 pwmRGBCW" | `homelab-beacon@luz_bt` | `light.luz_bluetooth` | `0003` |
+| Ampolleta "8003 pwmRGBCW", en la lámpara del escritorio | `homelab-beacon@luz_bt` | `light.luz_bluetooth` | `0003` |
 
 ## Cómo funciona, y en qué se diferencia de la tira
 
@@ -28,6 +28,29 @@ emite esos mismos anuncios por HCI crudo. De ahí salen tres límites:
 
 Alcance medido el 19-12-2026, desde el lugar del servidor hasta el otro lado de
 la pieza: el servidor la escucha a **-72 dBm** y la apaga y la prende sin fallar.
+
+## En la lámpara del escritorio: ampolleta y relé, una sola luz
+
+Donde estaba, la ampolleta no escuchaba bien al servidor (21-12-2026: cerca
+respondía, en su lugar no). Ahora va en la lámpara del relé
+([`esp01_relay`](../../firmware/esp01_relay)), y con `TB_RELE=labo/nodo/rele` en
+el `.env` este puente maneja las dos cosas:
+
+- **Prender** cierra el relé, espera 2 s a que la ampolleta arranque y le manda
+  todo su estado (y otra vez a los 5 s, por si tardó).
+- **Apagar** abre el relé: queda apagada aunque no haya escuchado nada.
+- **Nunca le corta la corriente antes de 30 s.** Varios prendidos cortos
+  seguidos la resetean y se pierde el emparejamiento. Si se la apaga antes, se
+  apaga por Bluetooth y el relé se abre al cumplirse los 30 s.
+- **Si el relé lo mueve otro** (el botón de la lámpara del HomeDeck, su tarjeta
+  en HA), lo sigue. Ese camino sí corta la corriente en cada toque: no
+  apretarlo muchas veces seguidas.
+- *No disponible* es la radio que rechaza la orden **o** el relé sin red.
+
+**Siempre prende en blanco** (4000 K, 100 %; `TB_BLANCO_MIRED` y
+`TB_BLANCO_BRILLO`), aunque se haya apagado en otro color. El color lo piden las
+escenas o el control a mano, y dura hasta apagarla. Al volver la corriente la
+ampolleta puede mostrar un instante su último color, hasta que llega la orden.
 
 ## Archivos
 

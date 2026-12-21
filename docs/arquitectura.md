@@ -12,7 +12,7 @@ está cerrado y por qué. El detalle de cada pieza está en su propio README.
 | Ampolleta A60 Westinghouse | living | WiFi, Tuya local (v3.5) | `light.ampolleta` | [`servidor/tuya/`](../servidor/tuya) |
 | Interruptor de la luz de arriba | pieza | WiFi, Tuya local (v3.3) | `light.luz_pieza` | [`servidor/tuya/`](../servidor/tuya) |
 | Tira LED ELK-BLEDOM | escritorio | Bluetooth desde el servidor | `light.tira_led` | [`servidor/led/`](../servidor/led) |
-| Lámpara de escritorio (relé ESP-01S) | escritorio | WiFi, MQTT | `light.lampara_escritorio` | [`firmware/esp01_relay/`](../firmware/esp01_relay) |
+| Lámpara de escritorio (relé ESP-01S; con la ampolleta BT es `light.luz_bluetooth`) | escritorio | WiFi, MQTT | `light.lampara_escritorio` | [`firmware/esp01_relay/`](../firmware/esp01_relay) |
 | **HomeDeck** (control de escritorio) | escritorio | WiFi, MQTT | nodo `homedeck` | [`firmware/homedeck/`](../firmware/homedeck) |
 | **MK-16** (teclado de 16 teclas) | escritorio | USB o Bluetooth clásico, al servidor | dispositivo `MK-16` | [`servidor/teclado/`](../servidor/teclado) |
 | PC de escritorio | escritorio | MQTT, desde `pc_agente.py` | `binary_sensor.pc_escritorio` | [`pc/`](../pc) |
