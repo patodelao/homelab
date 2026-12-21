@@ -102,7 +102,7 @@ BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
 USB     = os.environ.get("MK16_USB", "")   # vacío: el CH340 de /dev/serial/by-id, si está
 PERMISO = Path(os.environ.get("MK16_PERMISO", Path(__file__).resolve().with_name("permiso-pc.key")))
-VERSION = "2026-10-14g"
+VERSION = "2026-12-21a"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -141,6 +141,7 @@ GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
 AGENTE_MINIMO = "2026-10-09"   # el agente del PC que entiende todas las teclas de Media
 
 N_TECLAS    = 16
+BRILLO_MIN  = 3      # 1 % de 255: lo más bajo con la luz prendida. Bajar desde ahí la apaga
 TECLA_ESC   = 0      # es del teclado: muestra el mapa y los datos del equipo
 LARGO_ETIQ  = 3      # lo que cabe en la caja grande y en el mapa
 LARGO_TEXTO = 10     # lo que cabe en la línea inferior
@@ -1208,12 +1209,18 @@ class Puente:
                 return
             base = brillo if encendida else 0
             if arg[0].startswith("="):            # "=50": a ese %, prendida o no
-                brillo = max(1, min(255, round(int(arg[0][1:]) * 255 / 100)))
+                brillo = max(BRILLO_MIN, min(255, round(int(arg[0][1:]) * 255 / 100)))
             elif base == 0 and int(arg[0]) < 0:
                 await self.aviso(f"{nombre} OFF")
                 return
+            elif base <= BRILLO_MIN and int(arg[0]) < 0:
+                # Ya en el mínimo: un paso más abajo es apagarla.
+                self.objetivo[slug] = (False, brillo, time.monotonic())
+                await self.publicar(f"{self.topic_luz(slug)}/set", json.dumps({"state": "OFF"}))
+                await self.aviso(f"{nombre} OFF")
+                return
             else:
-                brillo = max(1, min(255, base + round(int(arg[0]) * 255 / 100)))
+                brillo = max(BRILLO_MIN, min(255, base + round(int(arg[0]) * 255 / 100)))
             self.objetivo[slug] = (True, brillo, time.monotonic())
             await self.publicar(f"{self.topic_luz(slug)}/set",
                                 json.dumps({"state": "ON", "brightness": brillo}))
