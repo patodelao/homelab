@@ -295,8 +295,10 @@ def leer_combos(tabla, donde):
 def leer_luces(datos):
     """[luces]: slug -> nombre, o slug -> { nombre, topic } para una luz que no
     cuelga de labo/actuador/ (la lámpara del relé: labo/nodo/rele, con /set,
-    /state y /status). Devuelve los nombres y la base de topic de cada una."""
-    nombres, topics = {}, {}
+    /state y /status). Con todas = false la luz no entra en "luces apagar" ni
+    en "luces alternar" sin lista (el relé de la lámpara: lo maneja solo REL).
+    Devuelve los nombres, la base de topic de cada una y las de "todas"."""
+    nombres, topics, sueltas = {}, {}, set()
     for slug, v in datos.items():
         if isinstance(v, str):
             nombres[slug] = v
@@ -307,7 +309,10 @@ def leer_luces(datos):
                              "topic = \"labo/nodo/<id>\" }")
         nombres[slug] = str(v.get("nombre", slug))
         topics[slug] = v["topic"].strip("/")
-    return {"luces": nombres, "topics_luz": topics}
+        if v.get("todas", True) is False:
+            sueltas.add(slug)
+    return {"luces": nombres, "topics_luz": topics,
+            "luces_todas": [s for s in nombres if s not in sueltas]}
 
 
 def cargar_mapa(ruta):
@@ -700,7 +705,7 @@ class Puente:
             return bool(luz and luz.online and luz.encendida)
         if accion[0] == "luces" and accion[1] == "alternar":
             # TOD: marcada si hay alguna prendida (lo que apagaría al tocarla).
-            slugs = accion[2:] or self.cfg["luces"]
+            slugs = accion[2:] or self.cfg["luces_todas"]
             return any(self.activa(("luz", s, "alternar")) for s in slugs)
         # Solo la tecla que lo enciende: si se marcaran también bloquear,
         # cancelar y apagar, el PC encendido pintaría media fila del mapa.
@@ -1239,7 +1244,7 @@ class Puente:
         creen apagadas: la ampolleta BT no contesta, y si alguien la prendió
         desde Smart Life el puente sigue creyéndola apagada. El aviso cuenta
         solo las que se sabían prendidas."""
-        slugs = list(slugs) or list(self.cfg["luces"]) or list(self.luces)
+        slugs = list(slugs) or list(self.cfg["luces_todas"]) or list(self.luces)
         vivas = [s for s in slugs if self.luces.get(s) and self.luces[s].online]
         prendidas = [s for s in vivas if self.pedido(s)[0]]
         if que == "alternar":

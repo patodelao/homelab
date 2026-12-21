@@ -103,8 +103,9 @@ Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
 
 Las tres luces de la pieza en la segunda fila, cada una prende y apaga la
 suya, y **TOD** arriba a la derecha hace de interruptor general. **REL** es
-el relé del ESP-01 solo: corta o da la corriente de la lámpara (el puente de
-la ampolleta lo sigue, y si lo cierras arranca en blanco). En la tercera
+el relé del ESP-01 solo: corta o da la corriente de la lámpara. Queda
+cerrado de costumbre (LAM, TOD, OFF y las escenas apagan la ampolleta por
+Bluetooth, sin tocarlo), y si lo cierras la lámpara arranca en blanco. En la tercera
 fila, la **lámpara** a un brillo fijo de un toque: **MIN** (5 %), **50%** y
 **MAX** (100 %), prendida o no. La última fila es la **cruceta**: ↑ y ↓
 suben y bajan la lámpara, ← y → la tira (en la pantalla, desde el firmware

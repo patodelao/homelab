@@ -408,27 +408,32 @@ def main():
 
         if tipo == "rele_status":
             rele["online"] = dato == "online"
+            if not rele["online"]:
+                rele["on"] = None           # se reinicia o se corto la luz: no se sabe
         elif tipo == "rele":
-            # El rele es la verdad de si la lampara esta prendida: sin
-            # corriente no hay luz, y la ampolleta no contesta. Su estado
-            # (tambien el retenido, al arrancar) manda sobre el que recordamos.
+            # El rele queda cerrado de costumbre: la ampolleta se prende y se
+            # apaga por Bluetooth. Abierto, en cambio, no hay luz.
             eco = "ajeno" if retenido else ecos.llega(dato == "ON", time.monotonic())
             if eco == "viejo":
                 continue                            # eco tardio de una orden ya superada
             nuestro = eco == "nuestro"
             antes, rele["on"] = rele["on"], dato == "ON"
-            if rele["on"] and antes is not True and not retenido and not nuestro:
-                # Otro cerro el rele (HomeDeck, el switch de HA, el boton):
-                # la ampolleta arranca y se la deja en blanco.
-                log.info("el rele se prendio por fuera: blanco")
+            if rele["on"] and antes is False and not nuestro:
+                # Lo cerro REL, el interruptor de HA o el HomeDeck: la
+                # ampolleta arranca prendida, y se la deja en blanco.
+                log.info("el rele se cerro por fuera: blanco")
                 nuevo = recien_prendida(luz.estado)
                 arrancar(nuevo)
                 luz.estado = nuevo
-            elif rele["on"] and luz.estado["state"] != "ON":
-                luz.estado = dict(luz.estado, state="ON")
+            elif rele["on"] and antes is None:
+                # El nodo volvio (un corte de luz, un reinicio) o arranca el
+                # puente: la ampolleta pudo prenderse sola con la corriente, asi
+                # que se le manda lo que tenia. Si estaba apagada, se apaga.
+                log.info("rele cerrado al volver: se repone %s", luz.estado["state"])
+                arrancar(luz.estado)
             elif not rele["on"]:
                 if antes and not nuestro and not retenido:
-                    log.info("el rele se apago por fuera")
+                    log.info("el rele se abrio por fuera")
                 cancelar_arranque()
                 luz.estado = dict(luz.estado, state="OFF")
                 luz.enviado = None                  # sin corriente olvida todo
@@ -449,15 +454,11 @@ def main():
             log.info("HA pide %s", estado_json(nuevo))
             if RELE and rele["online"] is not False:
                 if nuevo["state"] == "OFF":
-                    # Se apaga por los dos lados: por Bluetooth (anda aunque
-                    # la ampolleta no este detras del rele) y se corta el
-                    # rele. Al volver la corriente el arranque le manda todo,
-                    # power incluido. Si estaba arrancando, se descarta.
+                    # Se apaga solo por Bluetooth: el rele sigue cerrado (asi
+                    # no se le corta la corriente a la ampolleta a cada rato,
+                    # que la puede resetear). Solo REL, HA o el HomeDeck lo abren.
                     cancelar_arranque()
-                    luz.emitir(nuevo)
-                    mandar_rele(False)
-                    luz.enviado = None
-                    ok = True
+                    ok = luz.emitir(nuevo)
                 elif rele["on"] is not True:
                     mandar_rele(True)
                     arrancar(nuevo)

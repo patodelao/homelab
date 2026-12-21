@@ -18,12 +18,16 @@ oía a -72 dBm y muchas órdenes no le llegaban; al lado del servidor, sí.
 Con `TB_RELE=labo/nodo/rele` en el `.env`, el puente maneja las dos cosas como
 **una sola luz**, `light.luz_bluetooth`:
 
-- **Apagar corta el relé y además la apaga por Bluetooth**, así LAM funciona
-  aunque la ampolleta no esté detrás del relé. Al volver la corriente, el
-  arranque le manda el estado entero (con el power), y si otro cierra el relé
-  también. Los ecos del relé se cuentan orden por orden (`Ecos`): uno que
-  llega tarde, después de otra orden nuestra, se ignora.
-- **Prender cierra el relé** y avisa al tiro que la lámpara está prendida
+- **Apagar es solo por Bluetooth: el relé queda cerrado.** Cortarle la
+  corriente a cada rato puede resetear la ampolleta. El relé lo abren y
+  cierran solo REL, el "Interruptor lámpara" de HA y el HomeDeck, y el nodo
+  arranca cerrado (`POWER_ON_STATE = 1`).
+- **Si el relé vuelve** (corte de luz, reinicio del nodo o del puente), la
+  ampolleta pudo prenderse sola con la corriente: el puente le repone lo que
+  tenía, y si estaba apagada la apaga. Los ecos del relé se cuentan orden por
+  orden (`Ecos`): uno que llega tarde, después de otra orden nuestra, se
+  ignora.
+- **Prender cierra el relé si estaba abierto** y avisa al tiro que la lámpara está prendida
   (HA y el teclado lo ven de inmediato: antes tardaba ~6 s y un segundo toque
   a LAM la volvía a prender). A los `TB_ARRANQUE_S` (2 s), cuando la ampolleta
   ya arrancó, le manda el estado entero, dos veces (no hay acuse). Esa espera

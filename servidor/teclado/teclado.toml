@@ -77,16 +77,17 @@ modo_base = "Casa"
 # /state y /status).
 #
 # La lámpara de escritorio es luz_bt: la ampolleta Bluetooth enchufada al relé.
-# El puente de la ampolleta maneja también el relé (apagarla lo corta,
-# prenderla lo cierra), y prenderla sin color la deja siempre en blanco.
+# El puente de la ampolleta la apaga por Bluetooth y deja el relé cerrado;
+# prenderla lo cierra si estaba abierto, y sin color la deja siempre en blanco.
 [luces]
 ampolleta = "Living"
 luz_pieza = "Pieza"
 led       = "Tira"
 luz_bt    = "Lamp"      # "Lamp 100%": con "Lampara" el aviso se cortaba en "Lampara 10"
-# El relé del ESP-01, que corta la corriente de la lámpara: es el que dice
-# si de verdad está prendida. REL lo maneja directo (el puente BT lo sigue).
-rele      = { nombre = "Rele", topic = "labo/nodo/rele" }
+# El relé del ESP-01, que da la corriente a la lámpara. Queda cerrado de
+# costumbre (la ampolleta se apaga por Bluetooth): solo REL lo abre y cierra,
+# por eso no entra en OFF ni en TOD (todas = false).
+rele      = { nombre = "Rele", topic = "labo/nodo/rele", todas = false }
 
 # Nombre de cada escena en el aviso que confirma que se pidió.
 [escenas]
