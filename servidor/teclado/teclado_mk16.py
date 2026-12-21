@@ -285,6 +285,24 @@ def leer_combos(tabla, donde):
     return combos
 
 
+def leer_luces(datos):
+    """[luces]: slug -> nombre, o slug -> { nombre, topic } para una luz que no
+    cuelga de labo/actuador/ (la lámpara del relé: labo/nodo/rele, con /set,
+    /state y /status). Devuelve los nombres y la base de topic de cada una."""
+    nombres, topics = {}, {}
+    for slug, v in datos.items():
+        if isinstance(v, str):
+            nombres[slug] = v
+            continue
+        if not isinstance(v, dict) or not isinstance(v.get("topic"), str) \
+                or not v["topic"].strip("/") or "+" in v["topic"] or "#" in v["topic"]:
+            raise ValueError(f"luces {slug}: va \"Nombre\" o {{ nombre = \"...\", "
+                             "topic = \"labo/nodo/<id>\" }")
+        nombres[slug] = str(v.get("nombre", slug))
+        topics[slug] = v["topic"].strip("/")
+    return {"luces": nombres, "topics_luz": topics}
+
+
 def cargar_mapa(ruta):
     """Lee teclado.toml. Lanza ValueError con un mensaje legible si algo no cuadra."""
     with open(ruta, "rb") as f:
@@ -319,7 +337,7 @@ def cargar_mapa(ruta):
         "combos_modo": combos_modo,       # ... salvo las que un modo suma o pisa
         "modos": modos,                   # el primero es el base, sin cambios
         "heredan": heredan,               # False: las teclas que el modo no nombra, libres
-        "luces": datos.get("luces", {}),
+        **leer_luces(datos.get("luces", {})),
         "escenas": datos.get("escenas", {}),
         "pantalla": datos.get("pantalla", {}),
     }
@@ -518,6 +536,7 @@ class Puente:
         self.t_pantallas = 0.0    # monotonic del último aviso de pantallas
         self.sol = None           # "arriba" / "abajo"; None si HA no lo publicó
         self.objetivo = {}        # slug -> (encendida, brillo, instante): lo último pedido
+        self.suscritas = set()    # bases de topic de luces ya suscritas (ver topic_luz)
         self.mqtt = None
         self.writer = None        # el teclado, si está enlazado
         self.lock_envio = asyncio.Lock()
@@ -847,18 +866,19 @@ class Puente:
             if t == topic and not fut.done() and condicion(payload):
                 fut.set_result(payload)
 
-        partes = topic.split("/")
-        if topic.startswith("labo/actuador/") and len(partes) == 4:
-            luz = self.luces.setdefault(partes[2], Luz())
-            if partes[3] == "state":
+        de_luz = self.luz_de_topic(topic)
+        if de_luz:
+            slug, que = de_luz
+            luz = self.luces.setdefault(slug, Luz())
+            if que == "state":
                 antes = luz.encendida
                 leer_luz(luz, payload)
                 if luz.encendida and not antes and not msg.retain and \
-                        (not self.cfg["luces"] or partes[2] in self.cfg["luces"]):
+                        (not self.cfg["luces"] or slug in self.cfg["luces"]):
                     await self.enviar("V,L")
-            elif partes[3] == "avail":
+            else:
                 antes, luz.online = luz.online, payload == "online"
-                self.al_testigo(partes[2], antes, luz.online, msg.retain)
+                self.al_testigo(slug, antes, luz.online, msg.retain)
         elif topic == "labo/nodo/pc/estado":
             antes, self.pc_online = self.pc_online, payload == "online"
             if not self.pc_online:
@@ -942,6 +962,7 @@ class Puente:
                     await m.publish(T_VERSION, VERSION, retain=True)
                     await m.publish(T_TELE, "", retain=True)   # el estado de antes de las dos teles
                     self.teles_publicadas = {}
+                    self.suscritas = set()
                     await self.publicar_discovery()
                     for t in ("labo/actuador/+/state", "labo/actuador/+/avail",
                               "labo/nodo/pc/estado", "labo/nodo/pc/cmd", "labo/nodo/pc/ack",
@@ -950,6 +971,7 @@ class Puente:
                               T_IR_ENVIAR, f"{T_TELE}/+/set",
                               T_MODO, T_MODO_SET):
                         await m.subscribe(t)
+                    await self.suscribir_luces()
                     # Sin modo retenido (primera vez) no llega nada: se publica el actual.
                     asyncio.get_running_loop().call_later(2, self.modo_por_defecto)
                     log.info("MQTT listo en %s (%s)", BROKER,
@@ -1108,6 +1130,33 @@ class Puente:
     def nombre_luz(self, slug):
         return self.cfg["luces"].get(slug, slug)
 
+    def topic_luz(self, slug):
+        """Base de los topics de la luz: labo/actuador/<slug>, salvo las de
+        [luces] que dicen otro (la lámpara del relé: labo/nodo/rele)."""
+        return self.cfg["topics_luz"].get(slug, f"labo/actuador/{slug}")
+
+    def luz_de_topic(self, topic):
+        """(slug, "state" | "avail") si el topic es de una luz; si no, None."""
+        for slug, base in self.cfg["topics_luz"].items():
+            if topic == f"{base}/state":
+                return slug, "state"
+            if topic == f"{base}/status":      # el LWT de los nodos: online/offline
+                return slug, "avail"
+        partes = topic.split("/")
+        if topic.startswith("labo/actuador/") and len(partes) == 4 \
+                and partes[3] in ("state", "avail"):
+            return partes[2], partes[3]
+        return None
+
+    async def suscribir_luces(self):
+        """Las luces con topic propio no entran en labo/actuador/+: cada una se
+        suscribe aparte (al conectar y cuando el mapa suma una)."""
+        for base in self.cfg["topics_luz"].values():
+            if base not in self.suscritas:
+                await self.mqtt.subscribe(f"{base}/state")
+                await self.mqtt.subscribe(f"{base}/status")
+                self.suscritas.add(base)
+
     def pedido(self, slug):
         """Lo último que se le pidió a la luz, si es reciente; si no, su estado.
         Así dos toques rápidos alternan dos veces aunque el puente todavía no
@@ -1139,7 +1188,7 @@ class Puente:
                 return
             brillo = max(1, min(255, base + round(int(arg[0]) * 255 / 100)))
             self.objetivo[slug] = (True, brillo, time.monotonic())
-            await self.publicar(f"labo/actuador/{slug}/set",
+            await self.publicar(f"{self.topic_luz(slug)}/set",
                                 json.dumps({"state": "ON", "brightness": brillo}))
             await self.aviso(f"{nombre} {round(brillo * 100 / 255)}%")
             return
@@ -1154,8 +1203,8 @@ class Puente:
             leer_luz(prueba, p)
             return prueba.encendida == nueva
 
-        r = await self.pedir(f"labo/actuador/{slug}/set", payload,
-                             f"labo/actuador/{slug}/state", confirma)
+        r = await self.pedir(f"{self.topic_luz(slug)}/set", payload,
+                             f"{self.topic_luz(slug)}/state", confirma)
         await self.aviso(f"{nombre} {estado}" if r else f"{nombre} ?")
 
     async def apagar_luces(self):
@@ -1165,7 +1214,7 @@ class Puente:
             luz = self.luces.get(slug)
             if luz and luz.online and self.pedido(slug)[0]:
                 self.objetivo[slug] = (False, self.pedido(slug)[1], time.monotonic())
-                await self.publicar(f"labo/actuador/{slug}/set",
+                await self.publicar(f"{self.topic_luz(slug)}/set",
                                     json.dumps({"state": "OFF"}) if luz.json else "OFF")
                 n += 1
         await self.aviso(f"{n} apagada{'s' if n > 1 else ''}" if n else "Ya apagado")
@@ -1568,6 +1617,7 @@ class Puente:
         log.info("mapa recargado (crc %02X)", crc_mapa(self.teclas))
         if self.mqtt:
             await self.publicar_discovery()
+            await self.suscribir_luces()
 
     async def tarea_latido(self):
         vuelta = 0

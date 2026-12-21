@@ -36,7 +36,7 @@
 # Acciones:
 #   luz <slug> alternar | encender | apagar
 #   luz <slug> brillo +10 | -10      en %; solo las luces con brillo
-#   luces apagar                     las de [luces], directo a sus puentes
+#   luces apagar                     TODAS las de [luces], directo a sus puentes
 #   escena <nombre>                  un script de HA, por labo/escena/set
 #   pc apagar | cancelar | bloquear  órdenes al PC; piden credenciales (teclado.env)
 #   pc volumen+ | volumen- | silencio | play | siguiente | anterior
@@ -64,10 +64,17 @@
 modo_base = "Casa"
 
 # Nombre corto de cada luz en los avisos de la pantalla (10 letras en total).
+# Son también las que apaga "luces apagar" (la tecla OFF): si una luz no está
+# acá, OFF no la toca. Al sumar una luz a la casa, sumarla acá.
+#
+# Cada luz escucha en labo/actuador/<slug>/set. La que cuelga de otro lado
+# dice su topic: la lámpara es el relé (labo/nodo/rele/set, /state y /status).
 [luces]
 ampolleta = "Living"
 luz_pieza = "Pieza"
 led       = "Tira"
+luz_bt    = "Amp. BT"
+lampara   = { nombre = "Lampara", topic = "labo/nodo/rele" }
 
 # Nombre de cada escena en el aviso que confirma que se pidió.
 [escenas]
@@ -185,7 +192,7 @@ edid     = "SNY5803"           # el switch HDMI está en la Sony (se prende sola
 #   [ESC] [LIV] [PZA] [LED]
 #   [NOC] [PEL] [TRB] [OFF]
 #   [ L-] [ L+] [ T-] [ T+]
-#   [ PC] [BLQ] [APG] [ - ]     PC prende el PC (y la Samsung, cuando aparece);
+#   [ PC] [BLQ] [APG] [ BT]     PC prende el PC (y la Samsung, cuando aparece);
 #                               APG pasa a CAN
 #                               mientras el PC se está apagando
 
@@ -245,7 +252,7 @@ etiqueta = "T+"
 toque    = "luz led brillo +10"
 repetir  = true
 
-# ---- Fila 4: el PC. La esquina queda libre: el modo va con ESC + Bloq Num --
+# ---- Fila 4: el PC, y en la esquina la ampolleta Bluetooth ----------------
 
 # Prende el PC. La Samsung no va acá: la prende prender_con_pc cuando el PC
 # aparece, y solo si el switch HDMI está en ella (ver [teles]). Prenderla al
@@ -266,6 +273,14 @@ mantener    = "pc candado"       # mantener: bloquea; si ya está bloqueada, des
 etiqueta = "APG"
 mantener = "pc apagar"
 apagando = { etiqueta = "CAN", toque = "pc cancelar" }
+
+# La ampolleta Bluetooth de la pieza (homelab-beacon@luz_bt). Va en un solo
+# sentido: el puente publica lo último que le mandó, no lo que ella dice, así
+# que si se la cambió desde Smart Life el primer toque puede "no hacer nada".
+# Sin "mantener", como las de la fila 1: prende al presionar.
+[teclas.15]
+etiqueta = "BT"
+toque    = "luz luz_bt alternar"
 
 # ============================================================================
 # Modos extra. Cada uno cambia las teclas que nombra; las demás quedan como

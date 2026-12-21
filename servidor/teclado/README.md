@@ -40,7 +40,7 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
 [ESC] [LIV] [PZA] [LED]     [ESC] [ - ] [VL-] [VL+]     [ESC] [ - ] [ - ] [ - ]
 [NOC] [PEL] [TRB] [OFF]     [MUT] [ANT] [PLY] [SIG]     [FTE] [ TV] [ V-] [ V+]   Sony
 [ L-] [ L+] [ T-] [ T+]     [ - ] [ FS] [SUB] [ - ]     [FTE] [ TV] [ V-] [ V+]   Samsung
-[ PC] [BLQ] [APG] [ - ]     [ ^ ] [ < ] [ v ] [ > ]     [ - ] [ - ] [ - ] [ - ]
+[ PC] [BLQ] [APG] [ BT]     [ ^ ] [ < ] [ v ] [ > ]     [ - ] [ - ] [ - ] [ - ]
                                                                      - = libre
 ```
 
@@ -52,6 +52,17 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
   cualquier modo, y en Media **ESC + →**: el snake. Las demás se asignan en
   `[combos]` del `teclado.toml` (o en `[modos.<modo>.combos]`, solo para un
   modo) y, mientras tanto, dicen *Sin combo*.
+- **Escenas** (en Casa): **NOC** (Buenas noches), **PEL** (Modo peli) y
+  **TRB** (Modo trabajo) piden el script de HA del mismo nombre; qué hace
+  cada una con cada luz está en la tabla de arriba de
+  [`scripts.yaml`](../homeassistant/scripts.yaml). Necesitan HA.
+- **OFF** (en Casa) apaga **todas** las luces de `[luces]`, directo a sus
+  puentes, así que anda con HA caído: living, techo, tira, ampolleta BT y
+  la lámpara del relé (que cuelga de `labo/nodo/rele`, no de
+  `labo/actuador/`: en `[luces]` va con su `topic`).
+- **BT** (en Casa, la esquina) prende y apaga la ampolleta Bluetooth de la
+  pieza. Va en un solo sentido: si se la cambió desde Smart Life, el primer
+  toque puede no hacer nada.
 - **PC** (en Casa) prende el PC (la Samsung se prende cuando aparece; ver
   abajo), y el PC entra directo al
   escritorio: igual que el HomeDeck, el puente deja el permiso firmado que el

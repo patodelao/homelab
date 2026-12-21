@@ -1,13 +1,36 @@
 # scripts.yaml - escenas: una orden, varias cosas a la vez.
 #
-# Cada una se toca en el panel de HA o en el HomeDeck. Van con
-# continue_on_error porque la ampolleta del living a veces esta sin WiFi: que
-# falle esa no debe cortar el resto de la escena.
+# Cada una se toca en el panel de HA, en el HomeDeck o en el teclado MK-16
+# (todas llegan por labo/escena/set; ver homedeck_escenas en automations.yaml).
+# Van con continue_on_error porque la ampolleta del living a veces esta sin
+# WiFi: que falle esa no debe cortar el resto de la escena.
+#
+# Las cinco luces de la casa: light.ampolleta (living), light.luz_pieza (techo),
+# light.lampara_escritorio (rele), light.tira_led (monitor) y
+# light.luz_bluetooth (la ampolleta BT de la pieza). Cada escena dice que hace
+# con CADA una, aunque sea "no la toca": al sumar una luz, revisar las tres.
+#
+#              Living    Techo   Lampara  Tira              Ampolleta BT
+#   Noches     apaga     apaga   apaga    apaga             apaga
+#   Peli       -         apaga   apaga    naranja 15 %      calida 10 %
+#   Trabajo    -         prende  prende   blanca 100 %      neutra 100 %
+#
+# El living no entra en Peli ni Trabajo: es otra pieza, y lo maneja su horario.
+#
+# Buenas noches prende ademas input_boolean.modo_noche, que frena lo que
+# prende luces solo (el living al anochecer, el techo al atardecer, la rampa
+# de la tira) hasta la salida del sol. Sin eso, un parpadeo de la presencia o
+# el interruptor del techo volviendo al WiFi a medianoche prendian la pieza con
+# uno durmiendo. Peli y Trabajo lo apagan: si se pide una escena, se esta
+# despierto.
 buenas_noches:
   alias: Buenas noches
   icon: mdi:sleep
   mode: single
   sequence:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.modo_noche
     - action: light.turn_off
       continue_on_error: true
       target:
@@ -16,18 +39,32 @@ buenas_noches:
           - light.luz_pieza
           - light.tira_led
           - light.lampara_escritorio
+          - light.luz_bluetooth
 
 modo_peli:
   alias: Modo peli
   icon: mdi:movie-open
   mode: single
   sequence:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.modo_noche
     - action: light.turn_off
       continue_on_error: true
       target:
         entity_id:
           - light.luz_pieza
           - light.lampara_escritorio
+    # La ampolleta BT, calida y casi apagada: que se vea donde se pisa sin
+    # competir con la pantalla. 2700 K es lo mas calido que declara el puente
+    # (370 mireds, ver tuya_beacon_luz.py).
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.luz_bluetooth
+      data:
+        brightness_pct: 10
+        color_temp_kelvin: 2700
     - action: light.turn_on
       continue_on_error: true
       target:
@@ -41,6 +78,9 @@ modo_escritorio:
   icon: mdi:desk-lamp
   mode: single
   sequence:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.modo_noche
     - action: light.turn_on
       continue_on_error: true
       target:
@@ -54,6 +94,13 @@ modo_escritorio:
         entity_id:
           - light.luz_pieza
           - light.lampara_escritorio
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.luz_bluetooth
+      data:
+        brightness_pct: 100
+        color_temp_kelvin: 4000
 
 # --- Sirena: el PC esta por apagarse ----------------------------------------
 # Rojo parpadeando en la tira mientras corre la cuenta regresiva de Windows.

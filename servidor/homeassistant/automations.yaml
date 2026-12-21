@@ -27,6 +27,9 @@
 # fuera de la red cada vez que se apaga el interruptor de la pared, y donde
 # esta le llega poco WiFi. Avisaba de cada una de esas caidas. Ahora avisa
 # living_ampolleta_no_responde, y solo cuando importa: a la hora de prenderla.
+#
+# La ampolleta Bluetooth SI esta: su 'unavailable' no es la ampolleta sino la
+# radio del servidor (el puente homelab-beacon@luz_bt), y eso no se arregla solo.
 - id: salud_algo_caido
   alias: Salud - avisar cuando algo lleva rato caido
   description: >
@@ -38,6 +41,7 @@
     entity_id:
     - light.luz_pieza
     - light.lampara_escritorio
+    - light.luz_bluetooth
     to: unavailable
     for: '00:20:00'
   - trigger: state
@@ -66,6 +70,7 @@
     entity_id:
     - light.luz_pieza
     - light.lampara_escritorio
+    - light.luz_bluetooth
     from: unavailable
     not_to:
     - unavailable
@@ -195,6 +200,11 @@
   - condition: state
     entity_id: binary_sensor.alguien_en_casa
     state: 'on'
+  # Ya se dijo Buenas noches: no prenderla aunque vuelva al WiFi o la
+  # presencia parpadee (ver modo_noche en scripts.yaml).
+  - condition: state
+    entity_id: input_boolean.modo_noche
+    state: 'off'
   actions:
   - repeat:
       sequence:
@@ -247,6 +257,9 @@
   - condition: state
     entity_id: light.ampolleta
     state: unavailable
+  - condition: state
+    entity_id: input_boolean.modo_noche
+    state: 'off'
   # Una vez por noche, o por caida si fueron varias: no corrio desde el
   # mediodia, ni desde que la ampolleta se cayo esta vez.
   - condition: template
@@ -383,6 +396,11 @@
   - condition: state
     entity_id: input_boolean.pieza_luz_automatica
     state: 'on'
+  # Despues de Buenas noches, no: este es justo el que prendia el techo a
+  # medianoche cuando el interruptor Tuya volvia al WiFi.
+  - condition: state
+    entity_id: input_boolean.modo_noche
+    state: 'off'
   actions:
   - action: light.turn_on
     target:
@@ -521,6 +539,10 @@
   # que un escalon de blanco.
   - condition: state
     entity_id: script.sirena_apagado
+    state: 'off'
+  # Con Buenas noches dicha, la rampa no vuelve a prender la tira.
+  - condition: state
+    entity_id: input_boolean.modo_noche
     state: 'off'
   # Y si pediste un COLOR, manda tu color. La rampa escribe blanco: si
   # encuentra la tira en cualquier otro color, esa no fue ella, asi que se
@@ -719,6 +741,28 @@
 # Ya no vive aca: lo hace el puente del teclado MK-16 (servidor/teclado/), 2 s despues
 # de que el PC se desconecta, sin depender de HA. Ver [tele] apagar_tras_pc en
 # servidor/teclado/teclado.toml.
+
+# --- Modo noche: termina con el sol ------------------------------------------
+# Lo prende la escena Buenas noches (scripts.yaml) y frena lo que prende luces
+# solo. Se apaga a la salida del sol, cuando ya nada automatico prende luces, y
+# asi la noche siguiente todo vuelve a andar sin tocar nada. La hora fija de
+# respaldo es por si HA estaba caido justo al amanecer.
+- id: modo_noche_fin
+  alias: Casa - terminar el modo noche al amanecer
+  triggers:
+  - trigger: sun
+    event: sunrise
+  - trigger: time
+    at: '12:00:00'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.modo_noche
+    state: 'on'
+  actions:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.modo_noche
+  mode: single
 
 # --- Puente con el HomeDeck (el control de escritorio) ---------------------
 # El HomeDeck habla MQTT, no la API de HA: para las luces le alcanza con los
@@ -1028,7 +1072,7 @@
   variables:
     prendidas: >
       {{ ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio',
-          'light.tira_led'] | select('is_state', 'on') | list }}
+          'light.tira_led', 'light.luz_bluetooth'] | select('is_state', 'on') | list }}
     pc_prendido: "{{ is_state('binary_sensor.pc_escritorio', 'on') }}"
   conditions:
   - condition: template
