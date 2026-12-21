@@ -37,11 +37,14 @@ class DeHaADps(unittest.TestCase):
     def test_apagar_es_un_solo_dp(self):
         self.assertEqual(luz.dps_para(self.base(state="OFF"), self.base()),
                          [(luz.DP_POWER, p2.DP_BOOL, b"\x00")])
-        self.assertEqual(luz.dps_para(self.base(state="OFF"), self.base(state="OFF")), [])
+        # Apagar una que "ya estaba apagada" igual emite: no sabemos como esta.
+        self.assertEqual(luz.dps_para(self.base(state="OFF"), self.base(state="OFF")),
+                         [(luz.DP_POWER, p2.DP_BOOL, b"\x00")])
 
     def test_solo_lo_que_cambia(self):
         dps = luz.dps_para(self.base(brightness=128), self.base())
-        self.assertEqual([d[0] for d in dps], [luz.DP_BRILLO])
+        self.assertEqual([d[0] for d in dps], [luz.DP_POWER, luz.DP_BRILLO])
+        self.assertEqual(len(luz.empaquetar(dps)), 1)   # el encendido no suma bloques
 
     def test_prender_repite_el_modo(self):
         dps = luz.dps_para(self.base(), self.base(state="OFF"))

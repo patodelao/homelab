@@ -106,14 +106,18 @@ def dps_para(nuevo, enviado):
 
     Solo lo que cambio: cada bloque cuesta medio segundo de radio y una
     secuencia. `enviado` None (recien arrancado) manda todo.
+
+    El encendido va SIEMPRE, cambie o no. La ampolleta no contesta, asi que
+    `enviado` es lo que mandamos, no como esta: si se la prendio desde Smart
+    Life o volvio la corriente del interruptor de pared (al volver la luz se
+    prende sola), el puente cree que esta apagada y un "apagar" que se salteara
+    por "ya esta apagada" no la apagaria nunca. El DP de encendido son 3 bytes:
+    cabe en el mismo bloque que el brillo, asi que no cuesta radio de mas.
     """
-    dps = []
     if nuevo["state"] == "OFF":
-        if not enviado or enviado["state"] != "OFF":
-            dps.append((DP_POWER, p2.DP_BOOL, b"\x00"))
-        return dps
+        return [(DP_POWER, p2.DP_BOOL, b"\x00")]
+    dps = [(DP_POWER, p2.DP_BOOL, b"\x01")]
     if not enviado or enviado["state"] != "ON":
-        dps.append((DP_POWER, p2.DP_BOOL, b"\x01"))
         enviado = None   # al prender, se repite el modo: pudo cambiar desde la app
 
     def cambio(*claves):

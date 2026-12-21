@@ -12,8 +12,8 @@
 #
 # ESC sola: un toque cambia de modo (Casa <-> Media); mantenerla muestra el
 # mapa mientras se sostiene, y a los 3 s los datos del equipo. ESC + TV entra
-# al modo Control (los monitores), y desde ahí un toque a ESC vuelve al modo
-# de antes.
+# al modo Control (los monitores) y ESC + PZA al modo Pieza (sus luces); desde
+# esos dos, un toque a ESC vuelve al modo de antes.
 #
 # ESC también arma COMBINACIONES: mantener ESC y otra tecla a la vez medio
 # segundo, en cualquier orden. Mientras ESC está abajo, la otra tecla no hace
@@ -36,7 +36,11 @@
 # Acciones:
 #   luz <slug> alternar | encender | apagar
 #   luz <slug> brillo +10 | -10      en %; solo las luces con brillo
-#   luces apagar                     TODAS las de [luces], directo a sus puentes
+#   luces apagar | encender | alternar [slug...]
+#                                    varias luces a la vez, directo a sus puentes;
+#                                    sin slugs, todas las de [luces]. alternar:
+#                                    si hay alguna prendida apaga todas, si no
+#                                    prende todas
 #   escena <nombre>                  un script de HA, por labo/escena/set
 #   pc apagar | cancelar | bloquear  órdenes al PC; piden credenciales (teclado.env)
 #   pc volumen+ | volumen- | silencio | play | siguiente | anterior
@@ -96,6 +100,7 @@ noche           = "23:00-07:30"
 [combos]
 0 = "modo alternar"     # ESC sola: Casa <-> Media
 1 = "modo Control"      # ESC + TV: los monitores
+2 = "modo Pieza"        # ESC + PZA: las luces de la pieza, una tecla cada una
 
 # Códigos infrarrojos con nombre: "<protocolo> <dirección> <comando>
 # [repeticiones]", en hex. Protocolos: samsung, nec, sony (SIRC de 12 bits),
@@ -364,6 +369,65 @@ repetir  = true
 # y se sale con ESC. Mientras tanto ninguna tecla llega acá.
 [modos.Media.combos]
 15 = "juego snake"
+
+# ============================================================================
+#   Pieza: las luces de la pieza, una tecla cada una. Se entra con ESC + PZA,
+#   y un toque a ESC vuelve al modo de donde se vino (como Control).
+#   [ESC] [ - ] [ - ] [TOD]     TOD: si hay alguna prendida apaga todas, si no prende todas
+#   [TCH] [LAM] [LED] [ BT]     techo, lámpara, tira y ampolleta Bluetooth
+#   [ - ] [ - ] [LD+] [BT+]     brillo, debajo de su luz: + arriba...
+#   [ - ] [ - ] [LD-] [BT-]     ... y - abajo; se repiten al mantener
+#
+#   Todo va directo a los puentes, sin HA. La ampolleta BT va en un solo
+#   sentido: si se la prendió desde Smart Life o el interruptor de pared, el
+#   teclado la cree apagada y el primer toque de BT la "prende" (no se ve
+#   nada); el segundo la apaga. TOD y el OFF de Casa la apagan siempre.
+[modos.Pieza]
+heredar = false
+
+[modos.Pieza.combos]
+0 = "modo volver"
+
+[modos.Pieza.teclas.3]
+etiqueta = "TOD"
+toque    = "luces alternar luz_pieza lampara led luz_bt"
+
+[modos.Pieza.teclas.4]
+etiqueta = "TCH"
+toque    = "luz luz_pieza alternar"
+
+[modos.Pieza.teclas.5]
+etiqueta = "LAM"
+toque    = "luz lampara alternar"
+
+[modos.Pieza.teclas.6]
+etiqueta = "LED"
+toque    = "luz led alternar"
+
+[modos.Pieza.teclas.7]
+etiqueta = "BT"
+toque    = "luz luz_bt alternar"
+
+[modos.Pieza.teclas.10]
+etiqueta = "LD+"
+toque    = "luz led brillo +10"
+repetir  = true
+
+[modos.Pieza.teclas.11]
+etiqueta = "BT+"
+toque    = "luz luz_bt brillo +10"
+repetir  = true
+
+[modos.Pieza.teclas.14]
+etiqueta = "LD-"
+toque    = "luz led brillo -10"
+repetir  = true
+apagando = { etiqueta = "CAN", toque = "pc cancelar" }   # el lugar de APG en Casa
+
+[modos.Pieza.teclas.15]
+etiqueta = "BT-"
+toque    = "luz luz_bt brillo -10"
+repetir  = true
 
 # ============================================================================
 #   Control: los dos monitores, por infrarrojo. Se entra con ESC + TV, y un
