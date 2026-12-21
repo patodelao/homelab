@@ -203,17 +203,18 @@ una, sin una falla. El 20-10-2026, todavía con 802.11n, potencia de fábrica y
 ahorro de energía, fallaba siempre ("No Answer", o "Error Uploading" a mitad):
 era el enlace que perdía paquetes.
 
-Cada subida reinicia el nodo, y el reinicio **apaga la lámpara** (arranca en
-OFF, ver `POWER_ON_STATE`), con un parpadeo corto por el "click" de GPIO0.
+Cada subida reinicia el nodo, y el reinicio **prende la lámpara** (arranca en
+ON, ver `POWER_ON_STATE`), con un parpadeo corto por el "click" de GPIO0.
 
 ## Ajustes
 
 - **Nivel activo del relé:** `RELE_ON = HIGH` (comprobado). Si se cambia de placa,
   la prueba dice cuál corresponde.
 - **Estado al arrancar** (`POWER_ON_STATE` en [`src/main.cpp`](src/main.cpp)):
-  `0` = siempre OFF (seguro, por defecto) · `1` = siempre ON · `2` = restaurar el
-  último estado (lo guarda en flash). Se queda en `0`: que la lámpara no se
-  prenda sola a las 3 AM cuando vuelve la luz.
+  `0` = siempre OFF · `1` = siempre ON · `2` = restaurar el último estado (lo
+  guarda en flash). Desde dic-2026 va en `1`: la lámpara lleva la ampolleta
+  Bluetooth, que se prende y apaga sola, y el relé debe darle corriente apenas
+  arranca. Con `0` la lámpara quedaba sin luz tras cada corte o reinicio.
 - **Resync con HA:** si Home Assistant se reinicia, el nodo re-anuncia su discovery
   y estado solo (escucha `homeassistant/status`), así la luz no queda "no
   disponible".
