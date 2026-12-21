@@ -31,7 +31,7 @@ typedef enum {
     HA_LUZ_AMPOLLETA = 0,   /* living, Tuya RGB+blanco: brillo y temperatura */
     HA_LUZ_PIEZA,           /* interruptor de techo: solo on/off */
     HA_LUZ_TIRA,            /* tira LED del escritorio: brillo y color */
-    HA_LUZ_LAMPARA,         /* lámpara del escritorio, por el relé ESP-01S: on/off */
+    HA_LUZ_LAMPARA,         /* lámpara del escritorio, ampolleta Bluetooth: brillo y temperatura */
     HA_LUZ_COUNT
 } ha_luz_t;
 
@@ -87,9 +87,7 @@ void ha_luz_set_rgb(ha_luz_t luz, uint8_t r, uint8_t g, uint8_t b);
  * volver a tocar. Lo usan las luces y el candado de la sesión del PC.
  *
  * En las luces la confirmación es el eco: cada puente republica el estado
- * apenas ejecuta una orden (los tres de Python y el relé). Con el relé, que en
- * el WiFi 6 llegó a perder la mitad de los paquetes, perder una pasaba de
- * verdad. Cualquier estado que llegue de esa luz cierra la espera, aunque no
+ * apenas ejecuta una orden. Cualquier estado que llegue de esa luz cierra la espera, aunque no
  * sea el pedido: lo que se muestra después es lo real, que es lo que importa. */
 
 typedef enum {
@@ -99,7 +97,7 @@ typedef enum {
 } ha_orden_t;
 
 /* Cuánto se espera el eco de una luz. Los puentes contestan en décimas de
- * segundo; el margen es para el relé, que puede tardar en recuperar el WiFi. */
+ * segundo; el margen es para un WiFi que se está recuperando. */
 #define HA_LUZ_ACK_TIMEOUT_MS 3000
 /* Cuánto queda a la vista el "no llegó" antes de volver al estado a secas. */
 #define HA_ORDEN_FALLO_MS     8000

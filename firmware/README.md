@@ -3,7 +3,7 @@
 | Carpeta | Aparato | Plataforma |
 |---|---|---|
 | [`homedeck/`](homedeck/README.md) | **HomeDeck**: el control de la casa sobre el escritorio, un reloj redondo táctil de 240×240 | ESP32-S3 (Waveshare ESP32-S3-Touch-LCD-1.28), ESP-IDF 5.3, LVGL 8 |
-| [`esp01_relay/`](esp01_relay/README.md) | **La lámpara del escritorio**: un ESP-01S sobre un módulo relé | ESP8266, PlatformIO (Arduino) |
+| [`esp01_relay/`](esp01_relay/README.md) | **El relé**: un ESP-01S sobre un módulo relé. *Fuera de servicio* desde el 21-12-2026; manejaba la lámpara del escritorio | ESP8266, PlatformIO (Arduino) |
 | [`riego/`](riego/README.md) | **El riego** *(en progreso: falta armar el hardware)*: aire, humedad de la tierra y una bomba, con el automático en la placa | ESP8266 (NodeMCU), PlatformIO (Arduino) |
 
 Los dos hablan MQTT con el broker del [servidor](../servidor/README.md) y se

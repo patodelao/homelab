@@ -8,7 +8,7 @@ sería entretenido de armar.
 
 | Equipo | Radio | Estado |
 |---|---|---|
-| ESP-01S + módulo relé | WiFi (sin BT) | ocupado: maneja la [lámpara del escritorio](esp01_relay) |
+| ESP-01S + módulo relé | WiFi (sin BT) | fuera de servicio, en revisión: manejaba la lámpara del escritorio ([`esp01_relay/`](esp01_relay)) |
 | NodeMCU ESP8266 (el viejo nodo *pieza*) | WiFi (sin BT) | va al [riego](riego/README.md) (firmware listo desde el 23-11-2026; falta armarlo) |
 | esp32cam | WiFi + **BT/BLE** | ocupado: lo usa otro proyecto (desde 11-2026) |
 | ESP32-S3 Waveshare | WiFi + **BT/BLE** | ocupado: es el [HomeDeck](homedeck) |

@@ -70,7 +70,7 @@ Repetir **una vez por luz**: mantener apretado un lugar vacío → **Widgets** �
 | Acción | Entity ID | Icono (buscar) | Etiqueta |
 |---|---|---|---|
 | `light.toggle` | `light.luz_pieza` | `ceiling-light` | Pieza |
-| `light.toggle` | `light.lampara_escritorio` | `desk-lamp` | Escritorio |
+| `light.toggle` | `light.luz_bluetooth` | `desk-lamp` | Escritorio |
 | `light.toggle` | `light.tira_led` | `led-strip-variant` | Tira |
 | `light.toggle` | `light.ampolleta` | `lightbulb` | Living |
 

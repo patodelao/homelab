@@ -40,7 +40,6 @@
   - trigger: state
     entity_id:
     - light.luz_pieza
-    - light.lampara_escritorio
     - light.luz_bluetooth
     to: unavailable
     for: '00:20:00'
@@ -69,7 +68,6 @@
   - trigger: state
     entity_id:
     - light.luz_pieza
-    - light.lampara_escritorio
     - light.luz_bluetooth
     from: unavailable
     not_to:
@@ -874,7 +872,7 @@
 # de HA del 15 al 23-11-2026: la tira LED quedo no disponible 43 veces, 22 de
 # ellas mas de 20 min, porque se apaga con el monitor (como el PC, es lo
 # normal); la ampolleta tiene su propio aviso al anochecer, que es cuando
-# importa. La lampara del rele y la luz de la pieza no se cayeron nunca mas de
+# importa. La luz de la pieza no se cayo nunca mas de
 # 5 min: si pasan 20, es de verdad.
 #
 # El HomeDeck no tiene entidad en HA (habla MQTT directo), asi que se mira su

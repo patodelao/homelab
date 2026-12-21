@@ -12,7 +12,7 @@ está cerrado y por qué. El detalle de cada pieza está en su propio README.
 | Ampolleta A60 Westinghouse | living | WiFi, Tuya local (v3.5) | `light.ampolleta` | [`servidor/tuya/`](../servidor/tuya) |
 | Interruptor de la luz de arriba | pieza | WiFi, Tuya local (v3.3) | `light.luz_pieza` | [`servidor/tuya/`](../servidor/tuya) |
 | Tira LED ELK-BLEDOM | escritorio | Bluetooth desde el servidor | `light.tira_led` | [`servidor/led/`](../servidor/led) |
-| Lámpara de escritorio (relé ESP-01S) | escritorio | WiFi, MQTT | `light.lampara_escritorio` | [`firmware/esp01_relay/`](../firmware/esp01_relay) |
+| Lámpara de escritorio (ampolleta Tuya) | escritorio | Bluetooth desde el servidor | `light.luz_bluetooth` | [`servidor/tuya_beacon/`](../servidor/tuya_beacon) |
 | **HomeDeck** (control de escritorio) | escritorio | WiFi, MQTT | nodo `homedeck` | [`firmware/homedeck/`](../firmware/homedeck) |
 | **MK-16** (teclado de 16 teclas) | escritorio | USB o Bluetooth clásico, al servidor | dispositivo `MK-16` | [`servidor/teclado/`](../servidor/teclado) |
 | PC de escritorio | escritorio | MQTT, desde `pc_agente.py` | `binary_sensor.pc_escritorio` | [`pc/`](../pc) |
@@ -167,7 +167,8 @@ etapa se retiraron. De ahí salieron:
 
 - el **HomeDeck**, que es el mismo reloj redondo con el firmware reescrito solo
   para manejar la casa;
-- la **lámpara del escritorio**, un relé ESP-01S nuevo;
+- la **lámpara del escritorio**, un relé ESP-01S nuevo (retirado el 21-12-2026:
+  hoy es una ampolleta Bluetooth);
 - el **MK-16**, un teclado propio que le habla directo al servidor;
 - el **agente del PC**, que empezó avisando si el PC estaba encendido y hoy lo
   enciende, lo apaga, lo bloquea y mide sus recursos.

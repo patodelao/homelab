@@ -24,7 +24,7 @@ Desde cualquier terminal (PowerShell, bash o Git Bash), sin entrar al servidor:
 | Su log (`-f`: en vivo) | `ssh homelab journalctl -u homelab-led -n 50 -o cat` |
 | Reiniciarlo | `ssh homelab sudo systemctl restart homelab-led` |
 | Un contenedor | `ssh homelab docker logs --tail 50 homeassistant` |
-| ¿El repo y la casa son iguales? | `servidor/desplegar.sh -q` (Git Bash o notebook, desde la raíz del repo): los archivos del servidor y, al final, si el HomeDeck, el relé o el agente del PC corren algo más viejo que el repo |
+| ¿El repo y la casa son iguales? | `servidor/desplegar.sh -q` (Git Bash o notebook, desde la raíz del repo): los archivos del servidor y, al final, si el HomeDeck o el agente del PC corren algo más viejo que el repo |
 | Copiar un archivo | el `scp` que da `desplegar.sh`, por ejemplo `scp servidor/tuya/tuya_bulb.py homelab:/home/macmini/homelab/tuya_bulb.py` |
 | El respaldo | `ssh homelab tail -20 backup-servidor.log` |
 

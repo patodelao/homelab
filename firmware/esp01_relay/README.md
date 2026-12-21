@@ -1,5 +1,11 @@
 # esp01_relay — la lámpara del escritorio (ESP-01S + módulo relé)
 
+> **Fuera de servicio desde el 21-12-2026.** El relé dejó de hacer clic y se
+> sacó para revisarlo. La lámpara es ahora una ampolleta Bluetooth siempre
+> enchufada ([`tuya_beacon/`](../../servidor/tuya_beacon/README.md)), y nada de
+> la casa usa este nodo. Ojo: si se conecta al WiFi, se vuelve a presentar solo
+> en Home Assistant como `light.lampara_escritorio`.
+
 Nodo **ESP-01S** sobre un módulo relé (variante controlada por **GPIO0**) que
 prende y apaga la **lámpara del escritorio**. En Home Assistant es
 **`light.lampara_escritorio`**: se agrega sola por MQTT Discovery, está en el panel

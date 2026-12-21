@@ -102,7 +102,7 @@ BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
 USB     = os.environ.get("MK16_USB", "")   # vacío: el CH340 de /dev/serial/by-id, si está
 PERMISO = Path(os.environ.get("MK16_PERMISO", Path(__file__).resolve().with_name("permiso-pc.key")))
-VERSION = "2026-10-14g"
+VERSION = "2026-12-21c"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -141,6 +141,7 @@ GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
 AGENTE_MINIMO = "2026-10-09"   # el agente del PC que entiende todas las teclas de Media
 
 N_TECLAS    = 16
+BRILLO_MIN  = 1      # %: lo más bajo con la luz prendida. Bajar desde ahí la apaga
 TECLA_ESC   = 0      # es del teclado: muestra el mapa y los datos del equipo
 LARGO_ETIQ  = 3      # lo que cabe en la caja grande y en el mapa
 LARGO_TEXTO = 10     # lo que cabe en la línea inferior
@@ -234,6 +235,11 @@ def leer_accion(texto, donde):
                 raise ValueError(f"{donde}: 'brillo =N' va de =1 a =100 (en %)")
         else:
             int(partes[3])
+    elif partes[0] == "luz" and len(partes) > 3:
+        if (partes[2] == "apagar" or len(partes) != 4 or not partes[3].startswith("=")
+                or not 1 <= int(partes[3][1:]) <= 100):
+            raise ValueError(f"{donde}: después de alternar o encender solo va =N, "
+                             "de =1 a =100 (en %)")
     if partes[0] == "tele" and (len(partes) != 3 or partes[2] not in QUE_TELE):
         raise ValueError(f"{donde}: se espera 'tele <nombre> {'|'.join(QUE_TELE)}'")
     if partes[0] in ("escena", "pc", "modo", "ir", "juego") and len(partes) != 2:
@@ -292,11 +298,23 @@ def leer_combos(tabla, donde):
     return combos
 
 
+def escalon(pct, paso):
+    """El % que sigue a `pct` en la escala fija de `paso` (con 10: 0, 1, 10,
+    20 ... 100), igual de ida que de vuelta. 0 es apagada. Desde un % que no es
+    de la escala (5, 37) se va al escalón más cercano en esa dirección."""
+    n = abs(paso)
+    if paso > 0:
+        return BRILLO_MIN if pct <= 0 else min(100, (pct // n + 1) * n)
+    if pct <= BRILLO_MIN:
+        return 0
+    return max(BRILLO_MIN, (pct - 1) // n * n)
+
+
 def leer_luces(datos):
     """[luces]: slug -> nombre, o slug -> { nombre, topic } para una luz que no
-    cuelga de labo/actuador/ (la lámpara del relé: labo/nodo/rele, con /set,
-    /state y /status). Con todas = false la luz no entra en "luces apagar" ni
-    en "luces alternar" sin lista (el relé de la lámpara: lo maneja solo REL).
+    cuelga de labo/actuador/ (un nodo propio: labo/nodo/<id>, con /set, /state y
+    /status). Con todas = false la luz no entra en "luces apagar" ni
+    en "luces alternar" sin lista.
     Devuelve los nombres, la base de topic de cada una y las de "todas"."""
     nombres, topics, sueltas = {}, {}, set()
     for slug, v in datos.items():
@@ -1156,7 +1174,7 @@ class Puente:
 
     def topic_luz(self, slug):
         """Base de los topics de la luz: labo/actuador/<slug>, salvo las de
-        [luces] que dicen otro (la lámpara del relé: labo/nodo/rele)."""
+        [luces] que dicen otro (un nodo propio: labo/nodo/<id>)."""
         return self.cfg["topics_luz"].get(slug, f"labo/actuador/{slug}")
 
     def luz_de_topic(self, topic):
@@ -1206,25 +1224,32 @@ class Puente:
             if not luz.json:
                 await self.aviso("Sin brillo")
                 return
-            base = brillo if encendida else 0
+            pct = max(BRILLO_MIN, round(brillo * 100 / 255)) if encendida else 0
             if arg[0].startswith("="):            # "=50": a ese %, prendida o no
-                brillo = max(1, min(255, round(int(arg[0][1:]) * 255 / 100)))
-            elif base == 0 and int(arg[0]) < 0:
+                nuevo = int(arg[0][1:])
+            else:
+                nuevo = escalon(pct, int(arg[0]))
+            if nuevo == 0:                        # bajar del mínimo es apagarla
+                if encendida:
+                    self.objetivo[slug] = (False, brillo, time.monotonic())
+                    await self.publicar(f"{self.topic_luz(slug)}/set", json.dumps({"state": "OFF"}))
                 await self.aviso(f"{nombre} OFF")
                 return
-            else:
-                brillo = max(1, min(255, base + round(int(arg[0]) * 255 / 100)))
+            brillo = round(nuevo * 255 / 100)
             self.objetivo[slug] = (True, brillo, time.monotonic())
             await self.publicar(f"{self.topic_luz(slug)}/set",
                                 json.dumps({"state": "ON", "brightness": brillo}))
-            pct = f" {round(brillo * 100 / 255)}%"   # el % siempre entero: se acorta el nombre
+            pct = f" {nuevo}%"   # el % siempre entero: se acorta el nombre
             await self.aviso(nombre[:LARGO_TEXTO - len(pct)] + pct)
             return
 
         nueva = (not encendida) if que == "alternar" else (que == "encender")
-        self.objetivo[slug] = (nueva, brillo, time.monotonic())
         estado = "ON" if nueva else "OFF"
-        payload = json.dumps({"state": estado}) if luz.json else estado
+        orden = {"state": estado}
+        if nueva and arg and luz.json:            # "alternar =100": prende a ese %
+            brillo = orden["brightness"] = round(int(arg[0][1:]) * 255 / 100)
+        self.objetivo[slug] = (nueva, brillo, time.monotonic())
+        payload = json.dumps(orden) if luz.json else estado
 
         def confirma(p, nueva=nueva):
             prueba = Luz()
