@@ -237,6 +237,9 @@ def leer_accion(texto, donde):
     if partes[0] == "juego" and partes[1] not in JUEGOS:
         raise ValueError(f"{donde}: el teclado no trae el juego '{partes[1]}' "
                          f"(trae: {', '.join(sorted(JUEGOS))})")
+    if partes[0] == "luces" and (len(partes) < 2 or partes[1] not in
+                                 ("alternar", "encender", "apagar")):
+        raise ValueError(f"{donde}: se espera 'luces apagar|encender|alternar [slug...]'")
     if partes[0] == "mqtt" and len(partes) < 3:
         raise ValueError(f"{donde}: se espera 'mqtt <topic> <payload>'")
     return partes
@@ -347,6 +350,10 @@ def cargar_mapa(ruta):
                  for n, a in c.items()]
     acciones += [(donde, sub) for donde, a in acciones if a and a[0] == "varias" for sub in a[1:]]
     for donde, accion in acciones:
+        if accion and accion[0] == "luces":
+            for slug in accion[2:]:
+                if slug not in cfg["luces"]:
+                    raise ValueError(f"{donde}: no hay una luz '{slug}' en [luces]")
         if accion and accion[0] == "ir" and accion[1] not in ir:
             raise ValueError(f"{donde}: no hay un código '{accion[1]}' en [ir]")
         if accion and accion[0] == "tele":
@@ -1101,7 +1108,7 @@ class Puente:
             if verbo == "luz":
                 await self.accion_luz(accion[1], accion[2], accion[3:])
             elif verbo == "luces":
-                await self.apagar_luces()
+                await self.accion_luces(accion[1], accion[2:])
             elif verbo == "escena":
                 await self.accion_escena(accion[1])
             elif verbo == "pc":
@@ -1207,17 +1214,37 @@ class Puente:
                              f"{self.topic_luz(slug)}/state", confirma)
         await self.aviso(f"{nombre} {estado}" if r else f"{nombre} ?")
 
-    async def apagar_luces(self):
-        """Las luces de [luces] a la vez, directo a los puentes: anda con HA caído."""
+    async def accion_luces(self, que, slugs):
+        """Varias luces a la vez, directo a los puentes: anda con HA caído.
+        Sin slugs, todas las de [luces]. "alternar" apaga todas si hay alguna
+        prendida, y si no, prende todas.
+
+        Apagar manda OFF a TODAS las que tienen red, también a las que se
+        creen apagadas: la ampolleta BT no contesta, y si alguien la prendió
+        desde Smart Life el puente sigue creyéndola apagada. El aviso cuenta
+        solo las que se sabían prendidas."""
+        slugs = list(slugs) or list(self.cfg["luces"]) or list(self.luces)
+        vivas = [s for s in slugs if self.luces.get(s) and self.luces[s].online]
+        prendidas = [s for s in vivas if self.pedido(s)[0]]
+        if que == "alternar":
+            que = "apagar" if prendidas else "encender"
+        nueva = que == "encender"
+        estado = "ON" if nueva else "OFF"
         n = 0
-        for slug in self.cfg["luces"] or list(self.luces):
-            luz = self.luces.get(slug)
-            if luz and luz.online and self.pedido(slug)[0]:
-                self.objetivo[slug] = (False, self.pedido(slug)[1], time.monotonic())
-                await self.publicar(f"{self.topic_luz(slug)}/set",
-                                    json.dumps({"state": "OFF"}) if luz.json else "OFF")
-                n += 1
-        await self.aviso(f"{n} apagada{'s' if n > 1 else ''}" if n else "Ya apagado")
+        for slug in vivas:
+            luz = self.luces[slug]
+            if nueva and self.pedido(slug)[0]:
+                continue                       # ya prendida: no le cambia el brillo
+            n += nueva or slug in prendidas
+            self.objetivo[slug] = (nueva, self.pedido(slug)[1], time.monotonic())
+            await self.publicar(f"{self.topic_luz(slug)}/set",
+                                json.dumps({"state": estado}) if luz.json else estado)
+        if not vivas:
+            await self.aviso("Sin luces")
+        elif nueva:
+            await self.aviso(f"{n} prendida{'s' if n != 1 else ''}" if n else "Ya prendido")
+        else:
+            await self.aviso(f"{n} apagada{'s' if n != 1 else ''}" if n else "Ya apagado")
 
     async def permiso_pc(self):
         """Deja retenido el permiso para entrar a la sesión: al arrancar, el

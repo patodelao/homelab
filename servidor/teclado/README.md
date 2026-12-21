@@ -30,9 +30,10 @@ la confirmación en la pantalla.
 
 ## Cómo se usa
 
-Tres **modos**: **Casa**, solo con la casa; **Media**, solo con multimedia; y
-**Control**, los dos monitores. Un **toque a ESC** va de Casa a Media y de
-vuelta; **ESC + TV** entra a Control, y ahí un toque a ESC vuelve al modo de
+Cuatro **modos**: **Casa**, solo con la casa; **Media**, solo con multimedia;
+**Pieza**, las luces de la pieza una por una; y **Control**, los dos monitores.
+Un **toque a ESC** va de Casa a Media y de vuelta; **ESC + PZA** entra a Pieza
+y **ESC + TV** a Control, y desde esos dos un toque a ESC vuelve al modo de
 donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
 
 ```
@@ -42,6 +43,11 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
 [ L-] [ L+] [ T-] [ T+]     [ - ] [ FS] [SUB] [ - ]     [FTE] [ TV] [ V-] [ V+]   Samsung
 [ PC] [BLQ] [APG] [ BT]     [ ^ ] [ < ] [ v ] [ > ]     [ - ] [ - ] [ - ] [ - ]
                                                                      - = libre
+      Pieza
+[ESC] [ - ] [ - ] [TOD]     TOD: si hay alguna prendida apaga todas; si no, prende todas
+[TCH] [LAM] [LED] [ BT]     techo, lámpara, tira y ampolleta Bluetooth: prende / apaga
+[ - ] [ - ] [LD+] [BT+]     brillo de la tira y de la ampolleta BT, debajo de su luz
+[ - ] [ - ] [LD-] [BT-]     (se repite al mantener)
 ```
 
 - **ESC:** un toque cambia de modo. Mantenida muestra el **mapa** mientras se
@@ -93,6 +99,20 @@ estaba en Media (TV y FTE), pasó entera al modo Control.
 
 Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
 15 de `[modos.Media]`).
+
+### Pieza: una tecla por luz
+
+Las cuatro luces de la pieza en la segunda fila, cada una prende y apaga la
+suya, y **TOD** arriba a la derecha hace de interruptor general. Todo va
+directo a los puentes, así que anda con HA caído.
+
+La **ampolleta BT** va en un solo sentido: el teclado sabe lo último que se le
+mandó, no cómo está. Si se la prendió desde Smart Life o con el interruptor
+de pared (al volver la corriente se prende sola), el teclado la cree apagada
+y el primer toque a **BT** la "prende" (no se ve nada); el segundo la apaga.
+**TOD** y el **OFF** de Casa la apagan siempre, porque al apagar le mandan la
+orden igual. Durante la cuenta del apagado del PC, **LD-** pasa a **CAN**
+(el mismo lugar que APG en Casa).
 
 ### Control: los monitores
 
