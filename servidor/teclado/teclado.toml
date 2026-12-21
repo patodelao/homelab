@@ -83,7 +83,7 @@ modo_base = "Casa"
 ampolleta = "Living"
 luz_pieza = "Pieza"
 led       = "Tira"
-luz_bt    = "Lampara"
+luz_bt    = "Lamp"      # "Lamp 100%": con "Lampara" el aviso se cortaba en "Lampara 10"
 # El relé del ESP-01, que corta la corriente de la lámpara: es el que dice
 # si de verdad está prendida. REL lo maneja directo (el puente BT lo sigue).
 rele      = { nombre = "Rele", topic = "labo/nodo/rele" }

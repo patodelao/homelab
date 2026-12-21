@@ -288,6 +288,28 @@ class Ampolleta:
         return True
 
 
+class Ecos:
+    """Las ordenes nuestras al rele que esperan su eco en /state. El rele
+    contesta a veces tarde (4 s): un eco que llega despues de otra orden
+    nuestra es "viejo" y se ignora; uno que no calza con nada es "ajeno"
+    (el HomeDeck, el boton, REL)."""
+    VENCE_S = 10
+
+    def __init__(self):
+        self.pendientes = []                  # (valor, monotonic)
+
+    def pedir(self, valor, ahora):
+        self.pendientes.append((valor, ahora))
+
+    def llega(self, valor, ahora):
+        self.pendientes = [p for p in self.pendientes if ahora - p[1] < self.VENCE_S]
+        for i, (v, _) in enumerate(self.pendientes):
+            if v == valor:
+                del self.pendientes[:i + 1]
+                return "viejo" if self.pendientes else "nuestro"
+        return "ajeno"
+
+
 def main():
     for v in ("TB_LOCAL_KEY", "TB_BEACON_KEY", "TB_NODO"):
         if not os.environ.get(v):
@@ -304,7 +326,8 @@ def main():
     # ("ha", orden) de HA, ("rele", "ON"/"OFF") y ("rele_status", "online"...).
     ordenes = queue.Queue()
     publicado = {"avail": None}
-    rele = {"on": None, "online": None, "pedido": 0.0, "valor": None}   # pedido: monotonic de la ultima orden nuestra
+    rele = {"on": None, "online": None}
+    ecos = Ecos()
 
     def on_connect(c, userdata, flags, rc, properties=None):
         log.info("MQTT conectado (rc=%s)", rc)
@@ -339,8 +362,7 @@ def main():
              ", rele %s" % RELE if RELE else "")
 
     def mandar_rele(on):
-        rele["pedido"] = time.monotonic()
-        rele["valor"] = on
+        ecos.pedir(on, time.monotonic())
         rele["on"] = on
         cli.publish(RELE + "/set", "ON" if on else "OFF")
 
@@ -390,11 +412,11 @@ def main():
             # El rele es la verdad de si la lampara esta prendida: sin
             # corriente no hay luz, y la ampolleta no contesta. Su estado
             # (tambien el retenido, al arrancar) manda sobre el que recordamos.
+            eco = "ajeno" if retenido else ecos.llega(dato == "ON", time.monotonic())
+            if eco == "viejo":
+                continue                            # eco tardio de una orden ya superada
+            nuestro = eco == "nuestro"
             antes, rele["on"] = rele["on"], dato == "ON"
-            # Eco de nuestra orden: reciente Y con el mismo valor pedido (un ON
-            # ajeno al rato de nuestro OFF no es eco: hay que arrancarla).
-            nuestro = time.monotonic() - rele["pedido"] < 10 and \
-                (dato == "ON") == rele["valor"]
             if rele["on"] and antes is not True and not retenido and not nuestro:
                 # Otro cerro el rele (HomeDeck, el switch de HA, el boton):
                 # la ampolleta arranca y se la deja en blanco.
@@ -427,11 +449,12 @@ def main():
             log.info("HA pide %s", estado_json(nuevo))
             if RELE and rele["online"] is not False:
                 if nuevo["state"] == "OFF":
-                    # Se corta la corriente y listo: la ampolleta guarda que
-                    # estaba prendida, y la lampara sigue andando con el rele
-                    # solo aunque el servidor no tenga Bluetooth. Si estaba
-                    # arrancando, lo pendiente se descarta.
+                    # Se apaga por los dos lados: por Bluetooth (anda aunque
+                    # la ampolleta no este detras del rele) y se corta el
+                    # rele. Al volver la corriente el arranque le manda todo,
+                    # power incluido. Si estaba arrancando, se descarta.
                     cancelar_arranque()
+                    luz.emitir(nuevo)
                     mandar_rele(False)
                     luz.enviado = None
                     ok = True

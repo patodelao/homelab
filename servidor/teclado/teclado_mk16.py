@@ -1212,7 +1212,8 @@ class Puente:
             self.objetivo[slug] = (True, brillo, time.monotonic())
             await self.publicar(f"{self.topic_luz(slug)}/set",
                                 json.dumps({"state": "ON", "brightness": brillo}))
-            await self.aviso(f"{nombre} {round(brillo * 100 / 255)}%")
+            pct = f" {round(brillo * 100 / 255)}%"   # el % siempre entero: se acorta el nombre
+            await self.aviso(nombre[:LARGO_TEXTO - len(pct)] + pct)
             return
 
         nueva = (not encendida) if que == "alternar" else (que == "encender")

@@ -129,5 +129,30 @@ class Radio(unittest.TestCase):
         self.assertEqual(r.ordenes.count(0x08), 3)
 
 
+class EcosDelRele(unittest.TestCase):
+    def test_eco_de_lo_pedido(self):
+        e = luz.Ecos()
+        e.pedir(False, 0)
+        self.assertEqual(e.llega(False, 1), "nuestro")
+
+    def test_on_ajeno_despues_de_nuestro_off(self):
+        e = luz.Ecos()
+        e.pedir(False, 0)
+        self.assertEqual(e.llega(False, 0.5), "nuestro")
+        self.assertEqual(e.llega(True, 3), "ajeno")
+
+    def test_eco_tardio_se_ignora(self):
+        e = luz.Ecos()
+        e.pedir(True, 0)      # ON
+        e.pedir(False, 3)     # OFF antes de que llegue el eco del ON
+        self.assertEqual(e.llega(True, 4.6), "viejo")
+        self.assertEqual(e.llega(False, 5), "nuestro")
+
+    def test_vencido_es_ajeno(self):
+        e = luz.Ecos()
+        e.pedir(True, 0)
+        self.assertEqual(e.llega(True, 20), "ajeno")
+
+
 if __name__ == "__main__":
     unittest.main()
