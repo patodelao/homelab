@@ -304,7 +304,7 @@ def main():
     # ("ha", orden) de HA, ("rele", "ON"/"OFF") y ("rele_status", "online"...).
     ordenes = queue.Queue()
     publicado = {"avail": None}
-    rele = {"on": None, "online": None, "pedido": 0.0}   # pedido: monotonic de la ultima orden nuestra
+    rele = {"on": None, "online": None, "pedido": 0.0, "valor": None}   # pedido: monotonic de la ultima orden nuestra
 
     def on_connect(c, userdata, flags, rc, properties=None):
         log.info("MQTT conectado (rc=%s)", rc)
@@ -340,6 +340,7 @@ def main():
 
     def mandar_rele(on):
         rele["pedido"] = time.monotonic()
+        rele["valor"] = on
         rele["on"] = on
         cli.publish(RELE + "/set", "ON" if on else "OFF")
 
@@ -390,7 +391,10 @@ def main():
             # corriente no hay luz, y la ampolleta no contesta. Su estado
             # (tambien el retenido, al arrancar) manda sobre el que recordamos.
             antes, rele["on"] = rele["on"], dato == "ON"
-            nuestro = time.monotonic() - rele["pedido"] < 10
+            # Eco de nuestra orden: reciente Y con el mismo valor pedido (un ON
+            # ajeno al rato de nuestro OFF no es eco: hay que arrancarla).
+            nuestro = time.monotonic() - rele["pedido"] < 10 and \
+                (dato == "ON") == rele["valor"]
             if rele["on"] and antes is not True and not retenido and not nuestro:
                 # Otro cerro el rele (HomeDeck, el switch de HA, el boton):
                 # la ampolleta arranca y se la deja en blanco.
