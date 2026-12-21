@@ -102,7 +102,7 @@ BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
 USB     = os.environ.get("MK16_USB", "")   # vacío: el CH340 de /dev/serial/by-id, si está
 PERMISO = Path(os.environ.get("MK16_PERMISO", Path(__file__).resolve().with_name("permiso-pc.key")))
-VERSION = "2026-12-21b"
+VERSION = "2026-12-21c"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -235,6 +235,11 @@ def leer_accion(texto, donde):
                 raise ValueError(f"{donde}: 'brillo =N' va de =1 a =100 (en %)")
         else:
             int(partes[3])
+    elif partes[0] == "luz" and len(partes) > 3:
+        if (partes[2] == "apagar" or len(partes) != 4 or not partes[3].startswith("=")
+                or not 1 <= int(partes[3][1:]) <= 100):
+            raise ValueError(f"{donde}: después de alternar o encender solo va =N, "
+                             "de =1 a =100 (en %)")
     if partes[0] == "tele" and (len(partes) != 3 or partes[2] not in QUE_TELE):
         raise ValueError(f"{donde}: se espera 'tele <nombre> {'|'.join(QUE_TELE)}'")
     if partes[0] in ("escena", "pc", "modo", "ir", "juego") and len(partes) != 2:
@@ -1239,9 +1244,12 @@ class Puente:
             return
 
         nueva = (not encendida) if que == "alternar" else (que == "encender")
-        self.objetivo[slug] = (nueva, brillo, time.monotonic())
         estado = "ON" if nueva else "OFF"
-        payload = json.dumps({"state": estado}) if luz.json else estado
+        orden = {"state": estado}
+        if nueva and arg and luz.json:            # "alternar =100": prende a ese %
+            brillo = orden["brightness"] = round(int(arg[0][1:]) * 255 / 100)
+        self.objetivo[slug] = (nueva, brillo, time.monotonic())
+        payload = json.dumps(orden) if luz.json else estado
 
         def confirma(p, nueva=nueva):
             prueba = Luz()

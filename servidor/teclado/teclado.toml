@@ -35,6 +35,7 @@
 #
 # Acciones:
 #   luz <slug> alternar | encender | apagar
+#   luz <slug> alternar =100         al prenderla, a ese % (también encender =N)
 #   luz <slug> brillo +10 | -10      en %; solo las luces con brillo. Escala fija:
 #                                    0 (apagada), 1, 10, 20 ... 100
 #   luz <slug> brillo =50            a ese %, prendida o no (prende si estaba apagada)
@@ -287,10 +288,10 @@ apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 
 # La lámpara de escritorio: la ampolleta Bluetooth
 # (homelab-beacon@luz_bt). Sin "mantener", como las de la fila 1: prende al
-# presionar, y siempre en blanco.
+# presionar, siempre en blanco y al 100 %.
 [teclas.15]
 etiqueta = "LAM"
-toque    = "luz luz_bt alternar"
+toque    = "luz luz_bt alternar =100"
 
 # ============================================================================
 # Modos extra. Cada uno cambia las teclas que nombra; las demás quedan como
@@ -407,7 +408,7 @@ toque    = "luz luz_pieza alternar"
 
 [modos.Pieza.teclas.5]
 etiqueta = "LAM"
-toque    = "luz luz_bt alternar"
+toque    = "luz luz_bt alternar =100"
 
 [modos.Pieza.teclas.6]
 etiqueta = "LED"

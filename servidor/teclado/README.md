@@ -66,7 +66,7 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
 - **OFF** (en Casa) apaga **todas** las luces de `[luces]`, directo a sus
   puentes, así que anda con HA caído: living, techo, tira y lámpara.
 - **LAM** (en Casa, la esquina) prende y apaga la lámpara de escritorio: la
-  ampolleta Bluetooth, siempre en blanco al prenderla (ver
+  ampolleta Bluetooth, siempre en blanco y al 100 % al prenderla (ver
   [`tuya_beacon/`](../tuya_beacon/README.md#la-lámpara-de-escritorio)).
 - **PC** (en Casa) prende el PC (la Samsung se prende cuando aparece; ver
   abajo), y el PC entra directo al
@@ -110,7 +110,7 @@ de ida que de vuelta: 100, 90 ... 20, 10, 1 y apagada (en la pantalla, desde el 
 2.8.1, se dibuja como cruceta: LM+ arriba, LD- LM- LD+ debajo). Todo va
 directo a los puentes, así que anda con HA caído.
 
-La **lámpara** prende siempre en **blanco** (el último blanco que tuvo): un
+La **lámpara** prende siempre en **blanco** (con **LAM**, al 100 %; con **↑**, desde 1 %): un
 color de escena se mantiene mientras se le sube o baja el brillo, y se pierde
 al apagarla. Su enchufe queda siempre prendido. Durante la cuenta del apagado del PC, **↓** pasa a
 **CAN**, como en Media.
