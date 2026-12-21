@@ -105,8 +105,8 @@ Las tres luces de la pieza en la segunda fila, cada una prende y apaga la
 suya, y **TOD** arriba a la derecha hace de interruptor general. En la tercera
 fila, la **lámpara** a un brillo fijo de un toque: **MIN** (5 %), **50%** y
 **MAX** (100 %), prendida o no. La última fila es la **cruceta**: ↑ y ↓
-suben y bajan la lámpara, ← y → la tira; el mínimo es 1 %, y un paso más
-abajo la apaga (en la pantalla, desde el firmware
+suben y bajan la lámpara, ← y → la tira; van por una escala fija, igual
+de ida que de vuelta: 100, 90 ... 20, 10, 1 y apagada (en la pantalla, desde el firmware
 2.8.1, se dibuja como cruceta: LM+ arriba, LD- LM- LD+ debajo). Todo va
 directo a los puentes, así que anda con HA caído.
 

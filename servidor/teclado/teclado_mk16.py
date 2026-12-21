@@ -102,7 +102,7 @@ BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
 USB     = os.environ.get("MK16_USB", "")   # vacío: el CH340 de /dev/serial/by-id, si está
 PERMISO = Path(os.environ.get("MK16_PERMISO", Path(__file__).resolve().with_name("permiso-pc.key")))
-VERSION = "2026-12-21a"
+VERSION = "2026-12-21b"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -141,7 +141,7 @@ GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
 AGENTE_MINIMO = "2026-10-09"   # el agente del PC que entiende todas las teclas de Media
 
 N_TECLAS    = 16
-BRILLO_MIN  = 3      # 1 % de 255: lo más bajo con la luz prendida. Bajar desde ahí la apaga
+BRILLO_MIN  = 1      # %: lo más bajo con la luz prendida. Bajar desde ahí la apaga
 TECLA_ESC   = 0      # es del teclado: muestra el mapa y los datos del equipo
 LARGO_ETIQ  = 3      # lo que cabe en la caja grande y en el mapa
 LARGO_TEXTO = 10     # lo que cabe en la línea inferior
@@ -291,6 +291,18 @@ def leer_combos(tabla, donde):
             raise ValueError(f"{donde}combo {clave}: va de 0 (ESC sola) a 15")
         combos[n] = leer_accion(texto, f"{donde}{'ESC sola' if n == 0 else f'combo ESC + {n}'}")
     return combos
+
+
+def escalon(pct, paso):
+    """El % que sigue a `pct` en la escala fija de `paso` (con 10: 0, 1, 10,
+    20 ... 100), igual de ida que de vuelta. 0 es apagada. Desde un % que no es
+    de la escala (5, 37) se va al escalón más cercano en esa dirección."""
+    n = abs(paso)
+    if paso > 0:
+        return BRILLO_MIN if pct <= 0 else min(100, (pct // n + 1) * n)
+    if pct <= BRILLO_MIN:
+        return 0
+    return max(BRILLO_MIN, (pct - 1) // n * n)
 
 
 def leer_luces(datos):
@@ -1207,24 +1219,22 @@ class Puente:
             if not luz.json:
                 await self.aviso("Sin brillo")
                 return
-            base = brillo if encendida else 0
+            pct = max(BRILLO_MIN, round(brillo * 100 / 255)) if encendida else 0
             if arg[0].startswith("="):            # "=50": a ese %, prendida o no
-                brillo = max(BRILLO_MIN, min(255, round(int(arg[0][1:]) * 255 / 100)))
-            elif base == 0 and int(arg[0]) < 0:
-                await self.aviso(f"{nombre} OFF")
-                return
-            elif base <= BRILLO_MIN and int(arg[0]) < 0:
-                # Ya en el mínimo: un paso más abajo es apagarla.
-                self.objetivo[slug] = (False, brillo, time.monotonic())
-                await self.publicar(f"{self.topic_luz(slug)}/set", json.dumps({"state": "OFF"}))
-                await self.aviso(f"{nombre} OFF")
-                return
+                nuevo = int(arg[0][1:])
             else:
-                brillo = max(BRILLO_MIN, min(255, base + round(int(arg[0]) * 255 / 100)))
+                nuevo = escalon(pct, int(arg[0]))
+            if nuevo == 0:                        # bajar del mínimo es apagarla
+                if encendida:
+                    self.objetivo[slug] = (False, brillo, time.monotonic())
+                    await self.publicar(f"{self.topic_luz(slug)}/set", json.dumps({"state": "OFF"}))
+                await self.aviso(f"{nombre} OFF")
+                return
+            brillo = round(nuevo * 255 / 100)
             self.objetivo[slug] = (True, brillo, time.monotonic())
             await self.publicar(f"{self.topic_luz(slug)}/set",
                                 json.dumps({"state": "ON", "brightness": brillo}))
-            pct = f" {round(brillo * 100 / 255)}%"   # el % siempre entero: se acorta el nombre
+            pct = f" {nuevo}%"   # el % siempre entero: se acorta el nombre
             await self.aviso(nombre[:LARGO_TEXTO - len(pct)] + pct)
             return
 

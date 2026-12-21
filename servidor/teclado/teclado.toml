@@ -35,8 +35,8 @@
 #
 # Acciones:
 #   luz <slug> alternar | encender | apagar
-#   luz <slug> brillo +10 | -10      en %; solo las luces con brillo. Baja hasta
-#                                    1 %, y un paso más la apaga
+#   luz <slug> brillo +10 | -10      en %; solo las luces con brillo. Escala fija:
+#                                    0 (apagada), 1, 10, 20 ... 100
 #   luz <slug> brillo =50            a ese %, prendida o no (prende si estaba apagada)
 #   luces apagar | encender | alternar [slug...]
 #                                    varias luces a la vez, directo a sus puentes;
