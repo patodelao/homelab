@@ -36,6 +36,7 @@
 # Acciones:
 #   luz <slug> alternar | encender | apagar
 #   luz <slug> brillo +10 | -10      en %; solo las luces con brillo
+#   luz <slug> brillo =50            a ese %, prendida o no (prende si estaba apagada)
 #   luces apagar | encender | alternar [slug...]
 #                                    varias luces a la vez, directo a sus puentes;
 #                                    sin slugs, todas las de [luces]. alternar:
@@ -71,14 +72,22 @@ modo_base = "Casa"
 # Son también las que apaga "luces apagar" (la tecla OFF): si una luz no está
 # acá, OFF no la toca. Al sumar una luz a la casa, sumarla acá.
 #
-# Cada luz escucha en labo/actuador/<slug>/set. La que cuelga de otro lado
-# dice su topic: la lámpara es el relé (labo/nodo/rele/set, /state y /status).
+# Cada luz escucha en labo/actuador/<slug>/set. Una que cuelgue de otro lado
+# dice su topic: { nombre = "...", topic = "labo/nodo/<id>" } (usa /set,
+# /state y /status).
+#
+# La lámpara de escritorio es luz_bt: la ampolleta Bluetooth enchufada al relé.
+# El puente de la ampolleta la apaga por Bluetooth y deja el relé cerrado;
+# prenderla lo cierra si estaba abierto, y sin color la deja siempre en blanco.
 [luces]
 ampolleta = "Living"
 luz_pieza = "Pieza"
 led       = "Tira"
-luz_bt    = "Amp. BT"
-lampara   = { nombre = "Lampara", topic = "labo/nodo/rele" }
+luz_bt    = "Lamp"      # "Lamp 100%": con "Lampara" el aviso se cortaba en "Lampara 10"
+# El relé del ESP-01, que da la corriente a la lámpara. Queda cerrado de
+# costumbre (la ampolleta se apaga por Bluetooth): solo REL lo abre y cierra,
+# por eso no entra en OFF ni en TOD (todas = false).
+rele      = { nombre = "Rele", topic = "labo/nodo/rele", todas = false }
 
 # Nombre de cada escena en el aviso que confirma que se pidió.
 [escenas]
@@ -197,7 +206,7 @@ edid     = "SNY5803"           # el switch HDMI está en la Sony (se prende sola
 #   [ESC] [LIV] [PZA] [LED]
 #   [NOC] [PEL] [TRB] [OFF]
 #   [ L-] [ L+] [ T-] [ T+]
-#   [ PC] [BLQ] [APG] [ BT]     PC prende el PC (y la Samsung, cuando aparece);
+#   [ PC] [BLQ] [APG] [LAM]     PC prende el PC (y la Samsung, cuando aparece);
 #                               APG pasa a CAN
 #                               mientras el PC se está apagando
 
@@ -257,7 +266,7 @@ etiqueta = "T+"
 toque    = "luz led brillo +10"
 repetir  = true
 
-# ---- Fila 4: el PC, y en la esquina la ampolleta Bluetooth ----------------
+# ---- Fila 4: el PC, y en la esquina la lámpara de escritorio ---------------
 
 # Prende el PC. La Samsung no va acá: la prende prender_con_pc cuando el PC
 # aparece, y solo si el switch HDMI está en ella (ver [teles]). Prenderla al
@@ -279,12 +288,11 @@ etiqueta = "APG"
 mantener = "pc apagar"
 apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 
-# La ampolleta Bluetooth de la pieza (homelab-beacon@luz_bt). Va en un solo
-# sentido: el puente publica lo último que le mandó, no lo que ella dice, así
-# que si se la cambió desde Smart Life el primer toque puede "no hacer nada".
-# Sin "mantener", como las de la fila 1: prende al presionar.
+# La lámpara de escritorio: la ampolleta Bluetooth en la lámpara del relé
+# (homelab-beacon@luz_bt). Sin "mantener", como las de la fila 1: prende al
+# presionar, y siempre en blanco.
 [teclas.15]
-etiqueta = "BT"
+etiqueta = "LAM"
 toque    = "luz luz_bt alternar"
 
 # ============================================================================
@@ -374,14 +382,19 @@ repetir  = true
 #   Pieza: las luces de la pieza, una tecla cada una. Se entra con ESC + PZA,
 #   y un toque a ESC vuelve al modo de donde se vino (como Control).
 #   [ESC] [ - ] [ - ] [TOD]     TOD: si hay alguna prendida apaga todas, si no prende todas
-#   [TCH] [LAM] [LED] [ BT]     techo, lámpara, tira y ampolleta Bluetooth
-#   [ - ] [ - ] [LD+] [BT+]     brillo, debajo de su luz: + arriba...
-#   [ - ] [ - ] [LD-] [BT-]     ... y - abajo; se repiten al mantener
+#   [TCH] [LAM] [LED] [REL]     techo, lámpara y tira: prende / apaga
+#                               REL: el relé del ESP-01, el corte de corriente
+#   [MIN] [50%] [MAX] [ - ]     la lámpara a ese brillo de una (5, 50 y 100 %), prendida o no
 #
-#   Todo va directo a los puentes, sin HA. La ampolleta BT va en un solo
-#   sentido: si se la prendió desde Smart Life o el interruptor de pared, el
-#   teclado la cree apagada y el primer toque de BT la "prende" (no se ve
-#   nada); el segundo la apaga. TOD y el OFF de Casa la apagan siempre.
+#   La última fila es la CRUCETA de flechas (como en Media: 12 ↑, 13 ←,
+#   14 ↓, 15 →), así que va por dirección y no por columna:
+#         [ ↑ ]                 ↑ / ↓  brillo de la lámpara
+#   [ ← ] [ ↓ ] [ → ]           ← / →  brillo de la tira
+#   Se repiten al mantener. En la pantalla se ven como LM+ LD- LM- LD+.
+#
+#   Todo va directo a los puentes, sin HA. La lámpara prende siempre en blanco
+#   (el último blanco que tuvo); un color de escena se mantiene mientras se
+#   le sube o baja el brillo, y se pierde al apagarla.
 [modos.Pieza]
 heredar = false
 
@@ -390,7 +403,7 @@ heredar = false
 
 [modos.Pieza.teclas.3]
 etiqueta = "TOD"
-toque    = "luces alternar luz_pieza lampara led luz_bt"
+toque    = "luces alternar luz_pieza luz_bt led"
 
 [modos.Pieza.teclas.4]
 etiqueta = "TCH"
@@ -398,35 +411,48 @@ toque    = "luz luz_pieza alternar"
 
 [modos.Pieza.teclas.5]
 etiqueta = "LAM"
-toque    = "luz lampara alternar"
+toque    = "luz luz_bt alternar"
 
 [modos.Pieza.teclas.6]
 etiqueta = "LED"
 toque    = "luz led alternar"
 
 [modos.Pieza.teclas.7]
-etiqueta = "BT"
-toque    = "luz luz_bt alternar"
+etiqueta = "REL"
+toque    = "luz rele alternar"
+
+[modos.Pieza.teclas.8]
+etiqueta = "MIN"
+toque    = "luz luz_bt brillo =5"
+
+[modos.Pieza.teclas.9]
+etiqueta = "50%"
+toque    = "luz luz_bt brillo =50"
 
 [modos.Pieza.teclas.10]
-etiqueta = "LD+"
-toque    = "luz led brillo +10"
-repetir  = true
+etiqueta = "MAX"
+toque    = "luz luz_bt brillo =100"
 
-[modos.Pieza.teclas.11]
-etiqueta = "BT+"
+[modos.Pieza.teclas.12]          # ↑
+etiqueta = "LM+"
 toque    = "luz luz_bt brillo +10"
 repetir  = true
 
-[modos.Pieza.teclas.14]
+[modos.Pieza.teclas.13]          # ←
 etiqueta = "LD-"
 toque    = "luz led brillo -10"
 repetir  = true
-apagando = { etiqueta = "CAN", toque = "pc cancelar" }   # el lugar de APG en Casa
 
-[modos.Pieza.teclas.15]
-etiqueta = "BT-"
+# ↓. Mientras el PC se apaga, cancela: es la misma flecha que en Media.
+[modos.Pieza.teclas.14]
+etiqueta = "LM-"
 toque    = "luz luz_bt brillo -10"
+repetir  = true
+apagando = { etiqueta = "CAN", toque = "pc cancelar" }
+
+[modos.Pieza.teclas.15]          # →
+etiqueta = "LD+"
+toque    = "luz led brillo +10"
 repetir  = true
 
 # ============================================================================

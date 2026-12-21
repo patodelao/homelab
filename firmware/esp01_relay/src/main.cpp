@@ -16,8 +16,8 @@
 // Se resincroniza solo: si HA rearranca (publica homeassistant/status = online),
 // el nodo re-anuncia su discovery + estado, para no quedar como "no disponible".
 //
-// Estado al encender: configurable (POWER_ON_STATE): siempre OFF (default, seguro),
-// siempre ON, o restaurar el ultimo estado (guardado en flash) — util para una
+// Estado al encender: configurable (POWER_ON_STATE): siempre OFF, siempre ON
+// (el de ahora, por la ampolleta BT), o restaurar el ultimo estado (guardado en flash) — util para una
 // lampara que "recuerda" tras un corte de luz.
 //
 // Broker: la Mosquitto del servidor del home-lab (Mac mini, 192.168.1.104),
@@ -65,7 +65,9 @@
 //   0 = siempre OFF (seguro, por defecto)
 //   1 = siempre ON
 //   2 = restaurar el ultimo estado (se guarda en flash en cada cambio)
-#define POWER_ON_STATE  0
+// 1 desde dic-2026: la lampara lleva la ampolleta Bluetooth, que se prende y
+// apaga por su cuenta; el rele tiene que darle corriente apenas vuelve la luz.
+#define POWER_ON_STATE  1
 
 // En la flash (EEPROM emulada), [0..1]: el ultimo estado del rele, si
 // POWER_ON_STATE == 2. Se escribe solo cuando cambia, asi que la flash no se gasta.

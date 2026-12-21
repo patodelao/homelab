@@ -1071,8 +1071,8 @@
     to: 'off'
   variables:
     prendidas: >
-      {{ ['light.ampolleta', 'light.luz_pieza', 'light.lampara_escritorio',
-          'light.tira_led', 'light.luz_bluetooth'] | select('is_state', 'on') | list }}
+      {{ ['light.ampolleta', 'light.luz_pieza', 'light.luz_bluetooth',
+          'light.tira_led'] | select('is_state', 'on') | list }}
     pc_prendido: "{{ is_state('binary_sensor.pc_escritorio', 'on') }}"
   conditions:
   - condition: template

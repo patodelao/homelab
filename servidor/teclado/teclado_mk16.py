@@ -228,8 +228,12 @@ def leer_accion(texto, donde):
         raise ValueError(f"{donde}: se espera 'luz <slug> alternar|encender|apagar|brillo <±n>'")
     if partes[0] == "luz" and partes[2] == "brillo":
         if len(partes) != 4:
-            raise ValueError(f"{donde}: falta el paso del brillo, p. ej. 'brillo +10'")
-        int(partes[3])
+            raise ValueError(f"{donde}: falta el paso del brillo, p. ej. 'brillo +10' o 'brillo =50'")
+        if partes[3].startswith("="):
+            if not 1 <= int(partes[3][1:]) <= 100:
+                raise ValueError(f"{donde}: 'brillo =N' va de =1 a =100 (en %)")
+        else:
+            int(partes[3])
     if partes[0] == "tele" and (len(partes) != 3 or partes[2] not in QUE_TELE):
         raise ValueError(f"{donde}: se espera 'tele <nombre> {'|'.join(QUE_TELE)}'")
     if partes[0] in ("escena", "pc", "modo", "ir", "juego") and len(partes) != 2:
@@ -291,8 +295,10 @@ def leer_combos(tabla, donde):
 def leer_luces(datos):
     """[luces]: slug -> nombre, o slug -> { nombre, topic } para una luz que no
     cuelga de labo/actuador/ (la lámpara del relé: labo/nodo/rele, con /set,
-    /state y /status). Devuelve los nombres y la base de topic de cada una."""
-    nombres, topics = {}, {}
+    /state y /status). Con todas = false la luz no entra en "luces apagar" ni
+    en "luces alternar" sin lista (el relé de la lámpara: lo maneja solo REL).
+    Devuelve los nombres, la base de topic de cada una y las de "todas"."""
+    nombres, topics, sueltas = {}, {}, set()
     for slug, v in datos.items():
         if isinstance(v, str):
             nombres[slug] = v
@@ -303,7 +309,10 @@ def leer_luces(datos):
                              "topic = \"labo/nodo/<id>\" }")
         nombres[slug] = str(v.get("nombre", slug))
         topics[slug] = v["topic"].strip("/")
-    return {"luces": nombres, "topics_luz": topics}
+        if v.get("todas", True) is False:
+            sueltas.add(slug)
+    return {"luces": nombres, "topics_luz": topics,
+            "luces_todas": [s for s in nombres if s not in sueltas]}
 
 
 def cargar_mapa(ruta):
@@ -688,8 +697,16 @@ class Puente:
         if accion[0] == "varias":
             return any(self.activa(a) for a in accion[1:])
         if accion[0] == "luz":
+            # Solo la tecla que la prende y apaga: si se marcaran también las
+            # de brillo (LM+, MAX...), la lámpara prendida pintaría una columna.
+            if accion[2] == "brillo":
+                return False
             luz = self.luces.get(accion[1])
             return bool(luz and luz.online and luz.encendida)
+        if accion[0] == "luces" and accion[1] == "alternar":
+            # TOD: marcada si hay alguna prendida (lo que apagaría al tocarla).
+            slugs = accion[2:] or self.cfg["luces_todas"]
+            return any(self.activa(("luz", s, "alternar")) for s in slugs)
         # Solo la tecla que lo enciende: si se marcaran también bloquear,
         # cancelar y apagar, el PC encendido pintaría media fila del mapa.
         if accion[:2] == ("escena", "encender_pc"):
@@ -1190,14 +1207,18 @@ class Puente:
                 await self.aviso("Sin brillo")
                 return
             base = brillo if encendida else 0
-            if base == 0 and int(arg[0]) < 0:
+            if arg[0].startswith("="):            # "=50": a ese %, prendida o no
+                brillo = max(1, min(255, round(int(arg[0][1:]) * 255 / 100)))
+            elif base == 0 and int(arg[0]) < 0:
                 await self.aviso(f"{nombre} OFF")
                 return
-            brillo = max(1, min(255, base + round(int(arg[0]) * 255 / 100)))
+            else:
+                brillo = max(1, min(255, base + round(int(arg[0]) * 255 / 100)))
             self.objetivo[slug] = (True, brillo, time.monotonic())
             await self.publicar(f"{self.topic_luz(slug)}/set",
                                 json.dumps({"state": "ON", "brightness": brillo}))
-            await self.aviso(f"{nombre} {round(brillo * 100 / 255)}%")
+            pct = f" {round(brillo * 100 / 255)}%"   # el % siempre entero: se acorta el nombre
+            await self.aviso(nombre[:LARGO_TEXTO - len(pct)] + pct)
             return
 
         nueva = (not encendida) if que == "alternar" else (que == "encender")
@@ -1223,7 +1244,7 @@ class Puente:
         creen apagadas: la ampolleta BT no contesta, y si alguien la prendió
         desde Smart Life el puente sigue creyéndola apagada. El aviso cuenta
         solo las que se sabían prendidas."""
-        slugs = list(slugs) or list(self.cfg["luces"]) or list(self.luces)
+        slugs = list(slugs) or list(self.cfg["luces_todas"]) or list(self.luces)
         vivas = [s for s in slugs if self.luces.get(s) and self.luces[s].online]
         prendidas = [s for s in vivas if self.pedido(s)[0]]
         if que == "alternar":

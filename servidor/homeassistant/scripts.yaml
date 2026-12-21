@@ -5,17 +5,26 @@
 # Van con continue_on_error porque la ampolleta del living a veces esta sin
 # WiFi: que falle esa no debe cortar el resto de la escena.
 #
-# Las cinco luces de la casa: light.ampolleta (living), light.luz_pieza (techo),
-# light.lampara_escritorio (rele), light.tira_led (monitor) y
-# light.luz_bluetooth (la ampolleta BT de la pieza). Cada escena dice que hace
-# con CADA una, aunque sea "no la toca": al sumar una luz, revisar las tres.
+# Las cuatro luces de la casa: light.ampolleta (living), light.luz_pieza
+# (techo), light.luz_bluetooth (la lampara de escritorio: una ampolleta
+# Bluetooth enchufada al rele, que el puente maneja solo) y light.tira_led
+# (monitor). Cada escena dice que hace con CADA una, aunque sea "no la toca":
+# al sumar una luz, revisar las tres. light.lampara_escritorio es el rele
+# ("Interruptor lampara"): las escenas no lo tocan. Queda cerrado, y la
+# lampara se apaga por Bluetooth.
 #
-#              Living    Techo   Lampara  Tira              Ampolleta BT
-#   Noches     apaga     apaga   apaga    apaga             apaga
-#   Peli       -         apaga   apaga    naranja 15 %      calida 10 %
-#   Trabajo    -         prende  prende   blanca 100 %      neutra 100 %
+#              Living    Techo   Lampara                  Tira
+#   Noches     apaga     apaga   ambar 5 %, y en 1 min    apaga
+#                                se apaga
+#   Peli       -         apaga   ambar 8 %, como la tira  naranja 15 %
+#   Trabajo    -         prende  blanca fria 100 %        blanca 100 %
 #
 # El living no entra en Peli ni Trabajo: es otra pieza, y lo maneja su horario.
+#
+# Los colores son de las escenas: prender la lampara sin pedir color (el panel,
+# el teclado, el HomeDeck, una automatizacion) la deja SIEMPRE en blanco, el
+# ultimo blanco que tuvo. Eso lo hace el puente (aplicar() en
+# servidor/tuya_beacon/tuya_beacon_luz.py), asi vale venga de donde venga.
 #
 # Buenas noches prende ademas input_boolean.modo_noche, que frena lo que
 # prende luces solo (el living al anochecer, el techo al atardecer, la rampa
@@ -26,7 +35,7 @@
 buenas_noches:
   alias: Buenas noches
   icon: mdi:sleep
-  mode: single
+  mode: restart
   sequence:
     - action: input_boolean.turn_on
       target:
@@ -38,8 +47,32 @@ buenas_noches:
           - light.ampolleta
           - light.luz_pieza
           - light.tira_led
-          - light.lampara_escritorio
-          - light.luz_bluetooth
+    # La lampara queda un minuto, calida y tenue, para llegar a la cama sin
+    # tropezar. Despues se apaga, salvo que en ese minuto se haya pedido otra
+    # escena (modo_noche apagado) o se la haya tocado (ya no esta a 5 %).
+    #
+    # Va como COLOR (un ambar suave) y no como blanco calido a proposito: el
+    # puente recuerda el ultimo blanco para prenderla al otro dia, y ese no
+    # puede quedar en 5 %.
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.luz_bluetooth
+      data:
+        brightness_pct: 5
+        hs_color: [30, 55]
+    - delay: "00:01:00"
+    - condition: state
+      entity_id: input_boolean.modo_noche
+      state: "on"
+    - condition: template
+      value_template: >
+        {{ is_state('light.luz_bluetooth', 'on')
+           and (state_attr('light.luz_bluetooth', 'brightness') | int(0)) <= 15 }}
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: light.luz_bluetooth
 
 modo_peli:
   alias: Modo peli
@@ -52,19 +85,16 @@ modo_peli:
     - action: light.turn_off
       continue_on_error: true
       target:
-        entity_id:
-          - light.luz_pieza
-          - light.lampara_escritorio
-    # La ampolleta BT, calida y casi apagada: que se vea donde se pisa sin
-    # competir con la pantalla. 2700 K es lo mas calido que declara el puente
-    # (370 mireds, ver tuya_beacon_luz.py).
+        entity_id: light.luz_pieza
+    # La lampara en el mismo ambar de la tira, casi apagada: que se vea donde
+    # se pisa sin competir con la pantalla.
     - action: light.turn_on
       continue_on_error: true
       target:
         entity_id: light.luz_bluetooth
       data:
-        brightness_pct: 10
-        color_temp_kelvin: 2700
+        brightness_pct: 8
+        hs_color: [22, 85]
     - action: light.turn_on
       continue_on_error: true
       target:
@@ -91,16 +121,16 @@ modo_escritorio:
     - action: light.turn_on
       continue_on_error: true
       target:
-        entity_id:
-          - light.luz_pieza
-          - light.lampara_escritorio
+        entity_id: light.luz_pieza
+    # Blanco frio y al maximo: para leer y trabajar. Como es blanco, queda
+    # tambien como "el ultimo blanco" de la lampara.
     - action: light.turn_on
       continue_on_error: true
       target:
         entity_id: light.luz_bluetooth
       data:
         brightness_pct: 100
-        color_temp_kelvin: 4000
+        color_temp_kelvin: 5000
 
 # --- Sirena: el PC esta por apagarse ----------------------------------------
 # Rojo parpadeando en la tira mientras corre la cuenta regresiva de Windows.

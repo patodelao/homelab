@@ -29,7 +29,7 @@
             {
               "type": "markdown",
               "text_only": true,
-              "content": "{% set ns = namespace(on=[], caidas=[]) %}{% for e, nombre in [('light.ampolleta', 'Living'), ('light.luz_pieza', 'Pieza'), ('light.lampara_escritorio', 'Lámpara'), ('light.tira_led', 'Tira'), ('light.luz_bluetooth', 'Ampolleta BT')] %}{% if is_state(e, 'on') %}{% set ns.on = ns.on + [nombre] %}{% elif states(e) in ['unavailable', 'unknown'] %}{% set ns.caidas = ns.caidas + [nombre] %}{% endif %}{% endfor %}{% if ns.on %}**{{ ns.on | count }} de 5 encendidas:** {{ ns.on | join(', ') }}{% else %}**Todo apagado**{% endif %}{% if ns.caidas %}  \n*Sin red:* {{ ns.caidas | join(', ') }}{% endif %}",
+              "content": "{% set ns = namespace(on=[], caidas=[]) %}{% for e, nombre in [('light.ampolleta', 'Living'), ('light.luz_pieza', 'Pieza'), ('light.tira_led', 'Tira'), ('light.luz_bluetooth', 'Lámpara')] %}{% if is_state(e, 'on') %}{% set ns.on = ns.on + [nombre] %}{% elif states(e) in ['unavailable', 'unknown'] %}{% set ns.caidas = ns.caidas + [nombre] %}{% endif %}{% endfor %}{% if ns.on %}**{{ ns.on | count }} de 4 encendidas:** {{ ns.on | join(', ') }}{% else %}**Todo apagado**{% endif %}{% if ns.caidas %}  \n*Sin red:* {{ ns.caidas | join(', ') }}{% endif %}",
               "grid_options": {
                 "columns": 12
               }
@@ -89,7 +89,8 @@
             {
               "type": "tile",
               "entity": "light.lampara_escritorio",
-              "name": "Lámpara",
+              "name": "Interruptor lámpara",
+              "icon": "mdi:power-socket-us",
               "vertical": true,
               "grid_options": {
                 "columns": 6,
@@ -104,6 +105,40 @@
               "hold_action": {
                 "action": "more-info"
               }
+            },
+            {
+              "type": "tile",
+              "entity": "light.luz_bluetooth",
+              "name": "Lámpara",
+              "icon": "mdi:desk-lamp",
+              "grid_options": {
+                "columns": 12
+              },
+              "tap_action": {
+                "action": "toggle"
+              },
+              "icon_tap_action": {
+                "action": "toggle"
+              },
+              "hold_action": {
+                "action": "more-info"
+              },
+              "state_content": [
+                "state",
+                "brightness"
+              ],
+              "features_position": "bottom",
+              "features": [
+                {
+                  "type": "light-brightness"
+                },
+                {
+                  "type": "light-color-temp"
+                },
+                {
+                  "type": "light-color-favorites"
+                }
+              ]
             },
             {
               "type": "tile",
@@ -129,40 +164,6 @@
               "features": [
                 {
                   "type": "light-brightness"
-                },
-                {
-                  "type": "light-color-favorites"
-                }
-              ]
-            },
-            {
-              "type": "tile",
-              "entity": "light.luz_bluetooth",
-              "name": "Ampolleta BT",
-              "icon": "mdi:lightbulb-on-outline",
-              "grid_options": {
-                "columns": 12
-              },
-              "tap_action": {
-                "action": "toggle"
-              },
-              "icon_tap_action": {
-                "action": "toggle"
-              },
-              "hold_action": {
-                "action": "more-info"
-              },
-              "state_content": [
-                "state",
-                "brightness"
-              ],
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "light-brightness"
-                },
-                {
-                  "type": "light-color-temp"
                 },
                 {
                   "type": "light-color-favorites"
@@ -360,8 +361,8 @@
             {
               "type": "tile",
               "entity": "light.luz_bluetooth",
-              "name": "Ampolleta Bluetooth",
-              "icon": "mdi:lightbulb-on-outline",
+              "name": "Lámpara",
+              "icon": "mdi:desk-lamp",
               "features_position": "bottom",
               "features": [
                 {
@@ -379,7 +380,8 @@
             {
               "type": "tile",
               "entity": "light.lampara_escritorio",
-              "name": "Lámpara escritorio",
+              "name": "Interruptor lámpara",
+              "icon": "mdi:power-socket-us",
               "features_position": "bottom",
               "features": [
                 {
@@ -389,7 +391,7 @@
             },
             {
               "type": "markdown",
-              "content": "**Luz de techo:** con *Encendido automático* activo, se enciende 1 h después del atardecer; apagado, solo a mano. Se apaga a las **02:00** siempre, y si la vuelvo a encender de madrugada, se apaga sola 2 h después.\n\n**Tira LED:** se alimenta del USB del monitor, así que aparece y se enciende **en blanco** cuando prendo el monitor. Si dice *no disponible*, el monitor está apagado.\n\n**Lámpara escritorio:** va por el relé WiFi. La apagan *Buenas noches* y *Modo peli*, y la prende *Modo escritorio*.\n\n**Ampolleta Bluetooth:** el servidor le habla por Bluetooth, en un solo sentido: HA muestra lo último que se le mandó, no su estado real. Si se cambia desde Smart Life o el interruptor de pared, HA no se entera. *No disponible* quiere decir que falló la radio del servidor, no la ampolleta."
+              "content": "**Luz de techo:** con *Encendido automático* activo, se enciende 1 h después del atardecer; apagado, solo a mano. Se apaga a las **02:00** siempre, y si la vuelvo a encender de madrugada, se apaga sola 2 h después.\n\n**Tira LED:** se alimenta del USB del monitor, así que aparece y se enciende **en blanco** cuando prendo el monitor. Si dice *no disponible*, el monitor está apagado.\n\n**Lámpara:** la ampolleta Bluetooth dentro de la lámpara del relé. El servidor maneja las dos como una sola luz: apagarla corta el relé, y prenderla lo cierra y le manda el color por Bluetooth. **Prenderla sin pedir color la deja siempre en blanco** (el último blanco que tuvo); los colores quedan para las escenas o a mano. **Interruptor lámpara** es el relé (ESP-01): es el que dice si la lámpara está prendida de verdad, y cortarlo la apaga siempre. Al cerrarlo, la ampolleta prende en blanco."
             }
           ]
         },
