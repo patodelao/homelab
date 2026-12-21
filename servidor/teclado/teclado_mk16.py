@@ -692,8 +692,16 @@ class Puente:
         if accion[0] == "varias":
             return any(self.activa(a) for a in accion[1:])
         if accion[0] == "luz":
+            # Solo la tecla que la prende y apaga: si se marcaran también las
+            # de brillo (LM+, MAX...), la lámpara prendida pintaría una columna.
+            if accion[2] == "brillo":
+                return False
             luz = self.luces.get(accion[1])
             return bool(luz and luz.online and luz.encendida)
+        if accion[0] == "luces" and accion[1] == "alternar":
+            # TOD: marcada si hay alguna prendida (lo que apagaría al tocarla).
+            slugs = accion[2:] or self.cfg["luces"]
+            return any(self.activa(("luz", s, "alternar")) for s in slugs)
         # Solo la tecla que lo enciende: si se marcaran también bloquear,
         # cancelar y apagar, el PC encendido pintaría media fila del mapa.
         if accion[:2] == ("escena", "encender_pc"):
