@@ -343,46 +343,70 @@ def main():
         rele["on"] = on
         cli.publish(RELE + "/set", "ON" if on else "OFF")
 
+    # La ampolleta recien energizada tarda en arrancar y no recuerda nada:
+    # hay que mandarle TODO despues de ARRANQUE_S, dos veces (va sin acuse y
+    # la primera puede caer justo mientras arranca). No se duerme aqui: el
+    # bucle sigue atendiendo (un OFF a los 2 s se cumple al tiro) y el estado
+    # se publica apenas se cierra el rele, para que el teclado y HA vean ON.
+    arranque = {"estado": None, "envios": []}   # envios: monotonic de cada emision pendiente
+
     def arrancar(nuevo):
-        """La ampolleta recien energizada: esperar que arranque y mandarle
-        TODO (no sabe nada de antes). Se manda dos veces: va sin acuse, y la
-        primera puede llegar justo mientras arranca."""
-        time.sleep(ARRANQUE_S)
+        ahora = time.monotonic()
+        arranque["estado"] = dict(nuevo)
+        arranque["envios"] = [ahora + ARRANQUE_S, ahora + ARRANQUE_S + 1.5]
+
+    def cancelar_arranque():
+        arranque["estado"], arranque["envios"] = None, []
+
+    def atender_arranque():
+        """Emite lo pendiente del arranque si ya toco. Devuelve si la radio anduvo."""
+        if not arranque["envios"] or time.monotonic() < arranque["envios"][0]:
+            return True
+        arranque["envios"].pop(0)
         luz.enviado = None
-        ok = luz.emitir(nuevo)
-        time.sleep(1.5)
-        luz.enviado = None
-        return luz.emitir(nuevo) or ok
+        listo = luz.emitir(arranque["estado"])
+        if not arranque["envios"]:
+            arranque["estado"] = None
+        return listo
 
     ok = True
     while True:
+        if arranque["envios"] and time.monotonic() >= arranque["envios"][0]:
+            ok = atender_arranque()
+        espera = 30.0
+        if arranque["envios"]:
+            espera = max(0.0, arranque["envios"][0] - time.monotonic())
         try:
-            tipo, dato, retenido = ordenes.get(timeout=30)
+            tipo, dato, retenido = ordenes.get(timeout=espera)
         except queue.Empty:
             tipo = None
+            if arranque["envios"]:
+                continue                            # le toca al arranque, arriba
 
         if tipo == "rele_status":
             rele["online"] = dato == "online"
         elif tipo == "rele":
+            # El rele es la verdad de si la lampara esta prendida: sin
+            # corriente no hay luz, y la ampolleta no contesta. Su estado
+            # (tambien el retenido, al arrancar) manda sobre el que recordamos.
             antes, rele["on"] = rele["on"], dato == "ON"
             nuestro = time.monotonic() - rele["pedido"] < 10
-            if retenido or nuestro or antes == rele["on"]:
-                pass                                # lo sabido al conectar, o el eco de lo nuestro
-            elif rele["on"]:
+            if rele["on"] and antes is not True and not retenido and not nuestro:
                 # Otro cerro el rele (HomeDeck, el switch de HA, el boton):
                 # la ampolleta arranca y se la deja en blanco.
                 log.info("el rele se prendio por fuera: blanco")
                 nuevo = recien_prendida(luz.estado)
-                ok = arrancar(nuevo)
+                arrancar(nuevo)
                 luz.estado = nuevo
-            else:
-                log.info("el rele se apago por fuera")
+            elif rele["on"] and luz.estado["state"] != "ON":
+                luz.estado = dict(luz.estado, state="ON")
+            elif not rele["on"]:
+                if antes and not nuestro and not retenido:
+                    log.info("el rele se apago por fuera")
+                cancelar_arranque()
                 luz.estado = dict(luz.estado, state="OFF")
                 luz.enviado = None                  # sin corriente olvida todo
-            if not retenido or rele["on"] is False:
-                if rele["on"] is False and luz.estado["state"] != "OFF":
-                    luz.estado = dict(luz.estado, state="OFF")
-                cli.publish(T_STATE, estado_json(luz.estado), retain=True)
+            cli.publish(T_STATE, estado_json(luz.estado), retain=True)
         elif tipo == "ha":
             # Las ordenes que llegan juntas (una escena, un deslizador) se
             # funden y se emiten una sola vez.
@@ -401,13 +425,19 @@ def main():
                 if nuevo["state"] == "OFF":
                     # Se corta la corriente y listo: la ampolleta guarda que
                     # estaba prendida, y la lampara sigue andando con el rele
-                    # solo aunque el servidor no tenga Bluetooth.
+                    # solo aunque el servidor no tenga Bluetooth. Si estaba
+                    # arrancando, lo pendiente se descarta.
+                    cancelar_arranque()
                     mandar_rele(False)
                     luz.enviado = None
                     ok = True
                 elif rele["on"] is not True:
                     mandar_rele(True)
-                    ok = arrancar(nuevo)
+                    arrancar(nuevo)
+                    ok = True
+                elif arranque["envios"]:
+                    arranque["estado"] = dict(nuevo)  # aun arrancando: se manda esto
+                    ok = True
                 else:
                     ok = luz.emitir(nuevo)
             else:

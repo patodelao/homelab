@@ -22,8 +22,11 @@ Con `TB_RELE=labo/nodo/rele` en el `.env`, el puente maneja las dos cosas como
   ampolleta recuerda que estaba prendida, y la lámpara sigue andando con el
   relé solo (el HomeDeck, el switch de HA) aunque el Bluetooth del servidor
   falle.
-- **Prender cierra el relé**, espera `TB_ARRANQUE_S` (2 s) a que la ampolleta
-  arranque y le manda el estado entero, dos veces (no hay acuse).
+- **Prender cierra el relé** y avisa al tiro que la lámpara está prendida
+  (HA y el teclado lo ven de inmediato: antes tardaba ~6 s y un segundo toque
+  a LAM la volvía a prender). A los `TB_ARRANQUE_S` (2 s), cuando la ampolleta
+  ya arrancó, le manda el estado entero, dos veces (no hay acuse). Esa espera
+  no traba nada: un apagado en medio se cumple en el acto.
 - **Si otro prende el relé** (el HomeDeck, `light.lampara_escritorio`, el
   botón), el puente lo ve en `labo/nodo/rele/state` y la deja en blanco igual.
 - **Prender sin pedir color es siempre blanco**: el último blanco que tuvo

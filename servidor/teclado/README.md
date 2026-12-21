@@ -45,9 +45,10 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
                                                                      - = libre
       Pieza
 [ESC] [ - ] [ - ] [TOD]     TOD: si hay alguna prendida apaga todas; si no, prende todas
-[TCH] [LAM] [LED] [MAX]     techo, lámpara y tira: prende / apaga
-[ - ] [LM+] [LD+] [50%]     brillo de la lámpara y de la tira, debajo de su luz
-[ - ] [LM-] [LD-] [MIN]     (se repite al mantener); MAX, 50% y MIN: la lámpara a ese brillo
+[TCH] [LAM] [LED] [REL]     techo, lámpara y tira: prende / apaga; REL, el relé
+[MIN] [50%] [MAX] [ - ]     la lámpara a 5, 50 o 100 %
+            [ ↑ ]           la cruceta: ↑ ↓ brillo de la lámpara,
+      [ ← ] [ ↓ ] [ → ]     ← → brillo de la tira (se repiten al mantener)
 ```
 
 - **ESC:** un toque cambia de modo. Mantenida muestra el **mapa** mientras se
@@ -101,15 +102,20 @@ Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
 ### Pieza: una tecla por luz
 
 Las tres luces de la pieza en la segunda fila, cada una prende y apaga la
-suya, y **TOD** arriba a la derecha hace de interruptor general. Debajo de
-cada luz con brillo, su **+** y su **−**; y en la columna de la derecha, la
-**lámpara** a un brillo fijo de un toque: **MAX** (100 %), **50%** y **MIN**
-(5 %), prendida o no. Todo va directo a los puentes, así que anda con HA caído.
+suya, y **TOD** arriba a la derecha hace de interruptor general. **REL** es
+el relé del ESP-01 solo: corta o da la corriente de la lámpara (el puente de
+la ampolleta lo sigue, y si lo cierras arranca en blanco). En la tercera
+fila, la **lámpara** a un brillo fijo de un toque: **MIN** (5 %), **50%** y
+**MAX** (100 %), prendida o no. La última fila es la **cruceta**: ↑ y ↓
+suben y bajan la lámpara, ← y → la tira (en la pantalla, desde el firmware
+2.8.1, se dibuja como cruceta: LM+ arriba, LD- LM- LD+ debajo). Todo va
+directo a los puentes, así que anda con HA caído.
 
 La **lámpara** prende siempre en **blanco** (el último blanco que tuvo): un
 color de escena se mantiene mientras se le sube o baja el brillo, y se pierde
-al apagarla. Durante la cuenta del apagado del PC, **LD-** pasa a **CAN**
-(el mismo lugar que APG en Casa).
+al apagarla. Si está prendida o no lo dice el **relé** (el ESP-01): sin
+corriente no hay luz. Durante la cuenta del apagado del PC, **↓** pasa a
+**CAN**, como en Media.
 
 ### Control: los monitores
 

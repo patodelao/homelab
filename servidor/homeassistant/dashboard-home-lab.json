@@ -73,7 +73,28 @@
               "name": "Pieza",
               "vertical": true,
               "grid_options": {
-                "columns": 12
+                "columns": 6,
+                "rows": 2
+              },
+              "tap_action": {
+                "action": "toggle"
+              },
+              "icon_tap_action": {
+                "action": "toggle"
+              },
+              "hold_action": {
+                "action": "more-info"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "light.lampara_escritorio",
+              "name": "Interruptor lámpara",
+              "icon": "mdi:power-socket-us",
+              "vertical": true,
+              "grid_options": {
+                "columns": 6,
+                "rows": 2
               },
               "tap_action": {
                 "action": "toggle"
@@ -357,8 +378,20 @@
               ]
             },
             {
+              "type": "tile",
+              "entity": "light.lampara_escritorio",
+              "name": "Interruptor lámpara",
+              "icon": "mdi:power-socket-us",
+              "features_position": "bottom",
+              "features": [
+                {
+                  "type": "toggle"
+                }
+              ]
+            },
+            {
               "type": "markdown",
-              "content": "**Luz de techo:** con *Encendido automático* activo, se enciende 1 h después del atardecer; apagado, solo a mano. Se apaga a las **02:00** siempre, y si la vuelvo a encender de madrugada, se apaga sola 2 h después.\n\n**Tira LED:** se alimenta del USB del monitor, así que aparece y se enciende **en blanco** cuando prendo el monitor. Si dice *no disponible*, el monitor está apagado.\n\n**Lámpara:** la ampolleta Bluetooth dentro de la lámpara del relé. El servidor maneja las dos como una sola luz: apagarla corta el relé, y prenderla lo cierra y le manda el color por Bluetooth. **Prenderla sin pedir color la deja siempre en blanco** (el último blanco que tuvo); los colores quedan para las escenas o a mano. La comunicación con la ampolleta va en un solo sentido: HA muestra lo último que se le mandó."
+              "content": "**Luz de techo:** con *Encendido automático* activo, se enciende 1 h después del atardecer; apagado, solo a mano. Se apaga a las **02:00** siempre, y si la vuelvo a encender de madrugada, se apaga sola 2 h después.\n\n**Tira LED:** se alimenta del USB del monitor, así que aparece y se enciende **en blanco** cuando prendo el monitor. Si dice *no disponible*, el monitor está apagado.\n\n**Lámpara:** la ampolleta Bluetooth dentro de la lámpara del relé. El servidor maneja las dos como una sola luz: apagarla corta el relé, y prenderla lo cierra y le manda el color por Bluetooth. **Prenderla sin pedir color la deja siempre en blanco** (el último blanco que tuvo); los colores quedan para las escenas o a mano. **Interruptor lámpara** es el relé (ESP-01): es el que dice si la lámpara está prendida de verdad, y cortarlo la apaga siempre. Al cerrarlo, la ampolleta prende en blanco."
             }
           ]
         },

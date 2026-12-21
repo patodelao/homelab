@@ -29,14 +29,14 @@ homeassistant:
       friendly_name: Pieza
       icon: mdi:ceiling-light
     # La lampara de escritorio es la ampolleta Bluetooth (light.luz_bluetooth)
-    # enchufada al rele (light.lampara_escritorio). La luz es la ampolleta: el
-    # puente maneja el rele solo (ver servidor/tuya_beacon/). El rele queda
-    # como "Enchufe lámpara", para los avisos de salud y por si hace falta.
+    # enchufada al rele (light.lampara_escritorio). El puente maneja los dos
+    # como una luz (ver servidor/tuya_beacon/), y el rele es el que dice si
+    # esta prendida de verdad: "Interruptor lámpara", en el panel junto a ella.
     light.luz_bluetooth:
       friendly_name: Lámpara
       icon: mdi:desk-lamp
     light.lampara_escritorio:
-      friendly_name: Enchufe lámpara
+      friendly_name: Interruptor lámpara
       icon: mdi:power-socket-us
     light.tira_led:
       friendly_name: Tira

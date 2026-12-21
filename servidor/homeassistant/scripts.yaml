@@ -10,7 +10,7 @@
 # Bluetooth enchufada al rele, que el puente maneja solo) y light.tira_led
 # (monitor). Cada escena dice que hace con CADA una, aunque sea "no la toca":
 # al sumar una luz, revisar las tres. light.lampara_escritorio es el rele
-# pelado ("Enchufe lampara"): las escenas no lo tocan, lo maneja la lampara.
+# ("Interruptor lampara"): las escenas no lo tocan, lo maneja la lampara.
 #
 #              Living    Techo   Lampara                  Tira
 #   Noches     apaga     apaga   ambar 5 %, y en 1 min    apaga

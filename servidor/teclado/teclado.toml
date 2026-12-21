@@ -77,13 +77,16 @@ modo_base = "Casa"
 # /state y /status).
 #
 # La lámpara de escritorio es luz_bt: la ampolleta Bluetooth enchufada al relé.
-# El relé no va acá: lo maneja el puente de la ampolleta (apagarla lo corta,
+# El puente de la ampolleta maneja también el relé (apagarla lo corta,
 # prenderla lo cierra), y prenderla sin color la deja siempre en blanco.
 [luces]
 ampolleta = "Living"
 luz_pieza = "Pieza"
 led       = "Tira"
 luz_bt    = "Lampara"
+# El relé del ESP-01, que corta la corriente de la lámpara: es el que dice
+# si de verdad está prendida. REL lo maneja directo (el puente BT lo sigue).
+rele      = { nombre = "Rele", topic = "labo/nodo/rele" }
 
 # Nombre de cada escena en el aviso que confirma que se pidió.
 [escenas]
@@ -378,10 +381,15 @@ repetir  = true
 #   Pieza: las luces de la pieza, una tecla cada una. Se entra con ESC + PZA,
 #   y un toque a ESC vuelve al modo de donde se vino (como Control).
 #   [ESC] [ - ] [ - ] [TOD]     TOD: si hay alguna prendida apaga todas, si no prende todas
-#   [TCH] [LAM] [LED] [MAX]     techo, lámpara y tira: prende / apaga
-#   [ - ] [LM+] [LD+] [50%]     brillo de la lámpara y de la tira, debajo de su luz
-#   [ - ] [LM-] [LD-] [MIN]     (se repite al mantener). MAX, 50% y MIN: la
-#                               lámpara a ese brillo de una, prendida o no
+#   [TCH] [LAM] [LED] [REL]     techo, lámpara y tira: prende / apaga
+#                               REL: el relé del ESP-01, el corte de corriente
+#   [MIN] [50%] [MAX] [ - ]     la lámpara a ese brillo de una (5, 50 y 100 %), prendida o no
+#
+#   La última fila es la CRUCETA de flechas (como en Media: 12 ↑, 13 ←,
+#   14 ↓, 15 →), así que va por dirección y no por columna:
+#         [ ↑ ]                 ↑ / ↓  brillo de la lámpara
+#   [ ← ] [ ↓ ] [ → ]           ← / →  brillo de la tira
+#   Se repiten al mantener. En la pantalla se ven como LM+ LD- LM- LD+.
 #
 #   Todo va directo a los puentes, sin HA. La lámpara prende siempre en blanco
 #   (el último blanco que tuvo); un color de escena se mantiene mientras se
@@ -409,37 +417,42 @@ etiqueta = "LED"
 toque    = "luz led alternar"
 
 [modos.Pieza.teclas.7]
+etiqueta = "REL"
+toque    = "luz rele alternar"
+
+[modos.Pieza.teclas.8]
+etiqueta = "MIN"
+toque    = "luz luz_bt brillo =5"
+
+[modos.Pieza.teclas.9]
+etiqueta = "50%"
+toque    = "luz luz_bt brillo =50"
+
+[modos.Pieza.teclas.10]
 etiqueta = "MAX"
 toque    = "luz luz_bt brillo =100"
 
-[modos.Pieza.teclas.9]
+[modos.Pieza.teclas.12]          # ↑
 etiqueta = "LM+"
 toque    = "luz luz_bt brillo +10"
 repetir  = true
 
-[modos.Pieza.teclas.10]
-etiqueta = "LD+"
-toque    = "luz led brillo +10"
-repetir  = true
-
-[modos.Pieza.teclas.11]
-etiqueta = "50%"
-toque    = "luz luz_bt brillo =50"
-
-[modos.Pieza.teclas.13]
-etiqueta = "LM-"
-toque    = "luz luz_bt brillo -10"
-repetir  = true
-
-[modos.Pieza.teclas.14]
+[modos.Pieza.teclas.13]          # ←
 etiqueta = "LD-"
 toque    = "luz led brillo -10"
 repetir  = true
-apagando = { etiqueta = "CAN", toque = "pc cancelar" }   # el lugar de APG en Casa
 
-[modos.Pieza.teclas.15]
-etiqueta = "MIN"
-toque    = "luz luz_bt brillo =5"
+# ↓. Mientras el PC se apaga, cancela: es la misma flecha que en Media.
+[modos.Pieza.teclas.14]
+etiqueta = "LM-"
+toque    = "luz luz_bt brillo -10"
+repetir  = true
+apagando = { etiqueta = "CAN", toque = "pc cancelar" }
+
+[modos.Pieza.teclas.15]          # →
+etiqueta = "LD+"
+toque    = "luz led brillo +10"
+repetir  = true
 
 # ============================================================================
 #   Control: los dos monitores, por infrarrojo. Se entra con ESC + TV, y un
