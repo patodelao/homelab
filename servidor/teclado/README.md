@@ -45,7 +45,7 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
                                                                      - = libre
       Pieza
 [ESC] [ - ] [ - ] [TOD]     TOD: si hay alguna prendida apaga todas; si no, prende todas
-[TCH] [LAM] [LED] [REL]     techo, lámpara y tira: prende / apaga; REL, el relé
+[TCH] [LAM] [LED] [ - ]     techo, lámpara y tira: prende / apaga
 [MIN] [50%] [MAX] [ - ]     la lámpara a 5, 50 o 100 %
             [ ↑ ]           la cruceta: ↑ ↓ brillo de la lámpara,
       [ ← ] [ ↓ ] [ → ]     ← → brillo de la tira (se repiten al mantener)
@@ -66,8 +66,8 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
 - **OFF** (en Casa) apaga **todas** las luces de `[luces]`, directo a sus
   puentes, así que anda con HA caído: living, techo, tira y lámpara.
 - **LAM** (en Casa, la esquina) prende y apaga la lámpara de escritorio: la
-  ampolleta Bluetooth enchufada al relé, siempre en blanco al prenderla (ver
-  [`tuya_beacon/`](../tuya_beacon/README.md#la-lámpara-ampolleta-y-relé-como-una-sola-luz)).
+  ampolleta Bluetooth, siempre en blanco al prenderla (ver
+  [`tuya_beacon/`](../tuya_beacon/README.md#la-lámpara-de-escritorio)).
 - **PC** (en Casa) prende el PC (la Samsung se prende cuando aparece; ver
   abajo), y el PC entra directo al
   escritorio: igual que el HomeDeck, el puente deja el permiso firmado que el
@@ -102,10 +102,7 @@ Si el orden de las flechas no es ese, se cambia en `teclado.toml` (teclas 12 a
 ### Pieza: una tecla por luz
 
 Las tres luces de la pieza en la segunda fila, cada una prende y apaga la
-suya, y **TOD** arriba a la derecha hace de interruptor general. **REL** es
-el relé del ESP-01 solo: corta o da la corriente de la lámpara. Queda
-cerrado de costumbre (LAM, TOD, OFF y las escenas apagan la ampolleta por
-Bluetooth, sin tocarlo), y si lo cierras la lámpara arranca en blanco. En la tercera
+suya, y **TOD** arriba a la derecha hace de interruptor general. En la tercera
 fila, la **lámpara** a un brillo fijo de un toque: **MIN** (5 %), **50%** y
 **MAX** (100 %), prendida o no. La última fila es la **cruceta**: ↑ y ↓
 suben y bajan la lámpara, ← y → la tira (en la pantalla, desde el firmware
@@ -114,8 +111,7 @@ directo a los puentes, así que anda con HA caído.
 
 La **lámpara** prende siempre en **blanco** (el último blanco que tuvo): un
 color de escena se mantiene mientras se le sube o baja el brillo, y se pierde
-al apagarla. Si está prendida o no lo dice el **relé** (el ESP-01): sin
-corriente no hay luz. Durante la cuenta del apagado del PC, **↓** pasa a
+al apagarla. Su enchufe queda siempre prendido. Durante la cuenta del apagado del PC, **↓** pasa a
 **CAN**, como en Media.
 
 ### Control: los monitores

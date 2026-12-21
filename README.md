@@ -65,7 +65,7 @@ flowchart TB
     direction LR
     BULB["Tuya bulb<br/>and wall switch"]
     LED["BLE<br/>LED strip"]
-    LAMP["Desk lamp<br/>ESP-01S relay"]
+    LAMP["Desk lamp<br/>Bluetooth bulb"]
     PC["Gaming PC<br/>agent"]
   end
 
@@ -92,7 +92,7 @@ security model are described in [`docs/arquitectura.md`](docs/arquitectura.md).
 | | What it is | Built with |
 |---|---|---|
 | [**HomeDeck**](firmware/homedeck/README.md) | Desk controller with a round touchscreen. It has one screen per area of the house, a mascot, and an HTTP server for OTA updates and remote testing | ESP32-S3, ESP-IDF 5.3, LVGL 8, C |
-| [**Lamp relay**](firmware/esp01_relay/README.md) | ESP-01S that switches the desk lamp, over MQTT | ESP8266, PlatformIO/Arduino, C++ |
+| [**Lamp relay**](firmware/esp01_relay/README.md) | ESP-01S that used to switch the desk lamp, over MQTT *(out of service)* | ESP8266, PlatformIO/Arduino, C++ |
 | [**Irrigation** *(in progress)*](firmware/riego/README.md) | NodeMCU that measures air and soil moisture and runs a small pump. The automatic watering runs on the board, so the plant keeps being watered if the network goes down. Firmware and host tests are written; the hardware is not assembled yet | ESP8266, PlatformIO/Arduino, C++ |
 | [**PC agent**](pc/README.md) | Presence through an MQTT Last Will, remote commands, a signed login permit, and an on-demand resource monitor that includes FPS | Python, ctypes on Win32 (PDH, DXGI, D3DKMT), RTSS shared memory |
 | [**MK-16 bridge**](servidor/teclado/README.md) | Connects a homemade 16-key keypad to the house. It also drives the two monitors over infrared | Python asyncio, USB serial or Bluetooth RFCOMM |
@@ -186,7 +186,7 @@ mascot.
 homelab/
 ├── firmware/            Firmware for the devices
 │   ├── homedeck/        Desk controller: ESP32-S3, ESP-IDF, LVGL
-│   ├── esp01_relay/     Lamp relay: ESP-01S, PlatformIO
+│   ├── esp01_relay/     ESP-01S relay (out of service), PlatformIO
 │   └── riego/           Irrigation node (in progress): ESP8266, PlatformIO
 ├── servidor/            Everything that runs on the Mac mini
 │   ├── homeassistant/   Configuration, automations, dashboard

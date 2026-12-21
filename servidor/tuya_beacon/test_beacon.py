@@ -114,10 +114,6 @@ class PrenderEsBlanco(unittest.TestCase):
         n = luz.aplicar(self.color(state="ON"), [{"brightness": 100}])
         self.assertEqual((n["color_mode"], n["brightness"], n["blanco_brillo"]), ("hs", 100, 180))
 
-    def test_recien_energizada(self):
-        n = luz.recien_prendida(self.color(state="ON"))
-        self.assertEqual((n["state"], n["color_mode"], n["brightness"]), ("ON", "color_temp", 180))
-
 
 class Radio(unittest.TestCase):
     def test_enciende_el_anuncio_una_vez(self):
@@ -127,31 +123,6 @@ class Radio(unittest.TestCase):
         # apagar antes, encender una vez, apagar al final
         self.assertEqual(len(enciende), 3)
         self.assertEqual(r.ordenes.count(0x08), 3)
-
-
-class EcosDelRele(unittest.TestCase):
-    def test_eco_de_lo_pedido(self):
-        e = luz.Ecos()
-        e.pedir(False, 0)
-        self.assertEqual(e.llega(False, 1), "nuestro")
-
-    def test_on_ajeno_despues_de_nuestro_off(self):
-        e = luz.Ecos()
-        e.pedir(False, 0)
-        self.assertEqual(e.llega(False, 0.5), "nuestro")
-        self.assertEqual(e.llega(True, 3), "ajeno")
-
-    def test_eco_tardio_se_ignora(self):
-        e = luz.Ecos()
-        e.pedir(True, 0)      # ON
-        e.pedir(False, 3)     # OFF antes de que llegue el eco del ON
-        self.assertEqual(e.llega(True, 4.6), "viejo")
-        self.assertEqual(e.llega(False, 5), "nuestro")
-
-    def test_vencido_es_ajeno(self):
-        e = luz.Ecos()
-        e.pedir(True, 0)
-        self.assertEqual(e.llega(True, 20), "ajeno")
 
 
 if __name__ == "__main__":

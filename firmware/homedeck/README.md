@@ -47,7 +47,7 @@ Si no compila: `idf.py fullclean` cuando `build/` viene de otro equipo, y
 | | Qué hace |
 |---|---|
 | **Casa** | De un vistazo: si hay alguien; las luces, con un punto del color de cada una y cuántas quedaron prendidas (un toque abre Luces); el servidor, en línea y hace cuánto, con tres aros (temperatura, CPU y disco) teñidos con los umbrales del monitor que manda las alertas (tocar uno abre su **Historial** de 24 h, ver abajo); y el broker. Hasta el 28-10-2026 el servidor tenía su propia herramienta, **Servidor**: era una tabla de texto que el círculo recortaba, y repetía la temperatura de Casa. |
-| **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. La lámpara se maneja **aunque no haya router ni broker** (ver *La lámpara sin router*). |
+| **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta y lámpara) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. |
 | **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Con el PC encendido, tocar la ficha abre **Rendimiento**: el monitor de recursos, con los FPS. Con un juego al frente se abre solo (ver *El modo juego*). |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts del panel de HA. |
 | **Foco** | Un rato de trabajo y después una pausa, como un pomodoro: se elige cuánto con una rueda y el borde se vacía mientras corre. La mascota se concentra, los avisos esperan y la tira LED acompaña. Ver *El modo foco*. |
@@ -80,16 +80,14 @@ topics que usa Home Assistant:
 labo/actuador/<luz>/set      <- comandos que manda el HomeDeck
 labo/actuador/<luz>/state    -> estado real (retenido)
 labo/actuador/<luz>/avail    -> online / offline
-labo/nodo/rele/{set,state,status}  <- la lámpara del escritorio (ver abajo)
 labo/sensor/macmini/<dato>   -> salud del servidor
 labo/estado/presencia        -> la publica HA (hay alguien en casa)
 labo/escena/set              <- nombre de escena a ejecutar
 ```
 
-La lámpara del escritorio es la excepción: no pasa por un puente del servidor
-sino por el relé ESP-01S, que es un nodo propio y usa la convención de los
-nodos (`labo/nodo/rele/...`, con la disponibilidad en `/status`). Por eso cada
-luz declara su topic base completo en `LUCES[]` de `ha_service.c`.
+La lámpara del escritorio es la ampolleta Bluetooth (`labo/actuador/luz_bt`):
+prende y apaga, brillo y temperatura. Cada luz declara su topic base completo
+en `LUCES[]` de `ha_service.c`.
 
 Tres razones concretas:
 

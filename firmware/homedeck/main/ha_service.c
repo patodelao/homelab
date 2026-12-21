@@ -30,10 +30,9 @@ static const char *TAG = "ha";
  * coincidir con ha_luz_t.
  *
  * La base es el topic SIN el sufijo: de ahí cuelgan <base>/state, <base>/set y
- * la disponibilidad. Las de los puentes del servidor viven en labo/actuador/ y
- * avisan en /avail; la lámpara va por el relé ESP-01S, que es un nodo propio y
- * sigue la convención de los nodos (labo/nodo/rele/..., disponibilidad en
- * /status). Por eso la base va completa y no se arma con un prefijo fijo. */
+ * <base>/avail. Todas son de los puentes del servidor (labo/actuador/). La
+ * lámpara es la ampolleta Bluetooth, con el enchufe siempre prendido: prenderla
+ * sin pedir color la deja en blanco (eso lo hace su puente). */
 typedef struct {
     const char *base;
     const char *nombre;
@@ -48,7 +47,7 @@ static const luz_def_t LUCES[HA_LUZ_COUNT] = {
     [HA_LUZ_AMPOLLETA] = { "labo/actuador/ampolleta", "Ampolleta",    true,  true,  true,  true  },
     [HA_LUZ_PIEZA]     = { "labo/actuador/luz_pieza", "Luz de techo", false, false, false, false },
     [HA_LUZ_TIRA]      = { "labo/actuador/led",       "Tira LED",     true,  true,  true,  false },
-    [HA_LUZ_LAMPARA]   = { "labo/nodo/rele",          "Lámpara",      false, false, false, false },
+    [HA_LUZ_LAMPARA]   = { "labo/actuador/luz_bt",   "Lámpara",      true,  true,  false, true  },
 };
 
 static ha_luz_state_t s_luz[HA_LUZ_COUNT];
@@ -127,8 +126,7 @@ static int luz_por_topic(const char *topic)
 
 /* ------------------------------------------------------------- suscripciones */
 
-/* labo/actuador/<slug>/avail  -> "online" / "offline"
- * labo/nodo/rele/status       -> lo mismo, con Last Will */
+/* labo/actuador/<slug>/avail  -> "online" / "offline" */
 static void on_avail(const char *topic, int topic_len,
                      const char *data, int data_len, void *arg)
 {
@@ -669,9 +667,6 @@ void ha_service_init(void)
      * apenas nos suscribimos, así que el estado inicial llega sin pedirlo. */
     mqtt_hub_subscribe("labo/actuador/+/state", on_state, NULL);
     mqtt_hub_subscribe("labo/actuador/+/avail", on_avail, NULL);
-    /* La lámpara del escritorio: el relé es un nodo, no un puente (ver LUCES). */
-    mqtt_hub_subscribe("labo/nodo/rele/state",  on_state, NULL);
-    mqtt_hub_subscribe("labo/nodo/rele/status", on_avail, NULL);
     mqtt_hub_subscribe("labo/sensor/macmini/+", on_sensor, NULL);
     mqtt_hub_subscribe("labo/nodo/macmini/status", on_servidor, NULL);
     mqtt_hub_subscribe("labo/estado/presencia", on_presencia, NULL);

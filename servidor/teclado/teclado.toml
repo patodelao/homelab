@@ -76,18 +76,14 @@ modo_base = "Casa"
 # dice su topic: { nombre = "...", topic = "labo/nodo/<id>" } (usa /set,
 # /state y /status).
 #
-# La lámpara de escritorio es luz_bt: la ampolleta Bluetooth enchufada al relé.
-# El puente de la ampolleta la apaga por Bluetooth y deja el relé cerrado;
-# prenderla lo cierra si estaba abierto, y sin color la deja siempre en blanco.
+# La lámpara de escritorio es luz_bt: la ampolleta Bluetooth. Su enchufe queda
+# siempre prendido; se maneja solo por Bluetooth, y prenderla sin color la deja
+# siempre en blanco.
 [luces]
 ampolleta = "Living"
 luz_pieza = "Pieza"
 led       = "Tira"
 luz_bt    = "Lamp"      # "Lamp 100%": con "Lampara" el aviso se cortaba en "Lampara 10"
-# El relé del ESP-01, que da la corriente a la lámpara. Queda cerrado de
-# costumbre (la ampolleta se apaga por Bluetooth): solo REL lo abre y cierra,
-# por eso no entra en OFF ni en TOD (todas = false).
-rele      = { nombre = "Rele", topic = "labo/nodo/rele", todas = false }
 
 # Nombre de cada escena en el aviso que confirma que se pidió.
 [escenas]
@@ -288,7 +284,7 @@ etiqueta = "APG"
 mantener = "pc apagar"
 apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 
-# La lámpara de escritorio: la ampolleta Bluetooth en la lámpara del relé
+# La lámpara de escritorio: la ampolleta Bluetooth
 # (homelab-beacon@luz_bt). Sin "mantener", como las de la fila 1: prende al
 # presionar, y siempre en blanco.
 [teclas.15]
@@ -382,8 +378,7 @@ repetir  = true
 #   Pieza: las luces de la pieza, una tecla cada una. Se entra con ESC + PZA,
 #   y un toque a ESC vuelve al modo de donde se vino (como Control).
 #   [ESC] [ - ] [ - ] [TOD]     TOD: si hay alguna prendida apaga todas, si no prende todas
-#   [TCH] [LAM] [LED] [REL]     techo, lámpara y tira: prende / apaga
-#                               REL: el relé del ESP-01, el corte de corriente
+#   [TCH] [LAM] [LED] [ - ]     techo, lámpara y tira: prende / apaga
 #   [MIN] [50%] [MAX] [ - ]     la lámpara a ese brillo de una (5, 50 y 100 %), prendida o no
 #
 #   La última fila es la CRUCETA de flechas (como en Media: 12 ↑, 13 ←,
@@ -416,10 +411,6 @@ toque    = "luz luz_bt alternar"
 [modos.Pieza.teclas.6]
 etiqueta = "LED"
 toque    = "luz led alternar"
-
-[modos.Pieza.teclas.7]
-etiqueta = "REL"
-toque    = "luz rele alternar"
 
 [modos.Pieza.teclas.8]
 etiqueta = "MIN"

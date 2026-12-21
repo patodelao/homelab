@@ -294,9 +294,9 @@ def leer_combos(tabla, donde):
 
 def leer_luces(datos):
     """[luces]: slug -> nombre, o slug -> { nombre, topic } para una luz que no
-    cuelga de labo/actuador/ (la lámpara del relé: labo/nodo/rele, con /set,
-    /state y /status). Con todas = false la luz no entra en "luces apagar" ni
-    en "luces alternar" sin lista (el relé de la lámpara: lo maneja solo REL).
+    cuelga de labo/actuador/ (un nodo propio: labo/nodo/<id>, con /set, /state y
+    /status). Con todas = false la luz no entra en "luces apagar" ni
+    en "luces alternar" sin lista.
     Devuelve los nombres, la base de topic de cada una y las de "todas"."""
     nombres, topics, sueltas = {}, {}, set()
     for slug, v in datos.items():
@@ -1156,7 +1156,7 @@ class Puente:
 
     def topic_luz(self, slug):
         """Base de los topics de la luz: labo/actuador/<slug>, salvo las de
-        [luces] que dicen otro (la lámpara del relé: labo/nodo/rele)."""
+        [luces] que dicen otro (un nodo propio: labo/nodo/<id>)."""
         return self.cfg["topics_luz"].get(slug, f"labo/actuador/{slug}")
 
     def luz_de_topic(self, topic):

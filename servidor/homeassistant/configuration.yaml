@@ -28,16 +28,10 @@ homeassistant:
     light.luz_pieza:
       friendly_name: Pieza
       icon: mdi:ceiling-light
-    # La lampara de escritorio es la ampolleta Bluetooth (light.luz_bluetooth)
-    # enchufada al rele (light.lampara_escritorio). El rele queda cerrado de
-    # costumbre y la ampolleta se apaga por Bluetooth; el rele es el corte de
-    # corriente aparte: "Interruptor lámpara", en el panel junto a ella.
+    # La lampara de escritorio: la ampolleta Bluetooth, siempre enchufada.
     light.luz_bluetooth:
       friendly_name: Lámpara
       icon: mdi:desk-lamp
-    light.lampara_escritorio:
-      friendly_name: Interruptor lámpara
-      icon: mdi:power-socket-us
     light.tira_led:
       friendly_name: Tira
       icon: mdi:led-strip-variant

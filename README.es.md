@@ -69,7 +69,7 @@ flowchart TB
     direction LR
     BULB["Ampolleta e<br/>interruptor Tuya"]
     LED["Tira LED<br/>BLE"]
-    LAMP["Lámpara<br/>relé ESP-01S"]
+    LAMP["Lámpara<br/>ampolleta Bluetooth"]
     PC["PC de juegos<br/>agente"]
   end
 
@@ -97,7 +97,7 @@ flujos y el modelo de seguridad están en
 | | Qué es | Con qué está hecho |
 |---|---|---|
 | [**HomeDeck**](firmware/homedeck/README.md) | Control de escritorio con pantalla táctil redonda. Tiene una pantalla por cada área de la casa, una mascota y un servidor HTTP para actualizarse por OTA y probarlo a distancia | ESP32-S3, ESP-IDF 5.3, LVGL 8, C |
-| [**Relé de la lámpara**](firmware/esp01_relay/README.md) | ESP-01S que prende la lámpara del escritorio, por MQTT | ESP8266, PlatformIO/Arduino, C++ |
+| [**Relé de la lámpara**](firmware/esp01_relay/README.md) | ESP-01S que prendía la lámpara del escritorio, por MQTT *(fuera de servicio)* | ESP8266, PlatformIO/Arduino, C++ |
 | [**Riego** *(en progreso)*](firmware/riego/README.md) | NodeMCU que mide la humedad del aire y de la tierra y maneja una bomba chica. El riego automático corre en la placa, así que la planta se sigue regando si se cae la red. El firmware y sus pruebas están escritos; falta armar el hardware | ESP8266, PlatformIO/Arduino, C++ |
 | [**Agente del PC**](pc/README.md) | Presencia con un Last Will de MQTT, órdenes a distancia, permiso firmado para entrar a la sesión, y un monitor de recursos a pedido que incluye los FPS | Python, ctypes sobre Win32 (PDH, DXGI, D3DKMT), memoria compartida de RTSS |
 | [**Puente del MK-16**](servidor/teclado/README.md) | Conecta un teclado casero de 16 teclas con la casa. También maneja los dos monitores por infrarrojo | Python asyncio, serie por USB o Bluetooth RFCOMM |
@@ -191,7 +191,7 @@ segundo, así que todas las expresiones sirven para todas las mascotas.
 homelab/
 ├── firmware/            Firmware de los aparatos
 │   ├── homedeck/        Control de escritorio: ESP32-S3, ESP-IDF, LVGL
-│   ├── esp01_relay/     Relé de la lámpara: ESP-01S, PlatformIO
+│   ├── esp01_relay/     Relé ESP-01S (fuera de servicio), PlatformIO
 │   └── riego/           Nodo de riego (en progreso): ESP8266, PlatformIO
 ├── servidor/            Todo lo que corre en el Mac mini
 │   ├── homeassistant/   Configuración, automatizaciones, panel

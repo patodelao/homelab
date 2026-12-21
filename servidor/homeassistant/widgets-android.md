@@ -61,7 +61,7 @@ Mismo camino → **Botón de acción**, uno por luz:
 | Acción | Entity ID | Ícono | Etiqueta |
 |---|---|---|---|
 | `light.toggle` | `light.luz_pieza` | `ceiling-light` | Pieza |
-| `light.toggle` | `light.lampara_escritorio` | `desk-lamp` | Escritorio |
+| `light.toggle` | `light.luz_bluetooth` | `desk-lamp` | Escritorio |
 | `light.toggle` | `light.tira_led` | `led-strip-variant` | Tira |
 | `light.toggle` | `light.ampolleta` | `lightbulb` (la rellena simple, no `head-lightbulb`) | Living |
 
@@ -80,7 +80,7 @@ App de HA → *Configuración* → *Aplicación Companion* → *Administrar recu
 |---|---|---|
 | 1 | Living | `light.ampolleta` |
 | 2 | Pieza | `light.luz_pieza` |
-| 3 | Escritorio | `light.lampara_escritorio` |
+| 3 | Escritorio | `light.luz_bluetooth` |
 | 4 | Tira | `light.tira_led` |
 | 5 | Buenas noches | `script.buenas_noches` |
 

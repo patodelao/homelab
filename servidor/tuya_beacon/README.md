@@ -9,36 +9,21 @@ y la tira de [`led/`](../led/led_ble.py).
 |---|---|---|---|
 | Ampolleta "8003 pwmRGBCW", en la lámpara de escritorio | `homelab-beacon@luz_bt` | `light.luz_bluetooth` ("Lámpara") | `0003` |
 
-## La lámpara: ampolleta y relé como una sola luz
+## La lámpara de escritorio
 
-Desde el 21-12-2026 la ampolleta va en la **lámpara de escritorio**, enchufada
-al relé ESP-01 (`labo/nodo/rele`). En la otra punta de la pieza el servidor la
-oía a -72 dBm y muchas órdenes no le llegaban; al lado del servidor, sí.
+La ampolleta va en la **lámpara de escritorio**, cerca del servidor: desde la
+otra punta de la pieza la oía a -72 dBm y muchas órdenes no le llegaban. Es
+`light.luz_bluetooth`, "Lámpara".
 
-Con `TB_RELE=labo/nodo/rele` en el `.env`, el puente maneja las dos cosas como
-**una sola luz**, `light.luz_bluetooth`:
-
-- **Apagar es solo por Bluetooth: el relé queda cerrado.** Cortarle la
-  corriente a cada rato puede resetear la ampolleta. El relé lo abren y
-  cierran solo REL, el "Interruptor lámpara" de HA y el HomeDeck, y el nodo
-  arranca cerrado (`POWER_ON_STATE = 1`).
-- **Si el relé vuelve** (corte de luz, reinicio del nodo o del puente), la
-  ampolleta pudo prenderse sola con la corriente: el puente le repone lo que
-  tenía, y si estaba apagada la apaga. Los ecos del relé se cuentan orden por
-  orden (`Ecos`): uno que llega tarde, después de otra orden nuestra, se
-  ignora.
-- **Prender cierra el relé si estaba abierto** y avisa al tiro que la lámpara está prendida
-  (HA y el teclado lo ven de inmediato: antes tardaba ~6 s y un segundo toque
-  a LAM la volvía a prender). A los `TB_ARRANQUE_S` (2 s), cuando la ampolleta
-  ya arrancó, le manda el estado entero, dos veces (no hay acuse). Esa espera
-  no traba nada: un apagado en medio se cumple en el acto.
-- **Si otro prende el relé** (el HomeDeck, `light.lampara_escritorio`, el
-  botón), el puente lo ve en `labo/nodo/rele/state` y la deja en blanco igual.
+- **Su enchufe queda siempre prendido.** Se prende y se apaga solo por
+  Bluetooth. Hasta el 21-12-2026 pasaba por el relé ESP-01, que se retiró; si
+  alguien corta el interruptor físico, HA no se entera.
+- **Al arrancar, el puente repone lo último que se mandó**, también si estaba
+  apagada: tras un corte de luz la ampolleta puede volver prendida.
 - **Prender sin pedir color es siempre blanco**: el último blanco que tuvo
   (brillo y temperatura, guardados en el estado como `blanco_brillo` y
   `blanco_temp`). Los colores son de las escenas o a mano, y se pierden al
   apagar. Es `aplicar()` en `tuya_beacon_luz.py`, con sus pruebas.
-- Sin `TB_RELE`, el puente es como antes: solo Bluetooth.
 
 ## Cómo funciona, y en qué se diferencia de la tira
 

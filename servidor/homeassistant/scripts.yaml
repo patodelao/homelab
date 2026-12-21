@@ -7,11 +7,9 @@
 #
 # Las cuatro luces de la casa: light.ampolleta (living), light.luz_pieza
 # (techo), light.luz_bluetooth (la lampara de escritorio: una ampolleta
-# Bluetooth enchufada al rele, que el puente maneja solo) y light.tira_led
+# Bluetooth, con el enchufe siempre prendido) y light.tira_led
 # (monitor). Cada escena dice que hace con CADA una, aunque sea "no la toca":
-# al sumar una luz, revisar las tres. light.lampara_escritorio es el rele
-# ("Interruptor lampara"): las escenas no lo tocan. Queda cerrado, y la
-# lampara se apaga por Bluetooth.
+# al sumar una luz, revisar las tres.
 #
 #              Living    Techo   Lampara                  Tira
 #   Noches     apaga     apaga   ambar 5 %, y en 1 min    apaga

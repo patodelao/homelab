@@ -87,7 +87,7 @@ git diff --stat 'HEAD@{1}' HEAD
 | `pc/respaldo_obsidian.py`, `pc/instalar-respaldo.ps1` | PC, PowerShell normal | `powershell -ExecutionPolicy Bypass -File .\instalar-respaldo.ps1` (no pisa lo que ya existe) |
 | cualquier cosa en `servidor/` | Git Bash o notebook | `servidor/desplegar.sh -q`: da el `scp` exacto de cada archivo y qué reiniciar después |
 | `firmware/homedeck/` | notebook | compilar y subir por WiFi ([HomeDeck](#el-homedeck)) |
-| `firmware/esp01_relay/` | notebook | `pio run -e rele_ota -t upload` ([lámpara](#la-lámpara-del-escritorio)) |
+| `firmware/esp01_relay/` | notebook | `pio run -e rele_ota -t upload` (fuera de servicio desde el 21-12-2026) |
 | `firmware/riego/` | notebook | `pio run -e riego_ota -t upload` ([riego](#el-riego)) |
 
 `desplegar.sh` también muestra lo contrario: un archivo que alguien cambió en
@@ -307,16 +307,12 @@ ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/homedeck/#
 
 ## La lámpara del escritorio
 
-Detalle: [`firmware/esp01_relay/README.md`](firmware/esp01_relay/README.md).
-
-```bash
-cd ~/repos/homelab/firmware/esp01_relay
-scp homelab:/home/macmini/homelab/firmware/esp01_relay-secrets.ini secrets.ini   # si no está
-pio run -e rele_ota -t upload       # subir por WiFi (~11 s; la lámpara se apaga al reiniciar)
-```
+Es la ampolleta Bluetooth, siempre enchufada. Detalle:
+[`servidor/tuya_beacon/README.md`](servidor/tuya_beacon/README.md).
 
 ```powershell
-ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/rele/#     # ¿está en el broker?
+ssh homelab journalctl -u homelab-beacon@luz_bt -n 30 -o cat      # el log
+ssh homelab sudo systemctl restart homelab-beacon@luz_bt          # reiniciar: repone lo último
 ```
 
 ## El riego

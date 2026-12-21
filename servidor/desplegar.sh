@@ -15,7 +15,7 @@
 #   servidor/desplegar.sh -q         solo las diferencias
 #   servidor/desplegar.sh -d         y el diff de cada una (- servidor, + repo)
 #
-# Al final compara el firmware del HomeDeck y del rele, y la version del agente
+# Al final compara el firmware del HomeDeck, y la version del agente
 # del PC, con el ultimo cambio de su carpeta en el repo.
 #
 # Salida: 0 si todo coincide, 1 si hay diferencias, 2 si no hubo conexion.
@@ -180,7 +180,8 @@ firmware() {   # firmware <nombre> <version que corre> <carpetas, desde la raiz 
 echo
 printf '%-34s %s\n' "APARATO" "FIRMWARE"
 firmware "HomeDeck"        "${VER[homedeck]:-}" firmware/homedeck firmware/comun
-firmware "Rele (lampara)"  "${VER[rele]:-}"     firmware/esp01_relay firmware/comun
+# El rele esta fuera de servicio (21-12-2026): solo si alguien lo conecta.
+[ -n "${VER[rele]:-}" ] && firmware "Rele" "${VER[rele]}" firmware/esp01_relay firmware/comun
 # El riego, solo si alguna vez se conecto: mientras no este armado no es una
 # diferencia.
 [ -n "${VER[riego]:-}" ] && firmware "Riego" "${VER[riego]}" firmware/riego
