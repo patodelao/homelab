@@ -23,6 +23,18 @@ porque las claves son SECRETAS y no van al repo. La arma importar_claves.py:
   TB_LOCAL_KEY, TB_BEACON_KEY, TB_NODO, [TB_SEQ_INICIAL=1000]
   [TB_SLUG=luz_bt], [TB_NOMBRE=Luz Bluetooth], [TB_ESTADO=<archivo json>]
   [TB_ADAPTADOR=hci0], [BROKER=127.0.0.1]
+  [TB_RELE=labo/nodo/rele], [TB_ARRANQUE_S=2]
+
+Con TB_RELE la ampolleta va en una lampara cuyo enchufe es ese rele (el ESP-01
+de la lampara de escritorio). Entonces el puente maneja las dos cosas como UNA
+luz: apagar corta el rele, prender lo cierra, espera a que la ampolleta
+arranque (TB_ARRANQUE_S) y le manda el color. Y si otro prende el rele (el
+HomeDeck, el switch de HA), el puente se entera por labo/nodo/rele/state y la
+deja en blanco igual.
+
+Prender sin pedir color es SIEMPRE blanco, con el brillo y la temperatura del
+ultimo blanco que tuvo: los colores son para escenas o a mano, y no sobreviven
+a un apagado. Ver aplicar().
 
 Necesita CAP_NET_RAW (el servicio homelab-beacon@ se la da, sin ser root).
 """
@@ -43,6 +55,8 @@ SLUG   = os.environ.get("TB_SLUG", "luz_bt")
 NOMBRE = os.environ.get("TB_NOMBRE", "Luz Bluetooth")
 BROKER = os.environ.get("BROKER", "127.0.0.1")
 ESTADO = os.environ.get("TB_ESTADO", "/home/macmini/homelab/tuya-beacon-%s.estado.json" % SLUG)
+RELE   = os.environ.get("TB_RELE", "").strip("/")     # "" = sin rele: la ampolleta va siempre energizada
+ARRANQUE_S = float(os.environ.get("TB_ARRANQUE_S", "2"))
 
 T_SET   = "labo/actuador/%s/set"   % SLUG
 T_STATE = "labo/actuador/%s/state" % SLUG
@@ -62,6 +76,7 @@ DP_COLOR  = 11   # raw: H (2 bytes, 0..359), S (0..100), V (0..100)
 
 # HA trabaja en mireds: 154 = 6500 K (frio), 370 = 2700 K (calido).
 MIRED_FRIO, MIRED_CALIDO = 154, 370
+MIRED_BLANCO = 250   # 4000 K: el blanco de la primera vez, neutro
 
 DISCOVERY = {
     "schema": "json",
@@ -80,7 +95,9 @@ DISCOVERY = {
 }
 
 ESTADO_INICIAL = {"state": "ON", "brightness": 255, "color_mode": "color_temp",
-                  "color_temp": 260, "hs": [0.0, 100.0]}
+                  "color_temp": MIRED_BLANCO, "hs": [0.0, 100.0],
+                  # el ultimo blanco: a lo que vuelve al prenderla sin pedir color
+                  "blanco_brillo": 255, "blanco_temp": MIRED_BLANCO}
 
 
 # --- de estado de HA a DPs (sin radio: lo prueban los tests) -----------------
@@ -170,6 +187,35 @@ def fundir(estado, cmd):
         estado["color_mode"] = "color_temp"
 
 
+def aplicar(estado, cmds):
+    """El estado que sale de sumar `cmds` (ordenes de HA) a `estado`.
+
+    La regla de la casa: prender una luz apagada sin pedir color la deja en
+    BLANCO, con el ultimo blanco que tuvo. Asi lo cotidiano (el panel, el
+    teclado, el HomeDeck, una automatizacion que solo dice "prender") siempre
+    da blanco, y el naranja de Modo peli no aparece al dia siguiente. Una orden
+    que trae color o temperatura manda ella.
+    """
+    nuevo = dict(estado)
+    for c in cmds:
+        fundir(nuevo, c)
+    pide_color = any("color" in c or "color_temp" in c for c in cmds)
+    if nuevo["state"] == "ON" and estado["state"] != "ON" and not pide_color:
+        nuevo["color_mode"] = "color_temp"
+        nuevo["color_temp"] = nuevo.get("blanco_temp", MIRED_BLANCO)
+        if not any("brightness" in c for c in cmds):
+            nuevo["brightness"] = nuevo.get("blanco_brillo", 255)
+    if nuevo["state"] == "ON" and nuevo["color_mode"] == "color_temp":
+        nuevo["blanco_brillo"] = nuevo["brightness"]
+        nuevo["blanco_temp"] = nuevo["color_temp"]
+    return nuevo
+
+
+def recien_prendida(estado):
+    """La ampolleta acaba de recibir corriente: vuelve al ultimo blanco."""
+    return aplicar(dict(estado, state="OFF"), [{"state": "ON"}])
+
+
 def estado_json(estado):
     s = {"state": estado["state"], "brightness": estado["brightness"],
          "color_mode": estado["color_mode"]}
@@ -254,48 +300,118 @@ def main():
         cli = mqtt.Client()
     cli.will_set(T_AVAIL, "offline", retain=True)
 
+    # Todo entra por una cola y lo atiende el bucle de abajo, uno a la vez:
+    # ("ha", orden) de HA, ("rele", "ON"/"OFF") y ("rele_status", "online"...).
     ordenes = queue.Queue()
     publicado = {"avail": None}
+    rele = {"on": None, "online": None, "pedido": 0.0}   # pedido: monotonic de la ultima orden nuestra
 
     def on_connect(c, userdata, flags, rc, properties=None):
         log.info("MQTT conectado (rc=%s)", rc)
         c.publish(T_DISC, json.dumps(DISCOVERY), retain=True)
         c.publish(T_STATE, estado_json(luz.estado), retain=True)
         c.subscribe(T_SET)
+        if RELE:
+            c.subscribe(RELE + "/state")
+            c.subscribe(RELE + "/status")
         publicado["avail"] = None   # el Last Will pudo dejar un offline retenido
 
     def on_message(c, userdata, msg):
+        texto = msg.payload.decode("utf-8", "replace").strip()
+        if RELE and msg.topic == RELE + "/state":
+            ordenes.put(("rele", texto.upper(), msg.retain))
+            return
+        if RELE and msg.topic == RELE + "/status":
+            ordenes.put(("rele_status", texto, msg.retain))
+            return
         try:
-            cmd = json.loads(msg.payload)
+            cmd = json.loads(texto)
         except Exception:
             return
         if isinstance(cmd, dict):
-            ordenes.put(cmd)
+            ordenes.put(("ha", cmd, False))
 
     cli.on_connect = on_connect
     cli.on_message = on_message
     cli.connect(BROKER, 1883, keepalive=30)
     cli.loop_start()
-    log.info("puente listo: %s (nodo %s, secuencia %d)", NOMBRE, luz.nodo.hex(), luz.seq)
+    log.info("puente listo: %s (nodo %s, secuencia %d%s)", NOMBRE, luz.nodo.hex(), luz.seq,
+             ", rele %s" % RELE if RELE else "")
+
+    def mandar_rele(on):
+        rele["pedido"] = time.monotonic()
+        rele["on"] = on
+        cli.publish(RELE + "/set", "ON" if on else "OFF")
+
+    def arrancar(nuevo):
+        """La ampolleta recien energizada: esperar que arranque y mandarle
+        TODO (no sabe nada de antes). Se manda dos veces: va sin acuse, y la
+        primera puede llegar justo mientras arranca."""
+        time.sleep(ARRANQUE_S)
+        luz.enviado = None
+        ok = luz.emitir(nuevo)
+        time.sleep(1.5)
+        luz.enviado = None
+        return luz.emitir(nuevo) or ok
 
     ok = True
     while True:
         try:
-            cmd = ordenes.get(timeout=30)
+            tipo, dato, retenido = ordenes.get(timeout=30)
         except queue.Empty:
-            cmd = None
-        if cmd is not None:
+            tipo = None
+
+        if tipo == "rele_status":
+            rele["online"] = dato == "online"
+        elif tipo == "rele":
+            antes, rele["on"] = rele["on"], dato == "ON"
+            nuestro = time.monotonic() - rele["pedido"] < 10
+            if retenido or nuestro or antes == rele["on"]:
+                pass                                # lo sabido al conectar, o el eco de lo nuestro
+            elif rele["on"]:
+                # Otro cerro el rele (HomeDeck, el switch de HA, el boton):
+                # la ampolleta arranca y se la deja en blanco.
+                log.info("el rele se prendio por fuera: blanco")
+                nuevo = recien_prendida(luz.estado)
+                ok = arrancar(nuevo)
+                luz.estado = nuevo
+            else:
+                log.info("el rele se apago por fuera")
+                luz.estado = dict(luz.estado, state="OFF")
+                luz.enviado = None                  # sin corriente olvida todo
+            if not retenido or rele["on"] is False:
+                if rele["on"] is False and luz.estado["state"] != "OFF":
+                    luz.estado = dict(luz.estado, state="OFF")
+                cli.publish(T_STATE, estado_json(luz.estado), retain=True)
+        elif tipo == "ha":
             # Las ordenes que llegan juntas (una escena, un deslizador) se
             # funden y se emiten una sola vez.
-            pendientes = [cmd]
+            pendientes = [dato]
             time.sleep(0.15)
             while not ordenes.empty():
-                pendientes.append(ordenes.get_nowait())
-            nuevo = dict(luz.estado)
-            for p in pendientes:
-                fundir(nuevo, p)
+                t, d, r = ordenes.get_nowait()
+                if t == "ha":
+                    pendientes.append(d)
+                else:
+                    ordenes.put((t, d, r))          # lo del rele, para la vuelta siguiente
+                    break
+            nuevo = aplicar(luz.estado, pendientes)
             log.info("HA pide %s", estado_json(nuevo))
-            ok = luz.emitir(nuevo)
+            if RELE and rele["online"] is not False:
+                if nuevo["state"] == "OFF":
+                    # Se corta la corriente y listo: la ampolleta guarda que
+                    # estaba prendida, y la lampara sigue andando con el rele
+                    # solo aunque el servidor no tenga Bluetooth.
+                    mandar_rele(False)
+                    luz.enviado = None
+                    ok = True
+                elif rele["on"] is not True:
+                    mandar_rele(True)
+                    ok = arrancar(nuevo)
+                else:
+                    ok = luz.emitir(nuevo)
+            else:
+                ok = luz.emitir(nuevo)              # sin rele (o caido): solo Bluetooth
             if ok:
                 luz.estado = nuevo
             cli.publish(T_STATE, estado_json(luz.estado), retain=True)

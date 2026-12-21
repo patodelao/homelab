@@ -7,7 +7,30 @@ y la tira de [`led/`](../led/led_ble.py).
 
 | Dispositivo | Servicio | Entidad en HA | Nodo |
 |---|---|---|---|
-| Ampolleta "8003 pwmRGBCW" | `homelab-beacon@luz_bt` | `light.luz_bluetooth` | `0003` |
+| Ampolleta "8003 pwmRGBCW", en la lámpara de escritorio | `homelab-beacon@luz_bt` | `light.luz_bluetooth` ("Lámpara") | `0003` |
+
+## La lámpara: ampolleta y relé como una sola luz
+
+Desde el 21-12-2026 la ampolleta va en la **lámpara de escritorio**, enchufada
+al relé ESP-01 (`labo/nodo/rele`). En la otra punta de la pieza el servidor la
+oía a -72 dBm y muchas órdenes no le llegaban; al lado del servidor, sí.
+
+Con `TB_RELE=labo/nodo/rele` en el `.env`, el puente maneja las dos cosas como
+**una sola luz**, `light.luz_bluetooth`:
+
+- **Apagar corta el relé.** No se le manda el apagado por Bluetooth: así la
+  ampolleta recuerda que estaba prendida, y la lámpara sigue andando con el
+  relé solo (el HomeDeck, el switch de HA) aunque el Bluetooth del servidor
+  falle.
+- **Prender cierra el relé**, espera `TB_ARRANQUE_S` (2 s) a que la ampolleta
+  arranque y le manda el estado entero, dos veces (no hay acuse).
+- **Si otro prende el relé** (el HomeDeck, `light.lampara_escritorio`, el
+  botón), el puente lo ve en `labo/nodo/rele/state` y la deja en blanco igual.
+- **Prender sin pedir color es siempre blanco**: el último blanco que tuvo
+  (brillo y temperatura, guardados en el estado como `blanco_brillo` y
+  `blanco_temp`). Los colores son de las escenas o a mano, y se pierden al
+  apagar. Es `aplicar()` en `tuya_beacon_luz.py`, con sus pruebas.
+- Sin `TB_RELE`, el puente es como antes: solo Bluetooth.
 
 ## Cómo funciona, y en qué se diferencia de la tira
 

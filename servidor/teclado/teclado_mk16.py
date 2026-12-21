@@ -228,8 +228,12 @@ def leer_accion(texto, donde):
         raise ValueError(f"{donde}: se espera 'luz <slug> alternar|encender|apagar|brillo <±n>'")
     if partes[0] == "luz" and partes[2] == "brillo":
         if len(partes) != 4:
-            raise ValueError(f"{donde}: falta el paso del brillo, p. ej. 'brillo +10'")
-        int(partes[3])
+            raise ValueError(f"{donde}: falta el paso del brillo, p. ej. 'brillo +10' o 'brillo =50'")
+        if partes[3].startswith("="):
+            if not 1 <= int(partes[3][1:]) <= 100:
+                raise ValueError(f"{donde}: 'brillo =N' va de =1 a =100 (en %)")
+        else:
+            int(partes[3])
     if partes[0] == "tele" and (len(partes) != 3 or partes[2] not in QUE_TELE):
         raise ValueError(f"{donde}: se espera 'tele <nombre> {'|'.join(QUE_TELE)}'")
     if partes[0] in ("escena", "pc", "modo", "ir", "juego") and len(partes) != 2:
@@ -1190,10 +1194,13 @@ class Puente:
                 await self.aviso("Sin brillo")
                 return
             base = brillo if encendida else 0
-            if base == 0 and int(arg[0]) < 0:
+            if arg[0].startswith("="):            # "=50": a ese %, prendida o no
+                brillo = max(1, min(255, round(int(arg[0][1:]) * 255 / 100)))
+            elif base == 0 and int(arg[0]) < 0:
                 await self.aviso(f"{nombre} OFF")
                 return
-            brillo = max(1, min(255, base + round(int(arg[0]) * 255 / 100)))
+            else:
+                brillo = max(1, min(255, base + round(int(arg[0]) * 255 / 100)))
             self.objetivo[slug] = (True, brillo, time.monotonic())
             await self.publicar(f"{self.topic_luz(slug)}/set",
                                 json.dumps({"state": "ON", "brightness": brillo}))
