@@ -39,13 +39,18 @@ ssh homelab sudo /home/macmini/homelab/ip_publica.sh      # ¿cambió la IP púb
 
 ## Si cambia la IP pública
 
-El archivo del celular apunta a la IP pública de la casa (`Endpoint`). Movistar
-la puede cambiar. [`ip_publica.sh`](ip_publica.sh), con
-`homelab-ip-publica.timer` cada 10 min, lo vigila: si cambia, reescribe el
-`Endpoint` de `/etc/wireguard/celular-pato.conf`, rehace el QR y avisa al
-celular (por `labo/alerta/homelab`, sin la IP en el texto: el aviso pasa por
-ntfy). Después, en el celular: importar el archivo nuevo, o editar el túnel en
-la app y cambiar solo el *Endpoint*.
+Movistar puede cambiar la IP pública de la casa. Por eso, desde el 27-12-2026,
+el archivo del celular no apunta a la IP sino a un nombre de **DuckDNS**
+(`<nombre>.duckdns.org:51820`; el nombre está en `privado/`, no en el repo).
+[`ip_publica.sh`](ip_publica.sh), con `homelab-ip-publica.timer` cada 10 min,
+le dice a DuckDNS la IP actual, así que el túnel sigue andando solo. El nombre
+y el token viven en `/etc/wireguard/duckdns.env` (root 600, `DOMINIO=` y
+`TOKEN=`); el token sale de la página de DuckDNS, con la cuenta de pato.
+
+Si la IP cambia, igual llega un aviso al celular (por `labo/alerta/homelab`,
+sin la IP en el texto: el aviso pasa por ntfy). Sin `duckdns.env`, el guion
+vuelve a lo de antes: reescribe el `Endpoint` numérico del `.conf`, rehace el
+QR y avisa que hay que importar el archivo nuevo.
 
 ```bash
 ssh homelab sudo cat /etc/wireguard/celular-pato.conf     # el archivo nuevo
