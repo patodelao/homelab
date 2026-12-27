@@ -1,0 +1,57 @@
+# wireguard/ — entrar a Home Assistant desde afuera, sin Tailscale
+
+Desde el 27-12-2026 el Mac mini tiene un túnel **WireGuard** propio
+(`wg-quick@wg0`), sin cuentas ni servidores de terceros: el celular se conecta
+directo a la casa. Tailscale sigue instalado aparte (sirve CouchDB).
+
+| | |
+|---|---|
+| Servicio | `wg-quick@wg0` (arranca solo), UDP **51820** |
+| Red del túnel | `10.77.0.0/24`: el servidor es `.1`, el celular `.2` |
+| Qué alcanza el celular | **solo el Mac mini** (`10.77.0.1` y `192.168.1.104`). El resto de su tráfico sale normal |
+| Router | regla en *Puertos*: `WireGuard`, `192.168.1.104`, **UDP**, externo e interno `51820` |
+| Claves | `/etc/wireguard/` (root, 600): `wg0.conf`, `servidor.key/.pub`, `celular-pato.*` |
+
+Sin reenvío ni NAT: el servidor recibe por el túnel paquetes para su propia IP
+de la LAN, así que la app de HA usa `http://192.168.1.104:8123` como en casa, y
+no se tocó el firewall ni la red de Docker. Home Assistant no queda expuesto:
+lo único abierto hacia internet es el UDP 51820, que no contesta sin la clave.
+
+En casa, el túnel se apaga: con el WiFi de la casa no hace falta, y el router
+puede no hacer *hairpin* hacia su propia IP pública.
+
+## Comandos
+
+```powershell
+ssh homelab sudo wg show                                  # ¿conectó? (latest handshake)
+ssh homelab systemctl status wg-quick@wg0 --no-pager
+ssh homelab sudo /home/macmini/homelab/ip_publica.sh      # ¿cambió la IP pública?
+```
+
+## Si cambia la IP pública
+
+El archivo del celular apunta a la IP pública de la casa (`Endpoint`). Movistar
+la puede cambiar. [`ip_publica.sh`](ip_publica.sh), con
+`homelab-ip-publica.timer` cada 10 min, lo vigila: si cambia, reescribe el
+`Endpoint` de `/etc/wireguard/celular-pato.conf`, rehace el QR y avisa al
+celular (por `labo/alerta/homelab`, sin la IP en el texto: el aviso pasa por
+ntfy). Después, en el celular: importar el archivo nuevo, o editar el túnel en
+la app y cambiar solo el *Endpoint*.
+
+```bash
+ssh homelab sudo cat /etc/wireguard/celular-pato.conf     # el archivo nuevo
+```
+
+## Sumar otro aparato
+
+```bash
+ssh homelab
+sudo -i; cd /etc/wireguard; umask 077
+wg genkey | tee notebook.key | wg pubkey > notebook.pub; wg genpsk > notebook.psk
+# en wg0.conf, un [Peer] más con AllowedIPs = 10.77.0.3/32 (copiar el del celular)
+systemctl restart wg-quick@wg0
+```
+
+y armar su `notebook.conf` como el del celular, con `Address = 10.77.0.3/32`.
+Los `.conf` de los clientes llevan su clave privada: no van al repo (la copia
+local va en `privado/`, que git ignora).

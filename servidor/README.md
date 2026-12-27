@@ -53,6 +53,7 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | [`logger/`](logger) | El registro de sensores en CSV, y un script para graficarlo | `homelab-logger` |
 | [`presencia/`](presencia) | Si el celular está en el WiFi de la casa: la presencia que usa HA | `homelab-presencia` |
 | [`graficos/`](graficos/README.md) | Los módulos de gráficos del celular (temperatura, CPU, juego, disco, respaldo), como cámaras MQTT | `homelab-graficos.timer` (cada 10 min) |
+| [`wireguard/`](wireguard/README.md) | El túnel propio para entrar a HA desde afuera, y el aviso si cambia la IP pública | `wg-quick@wg0`, `homelab-ip-publica.timer` |
 | [`obsidian/`](obsidian/README.md) | CouchDB para sincronizar la bóveda de Obsidian (LiveSync) | contenedor `couchdb-livesync` |
 | [`systemd/`](systemd), [`ssh/`](ssh) | Las unidades de los servicios y la configuración de SSH | |
 | [`backup-servidor.sh`](backup-servidor.sh), [`restaurar.sh`](restaurar.sh) | El respaldo semanal y la restauración | `cron` (`/etc/cron.d/homelab-backup`) |

@@ -1,0 +1,10 @@
+[Unit]
+Description=Home-lab: revisar la IP publica cada 10 minutos
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
