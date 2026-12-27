@@ -161,7 +161,7 @@ tar -czf "$ARCHIVO" --warning=no-file-changed --ignore-failed-read \
     -C "$TMP" home-assistant_v2.db ficha-servidor.txt docker-inspect.json \
     -C / home/macmini/homelab home/macmini/devices.json home/macmini/tinytuya.json \
     etc/mosquitto var/lib/mosquitto etc/ssh/sshd_config.d etc/cron.d/homelab-backup \
-    var/lib/bluetooth var/lib/tailscale etc/fstab etc/NetworkManager/system-connections \
+    var/lib/bluetooth var/lib/tailscale etc/wireguard var/lib/homelab-wg etc/fstab etc/NetworkManager/system-connections \
     etc/sudoers.d home/macmini/.ssh/authorized_keys \
     $(cd / && ls -d etc/systemd/system/homelab-*.service etc/systemd/system/homelab-*.timer etc/systemd/system/mac-autoencendido.service 2>/dev/null)
 

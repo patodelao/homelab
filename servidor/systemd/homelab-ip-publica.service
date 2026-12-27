@@ -1,0 +1,9 @@
+[Unit]
+Description=Home-lab: avisar si cambia la IP publica (el Endpoint del tunel WireGuard)
+# Lo dispara homelab-ip-publica.timer. Ver servidor/wireguard/.
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/macmini/homelab/ip_publica.sh
