@@ -8,14 +8,23 @@ directo a la casa. Tailscale sigue instalado aparte (sirve CouchDB).
 |---|---|
 | Servicio | `wg-quick@wg0` (arranca solo), UDP **51820** |
 | Red del túnel | `10.77.0.0/24`: el servidor es `.1`, el celular `.2` |
-| Qué alcanza el celular | **solo el Mac mini** (`10.77.0.1` y `192.168.1.104`). El resto de su tráfico sale normal |
+| Qué alcanza el celular | **toda la LAN** (`192.168.1.0/24`) y el servidor por `10.77.0.1`. El resto de su tráfico sale normal |
 | Router | regla en *Puertos*: `WireGuard`, `192.168.1.104`, **UDP**, externo e interno `51820` |
 | Claves | `/etc/wireguard/` (root, 600): `wg0.conf`, `servidor.key/.pub`, `celular-pato.*` |
 
-Sin reenvío ni NAT: el servidor recibe por el túnel paquetes para su propia IP
-de la LAN, así que la app de HA usa `http://192.168.1.104:8123` como en casa, y
-no se tocó el firewall ni la red de Docker. Home Assistant no queda expuesto:
-lo único abierto hacia internet es el UDP 51820, que no contesta sin la clave.
+Desde el 27-12-2026 el túnel llega a toda la casa (el HomeDeck, el router, el
+PC): `wg0.conf` agrega al levantarse, y quita al bajarse, tres reglas: aceptar
+`wg0 → enp3s0f0` hacia la LAN, la vuelta, y un MASQUERADE de `10.77.0.0/24`
+(así los aparatos de la casa contestan al servidor y no necesitan ruta de
+vuelta). Van al principio de FORWARD y POSTROUTING, antes de las de Tailscale y
+Docker, que no se tocan. `net.ipv4.ip_forward = 1` queda fijo en
+`/etc/sysctl.d/99-homelab-wireguard.conf` (Docker ya lo prendía). Home Assistant
+no queda expuesto: lo único abierto hacia internet es el UDP 51820, que no
+contesta sin la clave. La app de HA usa `http://192.168.1.104:8123`, como en
+casa.
+
+CouchDB (Obsidian) escucha solo en `127.0.0.1`: por el túnel no se ve, y sigue
+yendo por Tailscale.
 
 En casa, el túnel se apaga: con el WiFi de la casa no hace falta, y el router
 puede no hacer *hairpin* hacia su propia IP pública.
