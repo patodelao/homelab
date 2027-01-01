@@ -83,8 +83,8 @@ scp -r obsidian homelab:homelab/
 
 ### 1.3 Las claves
 
-- **Si hay respaldo:** el `couchdb.env` está en el respaldo semanal: un
-  `.tar.gz` en `/mnt/respaldo/homelab`, con el archivo en la ruta
+- **Si hay respaldo:** el `couchdb.env` está en el respaldo del servidor: un
+  `.tar.gz` en `/mnt/copia/homelab`, en el disco de copia, con el archivo en la ruta
   `home/macmini/homelab/obsidian/couchdb.env`.
   Restaurarlo con la misma clave evita reconfigurar los aparatos.
 - **Si no hay:** generar claves nuevas. Después hay que poner la clave nueva

@@ -88,50 +88,35 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
 | `homelab-presencia` | Ping al celular por su MAC; publica `labo/presencia/celular` (ver [`presencia/`](presencia)) |
 | `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
-| `cron` → `backup-servidor.sh` | Respaldo semanal (domingos 04:00) de HA, broker y `.env` en el **disco externo**, rotando 24 |
+| `cron` → `backup-servidor.sh` | Respaldo (miércoles y domingos 04:00) de HA, broker y `.env`, con copia comprobada en un **segundo disco**, rotando 48 |
 
 Todos los servicios de Python usan un **único entorno virtual**: `~/venv`
 (paho-mqtt, requests, tinytuya, bleak, aiomqtt).
 
-## El disco externo de los respaldos
+## Los respaldos del servidor
 
-Desde el **30-09-2026** hay un Hitachi de 232 GB enchufado al Mac mini, con
-tres particiones:
+Desde el **01-01-2027** no dependen de un disco externo que haya que acordarse de enchufar:
 
-| Partición | Formato | Monta en | Para qué |
-|---|---|---|---|
-| `respaldo` | ext4, 100 GB | `/mnt/respaldo` | los respaldos del home-lab |
-| `windows` | NTFS, 66 GB | `/mnt/windows` | trabajar desde Windows |
-| `linux` | ext4, 67 GB | `/mnt/linux` | trabajar desde Linux |
+1. `backup-servidor.sh` deja el `.tar.gz` en `~/respaldo-homelab`, en el disco
+   interno, los miércoles y domingos a las 04:00. Eso solo **no es un
+   respaldo**: está en el mismo disco que protege.
+2. Lo copia a `/mnt/copia/homelab`, en un segundo disco que está siempre
+   conectado (Fujitsu de 160 GB, etiqueta `COPIA`).
+3. Relee la copia desde ese disco y compara la huella SHA-256. Solo entonces
+   cambia `ultimo_ok`, que es lo que mira HA.
 
-NTFS y no exFAT para la de Windows porque **tiene journal**: en un disco que se
-enchufa y desenchufa, un corte a mitad de escritura no lo deja corrupto. Linux
-la escribe igual, con `ntfs3`.
+Si el segundo disco falta, avisa al celular y deja el respaldo en el interno; la
+próxima corrida copia todos los que falten. Los dos discos están en la misma
+casa: esto no cubre un robo ni un incendio.
 
-Dos decisiones del `fstab` que no son opcionales en esta máquina:
-
-- **Se montan por UUID**, no por `/dev/sdb1`. Ese nombre depende del orden en
-  que el kernel ve los discos: basta enchufar otra cosa al arrancar para que
-  cambie y el respaldo se escriba en el lugar equivocado.
-- **`nofail`**, o arrancar sin el disco deja al Mac mini colgado esperándolo —
-  y no tiene pantalla para que nadie se entere. Con
-  `x-systemd.device-timeout=10` además no regala 90 segundos de arranque.
-
-### El script se niega a correr sin el disco
-
-Si `/mnt/respaldo` no está montado, esa ruta es un **directorio vacío en el
-disco interno**. Escribir ahí daría un respaldo con nombre y fecha correctos,
-viviendo justo donde no debe, y nadie se enteraría hasta necesitarlo. Por eso
-lo primero que hace el script es `mountpoint -q` y, si falla, sale sin escribir
-nada.
-
-Por lo mismo su **log vive en el disco interno** (`~/backup-servidor.log`):
-tiene que poder escribirse justo cuando el externo no está, que es cuando hay
-algo que contar.
+El Hitachi de 232 GB quedó como disco portátil. Sus particiones (`respaldo`,
+`windows`, `linux`) siguen en el `fstab` por UUID y con `nofail`, así que el
+servidor arranca igual sin él. En `respaldo` quedan los respaldos hasta el
+01-01-2027.
 
 ```bash
 tail -20 ~/backup-servidor.log      # qué pasó en los últimos respaldos
-ls -lh /mnt/respaldo/homelab/       # qué hay guardado
+ls -lh ~/respaldo-homelab/          # qué hay guardado
 ```
 
 ### El respaldo avisa cómo terminó
@@ -314,18 +299,18 @@ sudo tailscale up --hostname=homelab --accept-dns=false
 3. `python3 -m venv ~/venv && ~/venv/bin/pip install -r requirements.txt` (copiar antes
    [`requirements.txt`](requirements.txt) al servidor: tiene las versiones que
    andaban, para que un reinstalado no baje un salto mayor que rompa un puente)
-4. **Restaurar el último respaldo** del disco externo. Tiene todo lo que no se
+4. **Restaurar el último respaldo**, que está en el disco de copia (USB, etiqueta `COPIA`). Tiene todo lo que no se
    reinstala: `~/homelab` con los `.env`, la config de HA y las copias de las
    claves del firmware, el broker (usuarios y retenidos), las unidades de
    systemd, Tailscale, el emparejamiento Bluetooth del MK-16, la conexión de red
    con la IP fija, sudoers y las claves de SSH:
    ```bash
-   sudo mkdir -p /mnt/respaldo && sudo mount LABEL=respaldo /mnt/respaldo
-   A=$(ls -1t /mnt/respaldo/homelab/homelab-*.tar.gz | head -1); echo "$A"
+   sudo mkdir -p /mnt/copia && sudo mount -o ro LABEL=COPIA /mnt/copia
+   A=$(sudo sh -c 'ls -1 /mnt/copia/homelab/homelab-*.tar.gz' | tail -1); echo "$A"
    sudo tar -xzf "$A" -C / --exclude=etc/fstab --exclude=home-assistant_v2.db \
         --exclude=ficha-servidor.txt --exclude=docker-inspect.json
-   tar -xzOf "$A" home-assistant_v2.db > /home/macmini/homelab/ha-config/home-assistant_v2.db
-   tar -xzOf "$A" etc/fstab | grep /mnt/ | sudo tee -a /etc/fstab   # solo los discos externos
+   sudo tar -xzOf "$A" home-assistant_v2.db > /home/macmini/homelab/ha-config/home-assistant_v2.db
+   sudo tar -xzOf "$A" etc/fstab | grep /mnt/ | sudo tee -a /etc/fstab   # solo los discos externos
    sudo systemctl daemon-reload && sudo systemctl restart mosquitto
    ```
    **`/etc/fstab` NO se restaura entero:** el del respaldo tiene el UUID del

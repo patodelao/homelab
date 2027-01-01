@@ -64,12 +64,13 @@ if [ "$uso" -lt "$DISCO_MAX" ]; then bien "disco interno" "$uso %"
 else mal "disco interno" "$uso %  ->  du -sh ~/homelab/* | sort -h | tail"; fi
 
 echo "== Respaldo"
-if mountpoint -q /mnt/respaldo; then bien "disco externo" "montado"
-else mal "disco externo" "sin montar  ->  sudo mount /mnt/respaldo"; fi
+n=$(ls ~/respaldo-homelab/homelab-*.tar.gz 2>/dev/null | wc -l)
+if [ "$n" -gt 0 ]; then bien "respaldos en el servidor" "$n"
+else mal "respaldos en el servidor" "ninguno  ->  sudo ~/homelab/backup-servidor.sh"; fi
 ultimo=$(cat ~/backup-servidor.ultimo-ok 2>/dev/null)
 if [ -n "$ultimo" ]; then
     dias=$(( ( $(date +%s) - $(date -d "$ultimo" +%s) ) / 86400 ))
-    if [ "$dias" -le "$RESPALDO_MAX_DIAS" ]; then bien "ultimo respaldo bueno" "hace $dias dias ($ultimo)"
+    if [ "$dias" -le "$RESPALDO_MAX_DIAS" ]; then bien "ultimo respaldo en 2 discos" "hace $dias dias ($ultimo)"
     else mal "ultimo respaldo bueno" "hace $dias dias  ->  tail -20 ~/backup-servidor.log"; fi
 else
     mal "ultimo respaldo bueno" "nunca  ->  tail -20 ~/backup-servidor.log"

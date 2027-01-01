@@ -41,7 +41,7 @@ primer instalador alcanza.
   claves. El notebook sirve.
 - Si el servidor también se perdió: empezá por
   [`servidor/README.md`](../servidor/README.md), que explica cómo restaurarlo
-  desde el respaldo del disco externo. Sin servidor no hay a qué conectarse.
+  desde el respaldo que está en su disco de copia. Sin servidor no hay a qué conectarse.
 
 ## Paso 1 — Python
 
@@ -214,6 +214,6 @@ home-lab funcione.
 
 Ese es otro runbook y va primero: el PC no tiene a qué conectarse sin broker.
 Está en [`servidor/README.md`](../servidor/README.md), y el respaldo vive en el
-disco externo, en `/mnt/respaldo/homelab`. Incluye la configuración de Home
+disco de copia del servidor (USB, etiqueta `COPIA`), en la carpeta `homelab`. Incluye la configuración de Home
 Assistant, los usuarios del broker, los `.env` con las claves de Tuya y la copia
 de `permiso-pc.key`.
