@@ -25,18 +25,18 @@
 #   (va aparte porque en el archivo esta en la raiz: es la copia consistente,
 #    no la del directorio de HA, que se excluye por estar en uso)
 #
-# Este archivo solo NO es un respaldo: esta en el mismo disco que protege. Se
-# vuelve bueno cuando el portatil lo trae por la red (respaldo-lan, cada hora si
-# esta en casa) y confirma la huella con confirmar-respaldo.sh. Reemplaza desde
-# el 01-01-2027 al disco externo, que habia que tener enchufado.
+# Ese archivo solo NO es un respaldo: esta en el mismo disco que protege. Por eso
+# despues se copia a $COPIA, en un segundo disco siempre conectado (Fujitsu de
+# 160 GB, etiqueta COPIA), y solo cuenta como bueno si al releerlo de ahi la
+# huella coincide. Si ese disco falta, el del disco interno queda igual y la
+# proxima corrida copia todos los que falten.
 #
 # AVISA COMO TERMINO. Del 04-10 al 15-11-2026 fallo ocho domingos seguidos (el
 # disco externo no estaba enchufado) y nadie se entero: el unico registro era
 # un log que nadie lee. Ahora publica por MQTT, retenido:
 #   labo/respaldo/resultado   "ok", o el motivo si fallo
-#   labo/respaldo/ultimo_ok   fecha ISO del ultimo respaldo que el PORTATIL
-#                             confirmo tener (lo escribe confirmar-respaldo.sh;
-#                             aca solo se republica). Es lo que mira HA
+#   labo/respaldo/ultimo_ok   fecha ISO del ultimo respaldo que quedo en los
+#                             DOS discos. Es lo que mira HA
 # y si falla, una alerta a labo/alerta/respaldo, que llega al celular
 # (homelab-push) y al HomeDeck. Se anuncia a HA como dos sensores del
 # dispositivo Servidor. Si el script ni siquiera corre (Mac apagado el domingo,
@@ -45,6 +45,8 @@
 
 set -u
 DEST=/home/macmini/respaldo-homelab
+MONTAJE=/mnt/copia
+COPIA=$MONTAJE/homelab          # segundo disco
 RETENER=48                     # ~6 meses a dos respaldos por semana, ~7 GB
 HOY=$(date +%Y%m%d-%H%M)
 ARCHIVO=$DEST/homelab-$HOY.tar.gz
@@ -117,8 +119,8 @@ fi
 # escrito en un README: aca queda el de verdad.
 docker inspect homeassistant couchdb-livesync > "$TMP/docker-inspect.json" 2>/dev/null
 
-# 3) El respaldo. Se escribe con otro nombre y se renombra al final: asi el
-#    portatil nunca se lleva uno a medio hacer.
+# 3) El respaldo. Se escribe con otro nombre y se renombra al final: asi
+#    nunca se copia uno a medio hacer.
 tar -czf "$ARCHIVO.parcial" --warning=no-file-changed --ignore-failed-read \
     --exclude='__pycache__' --exclude='*.db-wal' --exclude='*.db-shm' \
     --exclude='home/macmini/homelab/ha-config/home-assistant_v2.db' \
@@ -137,12 +139,43 @@ if ! tar -tzf "$ARCHIVO.parcial" >/dev/null 2>&1; then
 fi
 chown macmini:macmini "$ARCHIVO.parcial"; chmod 600 "$ARCHIVO.parcial"
 mv "$ARCHIVO.parcial" "$ARCHIVO"
-echo "listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1)); falta que el portatil lo confirme"
+echo "listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1)); falta copiarlo al segundo disco"
+
+# 4) La copia al segundo disco. Con timeout, porque un disco USB enfermo puede
+#    dejar la lectura colgada. Se relee con iflag=direct para comparar lo que
+#    quedo en el disco y no lo que sigue en la memoria.
+huella() { timeout 600 dd if="$1" bs=1M "${@:2}" status=none | sha256sum | cut -d' ' -f1; }
+
+copiar() {   # copiar <archivo>: 0 solo si la copia releida es identica
+    local final=$COPIA/$(basename "$1")
+    timeout 600 cp "$1" "$final.parcial" && timeout 120 sync "$final.parcial" || return 1
+    if [ "$(huella "$1")" != "$(huella "$final.parcial" iflag=direct)" ]; then
+        rm -f "$final.parcial"; return 1
+    fi
+    chown macmini:macmini "$final.parcial"; chmod 600 "$final.parcial"
+    touch -r "$1" "$final.parcial"
+    mv "$final.parcial" "$final"
+}
+
+mountpoint -q "$MONTAJE" || timeout 60 mount "$MONTAJE" \
+    || fallo "El respaldo quedo en un solo disco: el disco de copia no esta conectado"
+mkdir -p "$COPIA" && chmod 700 "$COPIA" && chown macmini:macmini "$COPIA" \
+    || fallo "El respaldo quedo en un solo disco: no se puede escribir en el disco de copia"
+for f in "$DEST"/homelab-*.tar.gz; do
+    # El recien hecho se copia siempre; de los anteriores, los que falten
+    [ "$f" != "$ARCHIVO" ] && [ -e "$COPIA/$(basename "$f")" ] && continue
+    copiar "$f" || fallo "El respaldo quedo en un solo disco: fallo la copia al segundo"
+    echo "copiado y comprobado en el segundo disco: $(basename "$f")"
+done
+date -Iseconds -r "$ARCHIVO" > "$ULTIMO_OK"
+publicar labo/respaldo/ultimo_ok "$(cat "$ULTIMO_OK")" -r
 publicar labo/respaldo/resultado "ok$NOTAS" -r
 
-# 4) Rotacion
-ls -1t "$DEST"/homelab-*.tar.gz 2>/dev/null | tail -n +$((RETENER + 1)) | while read -r v; do
-    echo "borro viejo: $(basename "$v")"
-    rm -f "$v"
+# 5) Rotacion, igual en los dos discos
+for d in "$DEST" "$COPIA"; do
+    ls -1t "$d"/homelab-*.tar.gz 2>/dev/null | tail -n +$((RETENER + 1)) | while read -r v; do
+        echo "borro viejo: $v"
+        rm -f "$v"
+    done
 done
 echo "=== $(date) : fin ($(ls -1 "$DEST"/homelab-*.tar.gz | wc -l) respaldos guardados) ==="

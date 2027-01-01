@@ -70,7 +70,7 @@ else mal "respaldos en el servidor" "ninguno  ->  sudo ~/homelab/backup-servidor
 ultimo=$(cat ~/backup-servidor.ultimo-ok 2>/dev/null)
 if [ -n "$ultimo" ]; then
     dias=$(( ( $(date +%s) - $(date -d "$ultimo" +%s) ) / 86400 ))
-    if [ "$dias" -le "$RESPALDO_MAX_DIAS" ]; then bien "ultimo respaldo en el portatil" "hace $dias dias ($ultimo)"
+    if [ "$dias" -le "$RESPALDO_MAX_DIAS" ]; then bien "ultimo respaldo en 2 discos" "hace $dias dias ($ultimo)"
     else mal "ultimo respaldo bueno" "hace $dias dias  ->  tail -20 ~/backup-servidor.log"; fi
 else
     mal "ultimo respaldo bueno" "nunca  ->  tail -20 ~/backup-servidor.log"

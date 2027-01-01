@@ -42,7 +42,7 @@ Tailscale, and the router has zero ports open.
   straight to MQTT.
 - **Watches itself.** The server publishes its own temperature, CPU and disk
   usage, and tapping a gauge on the HomeDeck shows its last 24 hours. Alerts reach the phone through ntfy. Configuration changes are checked
-  in CI before they ship, and backups run twice a week and are pulled over the LAN by a laptop that verifies them.
+  in CI before they ship, and backups run twice a week and are copied to a second disk and verified.
 
 ## Architecture
 
@@ -150,8 +150,8 @@ another IP, and a helper script refreshes the key.
 → [`servidor/tuya`](servidor/tuya/README.md)
 
 **Operations.** Every service runs as a systemd unit. The server makes a backup
-twice a week and the laptop pulls it over the LAN; it only counts as good once the
-laptop confirms its SHA-256 hash. The Mac powers itself back on
+twice a week and copies it to a second disk; it only counts as good once the copy
+is read back and its SHA-256 hash matches. The Mac powers itself back on
 after an outage. GitHub Actions validates the Home Assistant configuration in
 the same container image the server runs, and builds both firmwares and runs
 the HomeDeck's host tests on every push that touches them.

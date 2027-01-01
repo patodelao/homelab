@@ -88,25 +88,26 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | `homelab-logger` | Guarda `labo/sensor/#` en CSV (`~/homelab/logs`) |
 | `homelab-presencia` | Ping al celular por su MAC; publica `labo/presencia/celular` (ver [`presencia/`](presencia)) |
 | `mac-autoencendido` | Hace que el Mac **vuelva a prender solo tras un corte de luz** |
-| `cron` → `backup-servidor.sh` | Respaldo (miércoles y domingos 04:00) de HA, broker y `.env`, que el **portátil** trae por la red, rotando 48 |
+| `cron` → `backup-servidor.sh` | Respaldo (miércoles y domingos 04:00) de HA, broker y `.env`, con copia comprobada en un **segundo disco**, rotando 48 |
 
 Todos los servicios de Python usan un **único entorno virtual**: `~/venv`
 (paho-mqtt, requests, tinytuya, bleak, aiomqtt).
 
 ## Los respaldos del servidor
 
-Desde el **01-01-2027** no dependen del disco externo:
+Desde el **01-01-2027** no dependen de un disco externo que haya que acordarse de enchufar:
 
 1. `backup-servidor.sh` deja el `.tar.gz` en `~/respaldo-homelab`, en el disco
    interno, los miércoles y domingos a las 04:00. Eso solo **no es un
    respaldo**: está en el mismo disco que protege.
-2. El portátil lo trae por la red a `/mnt/datos/respaldo-homelab`
-   (`respaldo-lan`, lo intenta cada hora si está en casa).
-3. El portátil manda la huella SHA-256 y `confirmar-respaldo.sh` la compara con
-   el original. Solo entonces cambia `ultimo_ok`, que es lo que mira HA.
+2. Lo copia a `/mnt/copia/homelab`, en un segundo disco que está siempre
+   conectado (Fujitsu de 160 GB, etiqueta `COPIA`).
+3. Relee la copia desde ese disco y compara la huella SHA-256. Solo entonces
+   cambia `ultimo_ok`, que es lo que mira HA.
 
-Las claves SSH del portátil para esto tienen comando forzado en
-`authorized_keys`: una solo lee esa carpeta y otra solo confirma.
+Si el segundo disco falta, avisa al celular y deja el respaldo en el interno; la
+próxima corrida copia todos los que falten. Los dos discos están en la misma
+casa: esto no cubre un robo ni un incendio.
 
 El Hitachi de 232 GB quedó como disco portátil. Sus particiones (`respaldo`,
 `windows`, `linux`) siguen en el `fstab` por UUID y con `nofail`, así que el
@@ -298,19 +299,18 @@ sudo tailscale up --hostname=homelab --accept-dns=false
 3. `python3 -m venv ~/venv && ~/venv/bin/pip install -r requirements.txt` (copiar antes
    [`requirements.txt`](requirements.txt) al servidor: tiene las versiones que
    andaban, para que un reinstalado no baje un salto mayor que rompa un puente)
-4. **Restaurar el último respaldo**, que está en el portátil. Tiene todo lo que no se
+4. **Restaurar el último respaldo**, que está en el disco de copia (USB, etiqueta `COPIA`). Tiene todo lo que no se
    reinstala: `~/homelab` con los `.env`, la config de HA y las copias de las
    claves del firmware, el broker (usuarios y retenidos), las unidades de
    systemd, Tailscale, el emparejamiento Bluetooth del MK-16, la conexión de red
    con la IP fija, sudoers y las claves de SSH:
    ```bash
-   # antes, desde el portátil:
-   #   scp "$(ls -1 /mnt/datos/respaldo-homelab/homelab-*.tar.gz | tail -1)" macmini@192.168.1.104:
-   A=$(ls -1 ~/homelab-*.tar.gz | tail -1); echo "$A"
+   sudo mkdir -p /mnt/copia && sudo mount -o ro LABEL=COPIA /mnt/copia
+   A=$(sudo sh -c 'ls -1 /mnt/copia/homelab/homelab-*.tar.gz' | tail -1); echo "$A"
    sudo tar -xzf "$A" -C / --exclude=etc/fstab --exclude=home-assistant_v2.db \
         --exclude=ficha-servidor.txt --exclude=docker-inspect.json
-   tar -xzOf "$A" home-assistant_v2.db > /home/macmini/homelab/ha-config/home-assistant_v2.db
-   tar -xzOf "$A" etc/fstab | grep /mnt/ | sudo tee -a /etc/fstab   # solo los discos externos
+   sudo tar -xzOf "$A" home-assistant_v2.db > /home/macmini/homelab/ha-config/home-assistant_v2.db
+   sudo tar -xzOf "$A" etc/fstab | grep /mnt/ | sudo tee -a /etc/fstab   # solo los discos externos
    sudo systemctl daemon-reload && sudo systemctl restart mosquitto
    ```
    **`/etc/fstab` NO se restaura entero:** el del respaldo tiene el UUID del

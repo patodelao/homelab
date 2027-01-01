@@ -207,9 +207,8 @@ ssh homelab ls -lh respaldo-homelab/                     # qué hay guardado
 ssh homelab sudo homelab/backup-servidor.sh        # correrlo ahora (cron: miércoles y domingos 04:00; tarda ~1 min)
 ```
 
-El portátil trae cada respaldo por la red a `/mnt/datos/respaldo-homelab` y lo
-confirma; recién ahí cuenta como "último respaldo bueno". Para no esperar, en el
-portátil: `respaldo-lan --ya`.
+Cada respaldo se copia a un segundo disco del servidor, en `/mnt/copia/homelab`;
+cuenta como "último respaldo bueno" cuando esa copia se relee y es idéntica.
 
 ## Home Assistant
 

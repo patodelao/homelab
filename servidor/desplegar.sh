@@ -58,7 +58,6 @@ homeassistant/recargar.sh|$H/recargar.sh|-
 homeassistant/configuration.yaml|$H/ha-config/configuration.yaml|reiniciar HA (docker restart homeassistant)
 homeassistant/firmar_pc.py|$H/ha-config/firmar_pc.py|reiniciar HA (docker restart homeassistant)
 backup-servidor.sh|$H/backup-servidor.sh|- (lo corre cron; chmod +x)
-confirmar-respaldo.sh|$H/confirmar-respaldo.sh|- (lo corre el portatil por SSH; chmod +x)
 wireguard/ip_publica.sh|$H/ip_publica.sh|- (lo corre homelab-ip-publica.timer)
 estado.sh|$H/estado.sh|- (chmod +x la primera vez)
 obsidian/docker-compose.yml|$H/obsidian/docker-compose.yml|docker compose up -d (en ~/homelab/obsidian)

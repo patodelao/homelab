@@ -156,8 +156,8 @@ cuando cambia de IP, y un script ayudante renueva la clave.
 → [`servidor/tuya`](servidor/tuya/README.md)
 
 **Operación.** Cada servicio es una unidad de systemd. El servidor crea un
-respaldo dos veces por semana y el portátil lo trae por la red; solo cuenta como
-bueno cuando el portátil confirma su huella SHA-256. El Mac vuelve a encenderse
+respaldo dos veces por semana y lo copia a un segundo disco; solo cuenta como
+bueno cuando la copia se relee y su huella SHA-256 coincide. El Mac vuelve a encenderse
 solo tras un corte de luz. GitHub Actions valida la configuración de Home
 Assistant con la misma imagen de contenedor que corre el servidor.
 → [`servidor`](servidor/README.md), [`.github/workflows`](.github/workflows)
