@@ -47,7 +47,7 @@ Si no compila: `idf.py fullclean` cuando `build/` viene de otro equipo, y
 | | Qué hace |
 |---|---|
 | **Casa** | De un vistazo: si hay alguien; las luces, con un punto del color de cada una y cuántas quedaron prendidas (un toque abre Luces); el servidor, en línea y hace cuánto, con tres aros (temperatura, CPU y disco) teñidos con los umbrales del monitor que manda las alertas (tocar uno abre su **Historial** de 24 h, ver abajo); y el broker. Hasta el 28-10-2026 el servidor tenía su propia herramienta, **Servidor**: era una tabla de texto que el círculo recortaba, y repetía la temperatura de Casa. |
-| **Luces** | Las cuatro luces (ampolleta, techo, tira LED y lámpara del escritorio) en una grilla de 2×2 que repite el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas y con su estado **real**. Un toque prende o apaga; **mantener apretado** abre el detalle con brillo, temperatura de color (ampolleta y lámpara) o colores rápidos (tira LED). Mientras la orden no vuelve confirmada la baldosa dice "enviando", y "no llegó" si pasan 3 s sin eco. |
+| **Luces** | Las tres luces (tira LED, lámpara del escritorio y techo) en baldosas que repiten el lugar de su arco en el reposo (izquierda = escritorio), teñidas de su color cuando están encendidas. Tocar prende o apaga, y mientras la orden no tiene eco lo dice. **Mantener abre el mando**: un anillo que se arrastra, con pestañas de brillo, blanco (2000 a 6500 K), tono y saturación, cuatro preajustes por pestaña y el botón de encendido. Cada luz muestra solo las que tiene. |
 | **PC** | El PC de escritorio con la misma grilla que Luces: arriba la ficha, teñida del color del estado; abajo las acciones. Encendido: **Bloquear/Desbloquear** (la baldosa ancha) y **Apagar** (pide confirmación y elegir cuándo). Apagado: **Encender PC**. Durante la cuenta regresiva: **Cancelar**. Con el PC encendido, tocar la ficha abre **Rendimiento**: el monitor de recursos, con los FPS. Con un juego al frente se abre solo (ver *El modo juego*). |
 | **Escenas** | *Buenas noches*, *Modo peli*, *Modo trabajo*: los mismos scripts del panel de HA. |
 | **Foco** | Un rato de trabajo y después una pausa, como un pomodoro: se elige cuánto con una rueda y el borde se vacía mientras corre. La mascota se concentra, los avisos esperan y la tira LED acompaña. Ver *El modo foco*. |
@@ -85,8 +85,8 @@ labo/estado/presencia        -> la publica HA (hay alguien en casa)
 labo/escena/set              <- nombre de escena a ejecutar
 ```
 
-La lámpara del escritorio es la ampolleta Bluetooth (`labo/actuador/luz_bt`):
-prende y apaga, brillo y temperatura. Cada luz declara su topic base completo
+La lámpara del escritorio es una ampolleta WiFi (`labo/actuador/luz_bt`, el
+slug de la Bluetooth que tuvo antes): brillo, blanco y color. Cada luz declara su topic base completo
 en `LUCES[]` de `ha_service.c`.
 
 Tres razones concretas:

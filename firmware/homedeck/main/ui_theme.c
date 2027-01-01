@@ -3,6 +3,24 @@
  */
 #include "ui_theme.h"
 
+static uint32_t mezclar(uint32_t a, uint32_t b, int parte, int total)
+{
+    uint32_t out = 0;
+    for (int s = 16; s >= 0; s -= 8) {
+        int ca = (a >> s) & 0xFF, cb = (b >> s) & 0xFF;
+        out |= (uint32_t)(ca + (cb - ca) * parte / total) << s;
+    }
+    return out;
+}
+
+uint32_t ui_color_kelvin(int k)
+{
+    if (k < 2000) k = 2000;
+    if (k > 6500) k = 6500;
+    return k < 4000 ? mezclar(0xFF8A2A, 0xFFE6C4, k - 2000, 2000)
+                    : mezclar(0xFFE6C4, 0xCFE2FF, k - 4000, 2500);
+}
+
 uint32_t ui_color_luz(ha_luz_t luz, const ha_luz_state_t *st)
 {
     if (st->modo_color) {
@@ -15,8 +33,8 @@ uint32_t ui_color_luz(ha_luz_t luz, const ha_luz_state_t *st)
         return ((st->r * 255 / m) << 16) | ((st->g * 255 / m) << 8) | (st->b * 255 / m);
     }
     switch (luz) {
-    case HA_LUZ_AMPOLLETA: return 0xFF9632;   /* calido, como la ampolleta */
-    case HA_LUZ_LAMPARA:   return 0xFFD966;   /* amarillo de lampara       */
+    case HA_LUZ_LAMPARA:   /* el blanco que tiene, de ambar a azulado */
+        return st->temp_mired ? ui_color_kelvin(1000000 / st->temp_mired) : 0xFFD966;
     default:               return 0xBFE0FF;   /* blanco frio               */
     }
 }

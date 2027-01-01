@@ -124,16 +124,15 @@ static void dedo_cb(lv_event_t *e)
  * si esta apagada, de su color si esta encendida— asi el reloj contesta "que
  * quedo prendido" desde el otro lado del escritorio, sin tocarlo y sin leer.
  *
- * Los cuatro arcos van separados por huecos en las 12, 3, 6 y 9: pegados
- * parecen el borde de la pantalla y no cuatro cosas distintas. Van por lugar,
+ * Los arcos van separados por huecos: pegados parecen el borde de la pantalla
+ * y no cosas distintas. El techo ocupa toda la derecha. Van por lugar,
  * no por orden de la lista: la mitad IZQUIERDA es el escritorio (tira arriba,
  * lampara abajo), asi "dejé algo prendido en el escritorio" se contesta
  * mirando un solo lado. En LVGL el cero esta a las 3 y los angulos crecen en
- * el sentido del reloj.
+ * el sentido del reloj; "hasta" puede pasar de 360 si el arco cruza las 3.
  */
 static const struct { uint16_t desde, hasta; } ARCOS[HA_LUZ_COUNT] = {
-    [HA_LUZ_AMPOLLETA] = { 276, 354 },   /* arriba a la derecha   */
-    [HA_LUZ_PIEZA]     = {   6,  84 },   /* abajo a la derecha    */
+    [HA_LUZ_PIEZA]     = { 276, 444 },   /* toda la derecha       */
     [HA_LUZ_LAMPARA]   = {  96, 174 },   /* abajo a la izquierda  */
     [HA_LUZ_TIRA]      = { 186, 264 },   /* arriba a la izquierda */
 };
@@ -144,7 +143,7 @@ static void crear_anillo(lv_obj_t *parent)
         lv_obj_t *a = lv_arc_create(parent);
         lv_obj_set_size(a, 232, 232);
         lv_obj_center(a);
-        lv_arc_set_bg_angles(a, ARCOS[i].desde, ARCOS[i].hasta);
+        lv_arc_set_bg_angles(a, ARCOS[i].desde, ARCOS[i].hasta % 360);
         /* Un lv_arc trae perilla y es arrastrable: aca es puro adorno, asi que
          * se le saca la perilla y se le quita el click, o se come el toque que
          * cierra la pantalla de reposo. */
@@ -174,7 +173,7 @@ static void pintar_anillo(void)
 
         /* Se prendio una: la mascota mira su arco. */
         if (s_con_mascota && s_luces_vistas && on && !s_luz_on[i]) {
-            mascota_mirar((ARCOS[i].desde + ARCOS[i].hasta) / 2);
+            mascota_mirar((ARCOS[i].desde + ARCOS[i].hasta) / 2 % 360);
         }
         s_luz_on[i] = on;
     }

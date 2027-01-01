@@ -28,10 +28,9 @@ extern "C" {
 #endif
 
 typedef enum {
-    HA_LUZ_AMPOLLETA = 0,   /* living, Tuya RGB+blanco: brillo y temperatura */
-    HA_LUZ_PIEZA,           /* interruptor de techo: solo on/off */
+    HA_LUZ_PIEZA = 0,       /* interruptor de techo: solo on/off */
     HA_LUZ_TIRA,            /* tira LED del escritorio: brillo y color */
-    HA_LUZ_LAMPARA,         /* lámpara del escritorio, ampolleta Bluetooth: brillo y temperatura */
+    HA_LUZ_LAMPARA,         /* lámpara del escritorio, ampolleta WiFi: brillo, blanco y color */
     HA_LUZ_COUNT
 } ha_luz_t;
 
@@ -55,7 +54,7 @@ typedef struct {
 /* Arranca las suscripciones. Llamar DESPUÉS de mqtt_hub_init(). */
 void ha_service_init(void);
 
-/* Nombre para mostrar de cada luz ("Ampolleta", "Luz de techo", "Tira LED",
+/* Nombre para mostrar de cada luz ("Luz de techo", "Tira LED",
  * "Lámpara"). */
 const char *ha_luz_nombre(ha_luz_t luz);
 
