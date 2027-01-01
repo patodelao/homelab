@@ -156,7 +156,7 @@ ssh homelab docker logs --tail 50 homeassistant        # un contenedor
 | Servicio | Qué hace | Su código en el repo | README |
 |---|---|---|---|
 | `mosquitto` | el broker | `servidor/mosquitto/` (configuración) | [mosquitto](servidor/mosquitto/README.md) |
-| `homelab-tuya` | ampolleta del living | `servidor/tuya/tuya_bulb.py` | [tuya](servidor/tuya/README.md) |
+| `homelab-tuya` | ampolleta de la lámpara | `servidor/tuya/tuya_bulb.py` | [tuya](servidor/tuya/README.md) |
 | `homelab-tuya-switch@luz_pieza` | interruptor de la pieza | `servidor/tuya/tuya_switch.py` | [tuya](servidor/tuya/README.md) |
 | `homelab-led` | tira LED por Bluetooth | `servidor/led/led_ble.py` | [servidor](servidor/README.md#particularidades-del-mac-gotchas) |
 | `homelab-teclado` | teclado MK-16 | `servidor/teclado/teclado_mk16.py`, `teclado.toml` | [teclado](servidor/teclado/README.md) |
@@ -307,12 +307,12 @@ ssh homelab mosquitto_sub -h 127.0.0.1 -v -W 2 -t labo/nodo/homedeck/#
 
 ## La lámpara del escritorio
 
-Es la ampolleta Bluetooth, siempre enchufada. Detalle:
-[`servidor/tuya_beacon/README.md`](servidor/tuya_beacon/README.md).
+Es la ampolleta WiFi que estaba en el living, siempre enchufada. Detalle:
+[`servidor/tuya/README.md`](servidor/tuya/README.md).
 
 ```powershell
-ssh homelab journalctl -u homelab-beacon@luz_bt -n 30 -o cat      # el log
-ssh homelab sudo systemctl restart homelab-beacon@luz_bt          # reiniciar: repone lo último
+ssh homelab journalctl -u homelab-tuya -n 30 -o cat               # el log
+ssh homelab sudo systemctl restart homelab-tuya                   # reiniciar
 ```
 
 ## El riego

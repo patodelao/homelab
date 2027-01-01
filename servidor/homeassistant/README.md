@@ -53,13 +53,13 @@ Tres vistas, con el formato de **secciones** de HA:
 
 - **Luces** — la primera, la que abre la app: hecha para el pulgar en el
   celular. Una línea de resumen (cuántas encendidas, cuáles, y cuáles sin red),
-  *Living*, *Pieza*, *Lámpara* y *Tira* a lo ancho; las que tienen brillo,
-  con brillo y colores favoritos (las ampolletas además temperatura de
+  *Pieza*, *Lámpara* y *Tira* a lo ancho; las que tienen brillo,
+  con brillo y colores favoritos (la lámpara además temperatura de
   color), y abajo las tres escenas. En
   todas las luces, tocar prende o apaga y **mantener** abre el detalle. Solo
   tarjetas nativas (`tile`, `heading`, `markdown`): nada de HACS.
-- **Casa** — *Living* (ampolleta), *Pieza* (luz de techo, su *Encendido
-  automático*, tira LED y ampolleta Bluetooth), *Estado de la casa* (presencia, clima), *Escenas* y
+- **Casa** — *Pieza* (luz de techo, su *Encendido
+  automático*, tira LED y lámpara), *Estado de la casa* (presencia, clima), *Escenas* y
   *PC escritorio* (un interruptor para prenderlo y apagarlo, *Sesión* para
   bloquearlo y desbloquearlo, y *Cancelar apagado*). Cada tarjeta trae el
   control directo: brillo, temperatura de color, encendido.
@@ -102,9 +102,6 @@ Solo variables estándar de HA.
 
 | Automatización | Cuándo | Qué hace |
 |---|---|---|
-| `living_ampolleta_noche_on` | atardecer + 20 min (nunca antes de las 19:00) · o cuando llega alguien · o cuando la ampolleta recupera WiFi, hasta las 23:00 | Enciende la ampolleta del living **al mínimo y bien cálida** (brillo 1, 2000 K), **solo si hay alguien en casa** y sin *Modo noche*. Insiste hasta 6 veces. |
-| `living_ampolleta_noche_off` | 23:00 | La apaga. Insiste 20 minutos, por si en ese momento está sin WiFi. |
-| `living_ampolleta_no_responde` | las mismas horas que la de encenderla, con alguien en casa y la ampolleta *no disponible* | Avisa al celular y al HomeDeck (`labo/alerta/ampolleta`) si a los 5 minutos sigue sin responder: el interruptor de la pared apagado, o le falta WiFi. Una vez por noche, y otra solo si volvió y se volvió a caer. Desde el 01-11-2026 la ampolleta no está en los avisos genéricos de "lleva rato caído": salía de la red cada vez que se apagaba el interruptor, y el aviso era ruido. |
 | `pieza_luz_atardecer` | atardecer + 1 h · o cuando llega alguien | Enciende la luz de techo de la pieza, **solo si hay alguien en casa** y si está activo *Encendido automático* (`input_boolean.pieza_luz_automatica`, en la tarjeta de la pieza), y nunca con *Modo noche*. |
 | `pieza_luz_apagar_2am` | 02:00 | La apaga (por si me quedé dormido con la luz prendida). |
 | `pieza_luz_timer_2h` | lleva 2 h encendida, entre las 02:00 y el mediodía | La apaga. Es el caso "la volví a encender porque sigo despierto". |
@@ -114,10 +111,10 @@ Solo variables estándar de HA.
 | `pc_modo_juego` | `binary_sensor.pc_escritorio_jugando` se enciende, o deja de estar encendido (incluye el PC que se apaga) | Con un juego al frente pone la tira LED **morada** al 70 %; al terminar la devuelve a como estaba (`scene.create`, como la sirena). La rampa del atardecer no la pisa: cede ante cualquier color que no sea blanco. El sensor lo publica el agente del PC ([`pc/README.md`](../../pc/README.md#el-modo-juego)). |
 | `foco_tira` | el HomeDeck cambia `labo/estado/foco` (`trabajo`, `pausa`, `nada`) | La tira LED acompaña el modo foco del HomeDeck: **azul** trabajando, **verde** en la pausa, y al terminar vuelve a como estaba. La foto de antes se saca solo al empezar (la pausa no guarda el azul como "como estaba") y se borra al terminar (`scene.delete`). |
 | `pc_apagado_sirena_cancelar` | el PC confirma que se canceló el apagado | Corta el parpadeo en el acto y devuelve la tira como estaba. |
-| `modo_noche_fin` | sale el sol · o a las 12:00, si HA estaba caído al amanecer | Apaga `input_boolean.modo_noche`. Lo prende la escena *Buenas noches* y, mientras está prendido, nada prende luces solo (el living, el techo, la rampa de la tira): antes, un parpadeo de la presencia o el interruptor del techo volviendo al WiFi a medianoche prendían la pieza con uno durmiendo. *Peli* y *Trabajo* también lo apagan. |
+| `modo_noche_fin` | sale el sol · o a las 12:00, si HA estaba caído al amanecer | Apaga `input_boolean.modo_noche`. Lo prende la escena *Buenas noches* y, mientras está prendido, nada prende luces solo (el techo, la rampa de la tira): antes, un parpadeo de la presencia o el interruptor del techo volviendo al WiFi a medianoche prendían la pieza con uno durmiendo. *Peli* y *Trabajo* también lo apagan. |
 | `publicar_sol` | el sol sale o se pone · o arranca HA | Publica `arriba` / `abajo` retenido en `labo/estado/sol`, para quien no le puede preguntar a HA: el teclado MK-16 baja su contraste con eso, y el HomeDeck atenúa la pantalla y le da sueño a la mascota. Dispara solo con el cambio de **estado** (`to: ~`): `sun.sun` cambia atributos cada pocos minutos. |
 | `publicar_clima` | cada hora (minuto 5) · o arranca HA | Publica en `labo/estado/clima`, retenido, la temperatura actual, la máxima y la mínima, la condición y la hora de la primera lluvia en 12 h, de met.no (`weather.forecast_casa`). El HomeDeck lo usa para el *buenos días* al despertarlo en la mañana. Lluvia es más de 0,2 mm o una condición de lluvia: met.no no da probabilidad. |
-| `casa_vacia_apagar` | `alguien_en_casa` pasa de `on` a `off` | Apaga las luces que quedaron prendidas (living, techo, lámpara, tira) y avisa en `labo/alerta/casa` qué apagó. El PC no: si quedó prendido, lo dice el aviso. |
+| `casa_vacia_apagar` | `alguien_en_casa` pasa de `on` a `off` | Apaga las luces que quedaron prendidas (techo, lámpara, tira) y avisa en `labo/alerta/casa` qué apagó. El PC no: si quedó prendido, lo dice el aviso. |
 | `publicar_horas_juego` | cambia el minuto de `sensor.jugado_hoy` o `sensor.jugado_esta_semana` · a las 00:00:30 · o arranca HA | Publica `{"hoy_min", "semana_min"}` retenido en `labo/estado/juego`, para la pantalla Rendimiento del HomeDeck. Los dos sensores son `history_stats` de `binary_sensor.pc_escritorio_jugando` (en `configuration.yaml`): salen del historial, así que un reinicio no pierde la cuenta. |
 | ~~`pc_apagado_apagar_tv_verificado`~~ | | Ya no es de HA: el puente del teclado MK-16 apaga la pantalla 2 s después de que se apaga el PC, aunque HA esté caído. Ver [`servidor/teclado/`](../teclado/README.md#las-teles-con-estado). |
 | `teclado_sin_enlace` | el MK-16 lleva 15 min sin enlace con el PC encendido (en cualquier orden) | Avisa por `labo/alerta/teclado`. Con el PC apagado calla: el teclado se alimenta de su USB y estar apagado es lo normal. Ver [`servidor/teclado/`](../teclado/README.md). |
@@ -245,9 +242,6 @@ Detalles que no se ven en el YAML:
 - **El timer de 2 h no usa `delay`** sino un disparador `for: 02:00:00`: mide
   cuánto lleva encendida de verdad, así que si la apago antes nunca se dispara, y
   sobrevive a un reinicio de HA.
-- **La ampolleta del living tiene WiFi flojo** y a veces está *no disponible* a
-  las 20:30. Por eso la automatización también se dispara cuando la ampolleta
-  vuelve a la red, siempre dentro de la franja.
 
 ## Presencia: `binary_sensor.alguien_en_casa`
 

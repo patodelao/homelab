@@ -64,7 +64,7 @@ donde se vino. El nombre del modo va en la barra de arriba de la pantalla.
   cada una con cada luz está en la tabla de arriba de
   [`scripts.yaml`](../homeassistant/scripts.yaml). Necesitan HA.
 - **OFF** (en Casa) apaga **todas** las luces de `[luces]`, directo a sus
-  puentes, así que anda con HA caído: living, techo, tira y lámpara.
+  puentes, así que anda con HA caído: techo, tira y lámpara.
 - **LAM** (en Casa, la esquina) prende y apaga la lámpara de escritorio: la
   ampolleta Bluetooth, siempre en blanco y al 100 % al prenderla (ver
   [`tuya_beacon/`](../tuya_beacon/README.md#la-lámpara-de-escritorio)).

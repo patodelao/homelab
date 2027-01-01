@@ -31,7 +31,8 @@ static const char *TAG = "ha";
  *
  * La base es el topic SIN el sufijo: de ahí cuelgan <base>/state, <base>/set y
  * <base>/avail. Todas son de los puentes del servidor (labo/actuador/). La
- * lámpara es la ampolleta Bluetooth, con el enchufe siempre prendido: prenderla
+ * lámpara es la ampolleta WiFi que estaba en el living (el topic luz_bt viene
+ * de la Bluetooth que tuvo antes), con el enchufe siempre prendido: prenderla
  * sin pedir color la deja en blanco (eso lo hace su puente). */
 typedef struct {
     const char *base;
@@ -44,10 +45,9 @@ typedef struct {
 } luz_def_t;
 
 static const luz_def_t LUCES[HA_LUZ_COUNT] = {
-    [HA_LUZ_AMPOLLETA] = { "labo/actuador/ampolleta", "Ampolleta",    true,  true,  true,  true  },
     [HA_LUZ_PIEZA]     = { "labo/actuador/luz_pieza", "Luz de techo", false, false, false, false },
     [HA_LUZ_TIRA]      = { "labo/actuador/led",       "Tira LED",     true,  true,  true,  false },
-    [HA_LUZ_LAMPARA]   = { "labo/actuador/luz_bt",   "Lámpara",      true,  true,  false, true  },
+    [HA_LUZ_LAMPARA]   = { "labo/actuador/luz_bt",   "Lámpara",      true,  true,  true,  true  },
 };
 
 static ha_luz_state_t s_luz[HA_LUZ_COUNT];

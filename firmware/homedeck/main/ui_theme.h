@@ -48,6 +48,10 @@ extern "C" {
  * las dos pantallas. */
 uint32_t ui_color_luz(ha_luz_t luz, const ha_luz_state_t *st);
 
+/* Cómo se ve en pantalla un blanco de esa temperatura: ámbar a 2000 K, casi
+ * neutro a 4000 K, azulado a 6500 K. Es una guía visual, no colorimetría. */
+uint32_t ui_color_kelvin(int kelvin);
+
 /* --- Tipografia ----------------------------------------------------------- */
 
 /* Los montserrat que trae LVGL son ASCII puro: cualquier tilde o "n con virgulilla"

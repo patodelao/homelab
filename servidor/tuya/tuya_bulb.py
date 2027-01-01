@@ -17,6 +17,10 @@ arrancar, el puente publica el 'config' retenido y HA la agrega sola.
 Ventaja sobre el puente BLE: aca SI se puede LEER el estado real, asi que el
 poll refleja en HA los cambios hechos desde la app o el interruptor de pared.
 
+Prender sin pedir color es SIEMPRE blanco, con el brillo y la temperatura del
+ultimo blanco: los colores son de las escenas o a mano, y no sobreviven a un
+apagado. Ver aplicar().
+
 Config por entorno (systemd EnvironmentFile=/home/macmini/homelab/tuya.env), porque
 la local_key es un SECRETO y no va al repo:
   TUYA_DEV_ID, TUYA_LOCAL_KEY, TUYA_IP, [TUYA_VERSION=3.5], [BROKER=127.0.0.1]
@@ -136,6 +140,11 @@ DISCOVERY = {
 # Estado que publicamos a HA. color_mode dice cual de los dos manda.
 state = {"state": "OFF", "brightness": 255, "color_mode": "rgb",
          "color": {"r": 255, "g": 255, "b": 255}, "color_temp": 300}
+
+# El ultimo blanco: a lo que vuelve al prenderla sin pedir color. No hace falta
+# guardarlo en disco: la ampolleta lo recuerda en los DP 22 y 23 aunque este en
+# modo color, y cada lectura lo trae.
+blanco = {"brightness": 255, "color_temp": 300}
 
 
 def state_json():
@@ -340,13 +349,17 @@ def dps_to_state(dps):
     # estaba. La orden siguiente que no trajera brillo lo mandaba asi.
     bright, escala = (dps["22"], 1000) if "22" in dps else (dps.get("3"), 255)
     if isinstance(bright, int):
-        # Normalizamos al 0-255 de HA.
-        state["brightness"] = max(1, min(255, round(bright / escala * 255)))
+        # Normalizamos al 0-255 de HA. Es el brillo del BLANCO: en modo color
+        # la ampolleta lo sigue informando, pero el que se ve es la V del color.
+        blanco["brightness"] = max(1, min(255, round(bright / escala * 255)))
+        if state["color_mode"] == "color_temp":
+            state["brightness"] = blanco["brightness"]
 
     temp, escala = (dps["23"], 1000) if "23" in dps else (dps.get("4"), 255)
     if isinstance(temp, int):
         # 0 (calido) .. escala (frio)  ->  mireds 500..153
         state["color_temp"] = round(500 - temp / escala * (500 - 153))
+        blanco["color_temp"] = state["color_temp"]
 
     raw = dps.get("24", dps.get("5"))
     if isinstance(raw, str) and len(raw) >= 12:
@@ -355,11 +368,54 @@ def dps_to_state(dps):
             h = int(raw[0:4], 16) / 360.0
             s = int(raw[4:8], 16) / 1000.0
             v = int(raw[8:12], 16) / 1000.0
-            r, g, b = colorsys.hsv_to_rgb(h, s, v)
+            # El color va a brillo pleno y la V aparte, como brillo: mezclados,
+            # un ambar al 5 % llegaba a HA como un color casi negro.
+            r, g, b = colorsys.hsv_to_rgb(h, s, 1)
+            if state["color_mode"] == "rgb":
+                state["brightness"] = max(1, min(255, round(v * 255)))
             state["color"] = {"r": round(r * 255), "g": round(g * 255),
                               "b": round(b * 255)}
         except Exception:
             pass
+
+
+def fundir(cmd):
+    """Suma una orden de HA al estado deseado (solo trae lo que cambia)."""
+    if "state" in cmd:
+        state["state"] = "ON" if str(cmd["state"]).upper() == "ON" else "OFF"
+    if "brightness" in cmd:
+        state["brightness"] = max(1, min(255, int(cmd["brightness"])))
+    if isinstance(cmd.get("color"), dict):
+        col = cmd["color"]
+        state["color"] = {"r": int(col.get("r", 255)),
+                          "g": int(col.get("g", 255)),
+                          "b": int(col.get("b", 255))}
+        state["color_mode"] = "rgb"
+    if "color_temp" in cmd:
+        state["color_temp"] = int(cmd["color_temp"])
+        state["color_mode"] = "color_temp"
+
+
+def aplicar(cmds):
+    """Suma varias ordenes juntas (una escena, el deslizador del brillo).
+
+    La regla de la casa: prender una luz apagada sin pedir color la deja en el
+    ultimo blanco. Asi el ambar de Buenas noches no aparece al dia siguiente.
+    """
+    estaba = state["state"] == "ON"
+    for c in cmds:
+        try:
+            fundir(c)
+        except (TypeError, ValueError):
+            # Corre en el bucle principal: un valor raro no puede tumbar el
+            # puente entero.
+            log.info("orden rara de HA, se ignora: %s", c)
+    if (state["state"] == "ON" and not estaba
+            and not any("color" in c or "color_temp" in c for c in cmds)):
+        state["color_mode"] = "color_temp"
+        state["color_temp"] = blanco["color_temp"]
+        if not any("brightness" in c for c in cmds):
+            state["brightness"] = blanco["brightness"]
 
 
 def main():
@@ -420,22 +476,6 @@ def main():
         threading.Thread(target=escuchar_anuncios, args=(socks, al_anunciarse),
                          daemon=True).start()
 
-    def fundir(cmd):
-        """Suma una orden de HA al estado deseado (solo trae lo que cambia)."""
-        if "state" in cmd:
-            state["state"] = "ON" if str(cmd["state"]).upper() == "ON" else "OFF"
-        if "brightness" in cmd:
-            state["brightness"] = max(1, min(255, int(cmd["brightness"])))
-        if isinstance(cmd.get("color"), dict):
-            col = cmd["color"]
-            state["color"] = {"r": int(col.get("r", 255)),
-                              "g": int(col.get("g", 255)),
-                              "b": int(col.get("b", 255))}
-            state["color_mode"] = "rgb"
-        if "color_temp" in cmd:
-            state["color_temp"] = int(cmd["color_temp"])
-            state["color_mode"] = "color_temp"
-
     cli.on_connect = on_connect
     cli.on_message = on_message
     cli.connect(BROKER, 1883, keepalive=30)
@@ -460,13 +500,7 @@ def main():
         if pendientes:
             # Si llegaron varias juntas (una escena, el deslizador del brillo),
             # se funden y se escribe una sola vez: el resultado es el mismo.
-            for p in pendientes:
-                try:
-                    fundir(p)
-                except (TypeError, ValueError):
-                    # Ahora corre en el bucle principal: un valor raro no
-                    # puede tumbar el puente entero.
-                    log.info("orden rara de HA, se ignora: %s", p)
+            aplicar(pendientes)
             log.info("HA pide %s", state_json())
             if bulb.apply():
                 cli.publish(T_STATE, state_json(), retain=True)
