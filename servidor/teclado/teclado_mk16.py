@@ -102,7 +102,7 @@ BROKER  = os.environ.get("BROKER", "127.0.0.1")
 MAPA    = Path(os.environ.get("MK16_MAPA", Path(__file__).resolve().with_name("teclado.toml")))
 USB     = os.environ.get("MK16_USB", "")   # vacío: el CH340 de /dev/serial/by-id, si está
 PERMISO = Path(os.environ.get("MK16_PERMISO", Path(__file__).resolve().with_name("permiso-pc.key")))
-VERSION = "2026-12-21c"
+VERSION = "2027-01-01"
 
 NODO        = "mk16"
 T_STATUS    = f"labo/nodo/{NODO}/status"     # online = teclado enlazado
@@ -118,6 +118,7 @@ T_IR_RECIB  = f"labo/nodo/{NODO}/ir/recibido"  # JSON con lo que llegó al recep
 T_TELE      = f"labo/nodo/{NODO}/tele"       # /<tele>: ON / OFF / desconocido, retenido
 T_PERMISO   = "labo/nodo/pc/permiso"         # el permiso firmado que lee pc/guardia.py
 T_PANTALLAS = "labo/nodo/pc/pantallas"       # EDID de los monitores que ve el PC: "GSM5C1A,SAM0AD2"
+T_IMAGEN    = "labo/nodo/pc/imagen"          # ON si Windows manda imagen, OFF si la apagó por inactividad
 T_BLOQUEADO = "labo/nodo/pc/bloqueado"       # ON si la sesión del PC está bloqueada
 T_DESBLOQUEAR = "labo/nodo/pc/desbloquear"   # pedido firmado para desbloquearla
                                              # /<tele>/set: ORDENES_TELE, lo manda HA
@@ -135,6 +136,8 @@ TRAMA_IR_S  = 0.11   # lo que dura una trama Samsung/NEC con su pausa: el
 TELE_S      = 30     # al prender con la tira caída, cuánto se espera que vuelva
 APAGAR_TELE_S = 60   # al apagar con la tira arriba, cuánto se espera que se caiga
 INTENTOS_TELE = 3    # con código discreto, cuántas veces se emite si la tira no cambia
+CUIDAR_S    = 2      # cada cuánto se mira si falta prender una tele con el PC en uso
+REINTENTO_TELE_S = 300   # tras una tanda sin que vuelva la tira, cuánto se espera para otra
 BAUDIOS_USB = 115200
 RESET_USB_S = 2.5    # abrir el puerto reinicia el Uno: bootloader y presentación
 GRACIA_PC_S = 20     # la del "apagar" a secas en pc_agente.py
@@ -566,6 +569,7 @@ class Puente:
         self.luces = {}           # slug -> Luz
         self.pc_online = None
         self.pc_bloqueado = None  # True/False/None: la sesión del PC
+        self.pc_imagen = None     # True/False/None: si Windows le manda imagen a las pantallas
         self.pantallas_pc = None  # set de EDID que ve el PC, None si no se sabe
         self.t_pantallas = 0.0    # monotonic del último aviso de pantallas
         self.sol = None           # "arriba" / "abajo"; None si HA no lo publicó
@@ -583,6 +587,9 @@ class Puente:
         self.esperas = []         # (topic, condición, futuro)
         self.estado_teles = {}    # tele -> True / False / None: el último hecho que se sabe
         self.teles_publicadas = {}
+        self.teles_pendientes = set()   # teles por prender aunque la tira parezca arriba
+        self.teles_prendiendo = set()   # con un prender_tele en curso
+        self.proximo_intento = {}       # tele -> monotonic desde el que se puede reintentar
         self.tareas = set()       # acciones en curso (asyncio solo guarda referencias débiles)
         self.usuario = os.environ.get("MQTT_USER")
         self.clave = os.environ.get("MQTT_PASS")
@@ -908,6 +915,7 @@ class Puente:
             if t == topic and not fut.done() and condicion(payload):
                 fut.set_result(payload)
 
+        partes = topic.split("/")
         de_luz = self.luz_de_topic(topic)
         if de_luz:
             slug, que = de_luz
@@ -931,6 +939,14 @@ class Puente:
                 # Apareció el agente: el PC se prendió (o volvió tras un corte
                 # de red, y entonces la tele también se había apagado).
                 self.lanzar(self.prender_teles_con_pc())
+        elif topic == T_IMAGEN:
+            antes, self.pc_imagen = self.pc_imagen, {"ON": True, "OFF": False}.get(payload)
+            # Solo el cambio visto de apagada a prendida. Al reiniciar el puente
+            # antes es None, y el retenido no cuenta como que volvió.
+            if antes is False and self.pc_imagen:
+                log.info("volvió la imagen del PC")
+                self.teles_pendientes.update(
+                    s for s, t in self.cfg["teles"].items() if t["prender_con_pc"])
         elif topic == T_BLOQUEADO:
             self.pc_bloqueado = {"ON": True, "OFF": False}.get(payload)
         elif topic == T_PANTALLAS:
@@ -1008,7 +1024,7 @@ class Puente:
                     await self.publicar_discovery()
                     for t in ("labo/actuador/+/state", "labo/actuador/+/avail",
                               "labo/nodo/pc/estado", "labo/nodo/pc/cmd", "labo/nodo/pc/ack",
-                              "labo/nodo/pc/version", T_PANTALLAS, T_BLOQUEADO,
+                              "labo/nodo/pc/version", T_PANTALLAS, T_IMAGEN, T_BLOQUEADO,
                               "labo/nodo/pc/wol", "labo/alerta/#", T_MOSTRAR, T_SOL,
                               T_IR_ENVIAR, f"{T_TELE}/+/set",
                               T_MODO, T_MODO_SET):
@@ -1411,7 +1427,64 @@ class Puente:
                          ", ".join(sorted(vistas)) or "ninguna")
                 continue
             log.info("%s: el PC se prendió, la prendo", tele["nombre"])
-            await self.accion_tele(slug, "encender")
+            await self.prender_tele(slug)
+
+    async def prender_tele(self, slug):
+        """Prende una tele por el PC. Sin teclado queda pendiente: del 22-12-2026
+        al 01-01-2027 el MK-16 estuvo sin enlace, y cada "la prendo" se perdía
+        sin que nadie lo volviera a intentar."""
+        if slug in self.teles_prendiendo:
+            return
+        self.teles_prendiendo.add(slug)
+        try:
+            self.teles_pendientes.discard(slug)
+            if not self.writer or await self.accion_tele(slug, "encender") is False:
+                log.info("%s: sin enlace con el teclado, queda pendiente prenderla",
+                         self.cfg["teles"][slug]["nombre"])
+                self.teles_pendientes.add(slug)
+        finally:
+            self.teles_prendiendo.discard(slug)
+            self.proximo_intento[slug] = time.monotonic() + REINTENTO_TELE_S
+
+    def toca_prender(self, slug, ahora):
+        """True si hay que prender esta tele ya: el PC está en uso (manda
+        imagen), el switch HDMI está en ella, y o bien quedó pendiente (volvió
+        la imagen, o no había teclado) o bien su tira está caída.
+
+        Lo pendiente no mira la tira: tras apagarse la tele, sigue con
+        corriente hasta 16 min y parecería prendida. Nadie apaga esta tele a
+        mano con el PC en uso, así que una tira caída siempre es un error."""
+        tele = self.cfg["teles"][slug]
+        if not tele["prender_con_pc"]:
+            return False
+        if not self.pc_online or self.pc_imagen is False:
+            self.teles_pendientes.discard(slug)
+            self.proximo_intento.pop(slug, None)
+            return False
+        if not self.writer or self.apagando() or slug in self.teles_prendiendo:
+            return False
+        if self.pantallas_pc is not None and tele["edid"] and tele["edid"] not in self.pantallas_pc:
+            return False
+        if slug in self.teles_pendientes:
+            return True
+        testigo = self.luces.get(tele["testigo"]) if tele["testigo"] else None
+        if testigo is None or testigo.online is not False:
+            self.proximo_intento.pop(slug, None)
+            return False
+        # Un agente viejo no dice si hay imagen: no se insiste a ciegas.
+        return self.pc_imagen is True and ahora >= self.proximo_intento.get(slug, 0)
+
+    async def tarea_cuidar_teles(self):
+        """Mientras el PC esté en uso, sus teles están prendidas."""
+        while True:
+            await asyncio.sleep(CUIDAR_S)
+            try:
+                for slug in list(self.cfg["teles"]):
+                    if self.toca_prender(slug, time.monotonic()):
+                        log.info("%s: el PC está en uso, la prendo", self.cfg["teles"][slug]["nombre"])
+                        self.lanzar(self.prender_tele(slug))
+            except Exception:
+                log.exception("cuidar las teles")
 
     async def apagar_tele_tras_pc(self, slug):
         tele = self.cfg["teles"][slug]
@@ -1478,7 +1551,7 @@ class Puente:
         for intento in range(1, intentos + 1):
             if not await self.emitir_ir(*self.cfg["ir"][tele[que]]):
                 await self.aviso("Sin enlace")
-                return
+                return False          # no salió: prender_tele la deja pendiente
             self.estado_teles[slug] = quiere
             await self.publicar_tele()
             await self.quizas_latido()
@@ -1737,7 +1810,8 @@ async def main():
     log.info("puente del MK-16: USB %s, HC-06 %s canal %d, mapa %s (modos %s, crc %02X)",
              USB or ("CH340 en /dev/serial/by-id" if serial_asyncio else "sin pyserial-asyncio"),
              MAC, CANAL, MAPA, ", ".join(puente.nombres_modos()), crc_mapa(puente.teclas))
-    await asyncio.gather(puente.tarea_mqtt(), puente.tarea_teclado(), puente.tarea_latido())
+    await asyncio.gather(puente.tarea_mqtt(), puente.tarea_teclado(), puente.tarea_latido(),
+                         puente.tarea_cuidar_teles())
 
 
 if __name__ == "__main__":

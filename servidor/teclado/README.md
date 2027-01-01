@@ -212,6 +212,19 @@ estaba en la Sony, que se prende sola al recibir señal, y se prendía también
 la Samsung, sin imagen. Un agente anterior al 2026-10-14 no publica las
 pantallas, y entonces se prende como antes.
 
+**Y se mantiene prendida mientras el PC esté en uso.** Si el PC se bloquea y
+pasa un rato, Windows corta la imagen y la Samsung se apaga sola, sin que el PC
+deje de estar en línea. El agente publica si hay imagen (`labo/nodo/pc/imagen`),
+y el puente, con el switch HDMI en la Samsung:
+
+- **al volver la imagen**, la prende siempre, sin mirar la tira (que tras un
+  apagado puede seguir con corriente hasta 16 min);
+- **con imagen y la tira caída**, la prende (hasta 3 veces) y, si no vuelve,
+  insiste cada 5 min. Da por hecho que nadie la apaga a mano con el PC en uso;
+- **si el teclado estaba sin enlace**, lo deja pendiente hasta que vuelva.
+
+Necesita el agente del 2027-01-01 o posterior: uno anterior no publica la imagen.
+
 **Se apaga con el PC:**
 
 La Samsung es la pantalla del PC, y era lo único que quedaba prendido al

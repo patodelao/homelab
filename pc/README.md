@@ -268,6 +268,7 @@ instante si el apagado es limpio). Además no depende de la IP del PC.
 | `labo/nodo/pc/version` | → | la `VERSION` del agente que corre, retenida. Es la forma de saber, desde afuera, si el que corre es el del repo |
 | `labo/nodo/pc/pantallas` | → | los monitores conectados, por su código EDID, retenido (ver *Las pantallas*) |
 | `labo/nodo/pc/cmd` | ← | `apagar` · `apagar:<segundos>` · `cancelar` · `bloquear` · `probar` · multimedia: `volumen+` · `volumen-` · `silencio` · `play` · `siguiente` · `anterior` · flechas: `arriba` · `abajo` · `izquierda` · `derecha` · letras: `pantalla` (F) · `subtitulos` (C) |
+| `labo/nodo/pc/imagen` | → | `ON` si Windows manda imagen a las pantallas, `OFF` si las apagó por inactividad (retenido). Con esto el MK-16 prende la Samsung |
 | `labo/nodo/pc/bloqueado` | → | `ON` si la sesión está bloqueada, `OFF` si no (retenido; `binary_sensor.pc_escritorio_bloqueado`) |
 | `labo/nodo/pc/desbloquear` | ← | pedido **firmado** `<epoch>:<hmac>` para desbloquear (como el permiso de entrada, con el texto `pc:desbloquear:<epoch>`) |
 | `labo/nodo/pc/ack` | → | confirmación: `apagar:ok`, `cancelar:error`, `desconocido:<lo que sea>` |

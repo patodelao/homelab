@@ -48,6 +48,12 @@ PANTALLAS
   verdad va a recibir la imagen. Se mira cada PANTALLAS_S segundos y se
   publica al cambiar, y siempre antes del "online".
 
+  Y si les manda imagen:
+    labo/nodo/pc/imagen = "ON" / "OFF"
+  OFF es cuando Windows apaga las pantallas por inactividad (bloqueado un rato,
+  o el plan de energia). Con una pelicula sigue en ON aunque nadie toque nada.
+  El puente del teclado prende la Samsung cuando vuelve. Ver escuchar_imagen.
+
 MONITOR DE RECURSOS
   Lo del Administrador de tareas, mas los FPS, para la pantalla Rendimiento
   del HomeDeck:
@@ -119,7 +125,7 @@ LOG_MAX   = 200000             # bytes de agente.log antes de rotarlo
 # sintoma de un agente viejo -contesta "desconocido" a las ordenes nuevas- se
 # parece demasiado a un problema de red o de permisos. Ahora se pregunta:
 #   mosquitto_sub -h 127.0.0.1 -t "labo/nodo/+/version" -v -W 3
-VERSION   = "2026-11-22"      # subirla al cambiar lo que el agente ENTIENDE
+VERSION   = "2027-01-01"      # subirla al cambiar lo que el agente ENTIENDE
 
 _ap = argparse.ArgumentParser(description="Agente del home-lab para este PC")
 _ap.add_argument("--nodo", default="pc",
@@ -141,6 +147,7 @@ T_CMD   = "labo/nodo/%s/cmd" % NODO
 T_ACK   = "labo/nodo/%s/ack" % NODO
 T_VER   = "labo/nodo/%s/version" % NODO
 T_PANT  = "labo/nodo/%s/pantallas" % NODO
+T_IMAGEN = "labo/nodo/%s/imagen" % NODO      # OFF si Windows apago las pantallas (retenido)
 T_LOCK  = "labo/nodo/%s/bloqueado" % NODO    # ON si la sesion esta bloqueada (retenido)
 T_UNLOCK = "labo/nodo/%s/desbloquear" % NODO  # pedido firmado "<epoch>:<hmac>"
 T_MON   = "labo/nodo/%s/monitor" % NODO      # recursos, JSON (ver Monitor)
@@ -388,9 +395,75 @@ def vigilar(client):
         time.sleep(VIGILAR_S)
         try:
             publicar_pantallas(client)
+            publicar_imagen(client)
             publicar_bloqueo(client)
         except Exception as e:            # que un error aca no tumbe al agente
             log("vigilar: error", repr(e))
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16),
+                ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+
+
+class _POWERBROADCAST_SETTING(ctypes.Structure):
+    _fields_ = [("PowerSetting", _GUID), ("DataLength", ctypes.c_uint32),
+                ("Data", ctypes.c_uint32)]
+
+
+# GUID_CONSOLE_DISPLAY_STATE: 0 apagadas, 1 prendidas, 2 atenuadas
+_GUID_IMAGEN = _GUID(0x6fe69556, 0x704a, 0x47a0,
+                     (ctypes.c_ubyte * 8)(0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47))
+PBT_POWERSETTINGCHANGE = 0x8013
+DEVICE_NOTIFY_CALLBACK = 2
+
+# "actual" es None hasta que Windows avise. "registro" guarda vivos el callback
+# y su estructura: si Python los recolecta, Windows llama a memoria liberada.
+_imagen = {"actual": None, "publicada": None, "registro": None}
+
+
+def _al_cambiar_imagen(_contexto, tipo, datos):
+    """Corre en un hilo de Windows: solo anota, publica vigilar()."""
+    if tipo == PBT_POWERSETTINGCHANGE and datos:
+        aviso = ctypes.cast(datos, ctypes.POINTER(_POWERBROADCAST_SETTING)).contents
+        _imagen["actual"] = aviso.Data != 0
+    return 0
+
+
+def escuchar_imagen():
+    """Le pide a Windows que avise cuando apaga o prende las pantallas. Avisa
+    tambien el estado de ese momento, al registrarse. Con callback y no con
+    mensajes: el agente no tiene ventana."""
+    try:
+        registrar = ctypes.windll.powrprof.PowerSettingRegisterNotification
+    except AttributeError:
+        return
+    tipo = ctypes.WINFUNCTYPE(ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p)
+
+    class Parametros(ctypes.Structure):
+        _fields_ = [("Callback", tipo), ("Context", ctypes.c_void_p)]
+
+    parametros = Parametros(tipo(_al_cambiar_imagen), None)
+    manija = ctypes.c_void_p()
+    registrar.argtypes = [ctypes.POINTER(_GUID), wintypes.DWORD, ctypes.c_void_p,
+                          ctypes.POINTER(ctypes.c_void_p)]
+    registrar.restype = wintypes.DWORD
+    _imagen["registro"] = (parametros, manija)
+    error = registrar(ctypes.byref(_GUID_IMAGEN), DEVICE_NOTIFY_CALLBACK,
+                      ctypes.byref(parametros), ctypes.byref(manija))
+    if error:
+        log("imagen: Windows no acepto el aviso, error", error)
+
+
+def publicar_imagen(client, forzar=False):
+    actual = _imagen["actual"]
+    if actual is None:
+        return
+    if forzar or actual != _imagen["publicada"]:
+        if actual != _imagen["publicada"]:
+            log("imagen", "prendida" if actual else "apagada")
+        _imagen["publicada"] = actual
+        client.publish(T_IMAGEN, "ON" if actual else "OFF", qos=1, retain=True)
 
 
 class _WTSINFOEX_L1(ctypes.Structure):
@@ -1097,6 +1170,10 @@ def on_connect(client, userdata, flags, reason_code=0, properties=None):
     except Exception as e:
         log("pantallas: error", repr(e))
     try:
+        publicar_imagen(client, forzar=True)
+    except Exception as e:
+        log("imagen: error", repr(e))
+    try:
         publicar_bloqueo(client, forzar=True)
     except Exception as e:
         log("bloqueo: error", repr(e))
@@ -1291,6 +1368,10 @@ def correr():
     # que el broker aparezca.
     cli.connect_async(BROKER, PORT, keepalive=KEEPALIVE)
     log("pantallas:", ",".join(pantallas()) or "(ninguna)")
+    try:
+        escuchar_imagen()
+    except Exception as e:                # sin esto el agente sirve igual
+        log("imagen: error", repr(e))
     threading.Thread(target=vigilar, args=(cli,), daemon=True).start()
     threading.Thread(target=monitorear, args=(cli,), daemon=True).start()
     threading.Thread(target=vigilar_juego, args=(cli,), daemon=True).start()
