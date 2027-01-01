@@ -2,7 +2,7 @@
 """
 mqtt_logger.py — Registra todas las lecturas de sensores del home-lab a CSV.
 
-Se suscribe a labo/sensor/# en el broker (el refri/opendoor, 192.168.1.108) y va
+Se suscribe a labo/sensor/# en el broker (la Mosquitto del servidor) y va
 appendeando cada lectura a un CSV por día. Cada fila: fecha/hora, topic, valor.
 Formato "largo" (una fila por lectura): es trivial de escribir y en Excel se
 filtra/pivota por sensor y por rango de fechas (de minutos a días) sin drama.
@@ -20,7 +20,7 @@ from datetime import datetime
 
 import paho.mqtt.client as mqtt
 
-BROKER   = os.environ.get("BROKER", "192.168.1.108")   # el refri = broker
+BROKER   = os.environ.get("BROKER", "127.0.0.1")   # la Mosquitto del servidor
 PORT     = int(os.environ.get("PORT", "1883"))
 TOPIC    = "labo/sensor/#"
 LOG_DIR  = os.path.expanduser(os.environ.get("LOG_DIR", "~/homelab/logs"))

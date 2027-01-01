@@ -2,7 +2,7 @@
 """
 homelab_push.py — Reenvía las alertas del bus MQTT a tu teléfono como push.
 
-Se suscribe a labo/alerta/# en el broker (el refri/opendoor, 192.168.1.108) y por
+Se suscribe a labo/alerta/# en el broker (la Mosquitto del servidor) y por
 cada alerta {origen, nivel, msg} hace un POST a ntfy.sh. Te llega como
 notificación al celu estés donde estés, con la app ntfy instalada y suscripta al
 mismo topic — así "monitorear desde afuera" incluye enterarte sin mirar nada.
@@ -13,7 +13,7 @@ sea>), sirve para el refri, la pieza y cualquier equipo que se sume, sin tocar
 este script.
 
 Config por variables de entorno (ver homelab-push.service / push.env.example):
-  BROKER, PORT           broker MQTT (default el refri, 192.168.1.108:1883)
+  BROKER, PORT           broker MQTT (default 127.0.0.1:1883: corre en el servidor)
   MQTT_USER, MQTT_PASS   credenciales del broker (auth activa en la flota)
   NTFY_URL               p.ej. https://ntfy.sh/mi-topic-largo-y-secreto-42
                          El topic ES tu "clave": cualquiera que lo sepa ve tus
@@ -29,7 +29,7 @@ import time
 import paho.mqtt.client as mqtt
 import requests
 
-BROKER    = os.environ.get("BROKER", "192.168.1.108")
+BROKER    = os.environ.get("BROKER", "127.0.0.1")
 PORT      = int(os.environ.get("PORT", "1883"))
 MQTT_USER = os.environ.get("MQTT_USER", "")
 MQTT_PASS = os.environ.get("MQTT_PASS", "")
@@ -45,9 +45,10 @@ NIVEL = {
 }
 MIN_ORD = NIVEL.get(MIN_LEVEL, NIVEL["aviso"])[2]
 
-# Anti-duplicados: el bridge bidireccional con el broker del refri (.108, Mongoose,
-# que NO honra try_private) rebota cada alerta publicada localmente casi al instante
-# → llegaría 2 veces. Guardamos (topic+payload -> ts) y descartamos el eco reciente.
+# Anti-duplicados: nacio por el puente con el broker del refri (Mongoose, que no
+# honraba try_private y rebotaba cada alerta). Ese puente ya no existe, pero se
+# queda: si un mismo aviso llega dos veces seguidas (un nodo que reintenta), al
+# celular le llega una. Guardamos (topic+payload -> ts) y descartamos el eco reciente.
 _seen = {}
 DEDUP_S = 3.0
 
