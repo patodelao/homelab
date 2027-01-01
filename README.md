@@ -42,7 +42,7 @@ Tailscale, and the router has zero ports open.
   straight to MQTT.
 - **Watches itself.** The server publishes its own temperature, CPU and disk
   usage, and tapping a gauge on the HomeDeck shows its last 24 hours. Alerts reach the phone through ntfy. Configuration changes are checked
-  in CI before they ship, and backups run every week to an external disk.
+  in CI before they ship, and backups run twice a week and are pulled over the LAN by a laptop that verifies them.
 
 ## Architecture
 
@@ -101,7 +101,7 @@ security model are described in [`docs/arquitectura.md`](docs/arquitectura.md).
 | [**Bluetooth-only bulb**](servidor/tuya_beacon/README.md) | A Smart Life bulb with no Wi-Fi, which never accepts a connection. The server sends it the same encrypted BLE advertisements the phone app does | Python, raw HCI, Tuya Beacon Mesh |
 | [**Home Assistant**](servidor/homeassistant/README.md) | Dashboard, automations, presence from the phone's Wi-Fi, scenes | YAML, Jinja templates, GitHub Actions |
 | [**Broker**](servidor/mosquitto/README.md) | Mosquitto, with an ACL that locks only the topics that can do real harm | Mosquitto |
-| [**Server**](servidor/README.md) | Mac mini Late 2014 on Debian 13: systemd units, key-only SSH, weekly backups, restore from scratch | Debian, Docker, systemd, Tailscale |
+| [**Server**](servidor/README.md) | Mac mini Late 2014 on Debian 13: systemd units, key-only SSH, verified backups, restore from scratch | Debian, Docker, systemd, Tailscale |
 
 ## Engineering highlights
 

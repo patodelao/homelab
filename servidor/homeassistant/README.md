@@ -9,7 +9,7 @@ cómo quedó armado.
 |---|---|
 | Interfaz | http://192.168.1.104:8123 → panel **Home-lab** |
 | Config | `/home/macmini/homelab/ha-config` en el servidor |
-| Respaldo | semanal, en el disco externo: `/mnt/respaldo/homelab/homelab-*.tar.gz` ([`backup-servidor.sh`](../backup-servidor.sh)) |
+| Respaldo | miércoles y domingos, en el portátil: `/mnt/datos/respaldo-homelab/homelab-*.tar.gz` ([`backup-servidor.sh`](../backup-servidor.sh)) |
 | Cambiar algo | editar aquí, copiar con `scp`, validar y recargar: ver *Desplegar cambios* |
 
 **Los comandos de siempre**, desde cualquier terminal:

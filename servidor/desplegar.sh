@@ -57,7 +57,8 @@ homeassistant/themes/homelab.yaml|$H/ha-config/themes/homelab.yaml|ssh homelab h
 homeassistant/recargar.sh|$H/recargar.sh|-
 homeassistant/configuration.yaml|$H/ha-config/configuration.yaml|reiniciar HA (docker restart homeassistant)
 homeassistant/firmar_pc.py|$H/ha-config/firmar_pc.py|reiniciar HA (docker restart homeassistant)
-backup-servidor.sh|$H/backup-servidor.sh|- (lo corre cron)
+backup-servidor.sh|$H/backup-servidor.sh|- (lo corre cron; chmod +x)
+confirmar-respaldo.sh|$H/confirmar-respaldo.sh|- (lo corre el portatil por SSH; chmod +x)
 wireguard/ip_publica.sh|$H/ip_publica.sh|- (lo corre homelab-ip-publica.timer)
 estado.sh|$H/estado.sh|- (chmod +x la primera vez)
 obsidian/docker-compose.yml|$H/obsidian/docker-compose.yml|docker compose up -d (en ~/homelab/obsidian)
@@ -65,7 +66,6 @@ obsidian/livesync-init.sh|$H/obsidian/livesync-init.sh|-
 mosquitto/acl|/etc/mosquitto/acl|sudo systemctl restart mosquitto
 mosquitto/auth.conf|/etc/mosquitto/conf.d/auth.conf|sudo systemctl restart mosquitto
 mosquitto/lan.conf|/etc/mosquitto/conf.d/lan.conf|sudo systemctl restart mosquitto
-udev/90-homelab-respaldo.rules|/etc/udev/rules.d/90-homelab-respaldo.rules|sudo udevadm control --reload
 systemd/homelab-graficos.timer|/etc/systemd/system/homelab-graficos.timer|sudo systemctl daemon-reload
 ssh/10-solo-clave.conf|/etc/ssh/sshd_config.d/10-solo-clave.conf|sudo sshd -t && sudo systemctl reload ssh
 ssh/20-respaldo.conf|/etc/ssh/sshd_config.d/20-respaldo.conf|opcional: lo instala obsidian/preparar-respaldo.sh

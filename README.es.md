@@ -106,7 +106,7 @@ flujos y el modelo de seguridad están en
 | [**Ampolleta solo-Bluetooth**](servidor/tuya_beacon/README.md) | Una ampolleta Smart Life sin WiFi, que no acepta conexiones. El servidor le manda los mismos anuncios BLE cifrados que manda la app | Python, HCI crudo, Tuya Beacon Mesh |
 | [**Home Assistant**](servidor/homeassistant/README.md) | Panel, automatizaciones, presencia por el WiFi del celular, escenas | YAML, plantillas Jinja, GitHub Actions |
 | [**Broker**](servidor/mosquitto/README.md) | Mosquitto, con un ACL que cierra solo los topics que pueden hacer daño de verdad | Mosquitto |
-| [**Servidor**](servidor/README.md) | Mac mini Late 2014 con Debian 13: unidades de systemd, SSH solo con clave, respaldos semanales, reconstrucción desde cero | Debian, Docker, systemd, Tailscale |
+| [**Servidor**](servidor/README.md) | Mac mini Late 2014 con Debian 13: unidades de systemd, SSH solo con clave, respaldos verificados, reconstrucción desde cero | Debian, Docker, systemd, Tailscale |
 
 ## Decisiones de ingeniería
 
@@ -155,9 +155,9 @@ cambia la clave local y la MAC. Los puentes vuelven a encontrar un dispositivo
 cuando cambia de IP, y un script ayudante renueva la clave.
 → [`servidor/tuya`](servidor/tuya/README.md)
 
-**Operación.** Cada servicio es una unidad de systemd. Los respaldos van cada
-semana a un disco externo, y el script se niega a correr si el disco no está
-montado, para no llenar el mismo disco que protege. El Mac vuelve a encenderse
+**Operación.** Cada servicio es una unidad de systemd. El servidor crea un
+respaldo dos veces por semana y el portátil lo trae por la red; solo cuenta como
+bueno cuando el portátil confirma su huella SHA-256. El Mac vuelve a encenderse
 solo tras un corte de luz. GitHub Actions valida la configuración de Home
 Assistant con la misma imagen de contenedor que corre el servidor.
 → [`servidor`](servidor/README.md), [`.github/workflows`](.github/workflows)
