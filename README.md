@@ -149,9 +149,9 @@ local key and its MAC address. The bridges rediscover a device when it moves to
 another IP, and a helper script refreshes the key.
 → [`servidor/tuya`](servidor/tuya/README.md)
 
-**Operations.** Every service runs as a systemd unit. Backups go to an external
-disk every week, and the script refuses to run if the disk isn't mounted, so it
-never fills the disk it's supposed to protect. The Mac powers itself back on
+**Operations.** Every service runs as a systemd unit. The server makes a backup
+twice a week and the laptop pulls it over the LAN; it only counts as good once the
+laptop confirms its SHA-256 hash. The Mac powers itself back on
 after an outage. GitHub Actions validates the Home Assistant configuration in
 the same container image the server runs, and builds both firmwares and runs
 the HomeDeck's host tests on every push that touches them.
