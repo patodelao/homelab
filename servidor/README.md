@@ -46,7 +46,7 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | [`mosquitto/`](mosquitto/README.md) | La configuración del broker y su ACL | `mosquitto` |
 | [`tuya/`](tuya/README.md) | Los puentes locales de la ampolleta y el interruptor, y el ayudante para sumar uno | `homelab-tuya`, `homelab-tuya-switch@` |
 | [`led/`](led) | El puente BLE de la tira LED, y dos scripts para probarla | `homelab-led` |
-| [`tuya_beacon/`](tuya_beacon/README.md) | El puente de la ampolleta solo-Bluetooth (Tuya Beacon Mesh) | `homelab-beacon@` |
+| [`tuya_beacon/`](tuya_beacon/README.md) | El puente de la ampolleta solo-Bluetooth (Tuya Beacon Mesh); sin uso desde el 01-01-2027 | `homelab-beacon@` |
 | [`teclado/`](teclado/README.md) | El puente del MK-16 y su mapa de teclas | `homelab-teclado` |
 | [`push/`](push) | El reenvío de alertas al celular, por ntfy | `homelab-push` |
 | [`monitor/`](monitor) | La salud del servidor, por MQTT | `homelab-monitor` |
@@ -79,10 +79,9 @@ Todo lo que corre en el Mac mini está acá, una carpeta por servicio:
 | `mosquitto` | El broker MQTT. Anónimos en la LAN, con un ACL que reserva las órdenes a los PC para el usuario `fleet` (ver [`mosquitto/`](mosquitto/README.md)) |
 | `docker` → `homeassistant` | HA en contenedor, `--network host`, config en `~/homelab/ha-config` |
 | `docker compose` → `couchdb-livesync` | CouchDB de la sincronización de Obsidian, en `~/homelab/obsidian` (ver [`obsidian/`](obsidian/README.md)) |
-| `homelab-tuya` | Ampolleta del living (Tuya v3.5) → `light.ampolleta` |
+| `homelab-tuya` | Ampolleta de la lámpara de escritorio (Tuya v3.5) → `light.luz_bluetooth` |
 | `homelab-tuya-switch@luz_pieza` | Interruptor de la pieza (Tuya v3.3) → `light.luz_pieza` |
 | `homelab-led` | Tira LED por Bluetooth (ELK-BLEDOM) → `light.tira_led` |
-| `homelab-beacon@luz_bt` | Ampolleta solo-Bluetooth (Tuya Beacon Mesh, por anuncios) → `light.luz_bluetooth` (ver [`tuya_beacon/`](tuya_beacon/README.md)) |
 | `homelab-teclado` | Teclado MK-16 por Bluetooth clásico (RFCOMM) → dispositivo **MK-16** en HA (ver [`teclado/`](teclado/README.md)) |
 | `homelab-push` | Reenvía alertas `labo/alerta/#` al celular (ntfy) |
 | `homelab-monitor` | Salud del propio Mac: `labo/sensor/macmini/{temp,cpu,disco,uptime}`. Publica su propio discovery, así aparece en HA como el dispositivo **Servidor**. Cada 10 min, además, arma desde los CSV del logger las últimas 24 h y las publica retenidas en `labo/historial/macmini/{temp,cpu,disco}`, para el Historial del HomeDeck |

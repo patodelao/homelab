@@ -1,5 +1,10 @@
 # tuya_beacon/ — la ampolleta solo-Bluetooth (Tuya Beacon Mesh)
 
+> **Sin uso desde el 01-01-2027.** La ampolleta dejó de responder y en la
+> lámpara está ahora la WiFi del living, que heredó el slug `luz_bt` (ver
+> [`tuya/`](../tuya/README.md)). **No arrancar `homelab-beacon@luz_bt`** mientras
+> siga así. Para otra ampolleta de este tipo, usar otro slug.
+
 Puente para las ampolletas Smart Life **sin WiFi**, que la app maneja solo por
 Bluetooth. La expone como **luz en Home Assistant** (encendido, brillo, blanco
 cálido/frío y color) por MQTT Discovery, igual que los puentes de [`tuya/`](../tuya/README.md)

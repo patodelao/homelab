@@ -12,7 +12,7 @@ Discovery. Corren en el [servidor](../README.md). Después del alta,
 
 | Dispositivo | Servicio | Entidad en HA | IP | Protocolo |
 |---|---|---|---|---|
-| Ampolleta A60 Westinghouse (living) | `homelab-tuya` | `light.ampolleta` | `.106` | v3.5 |
+| Ampolleta A60 Westinghouse (lámpara de escritorio desde el 01-01-2027; antes, el living) | `homelab-tuya` | `light.luz_bluetooth` | la da el DHCP | v3.5 |
 | WiFi Single-Gang Switch (pieza) | `homelab-tuya-switch@luz_pieza` | `light.luz_pieza` | `.102` | v3.3 |
 
 ## Comandos
@@ -33,7 +33,7 @@ Desde cualquier terminal:
 
 | Archivo | Qué es |
 |---|---|
-| `tuya_bulb.py` | Puente para **luces de color** (ampolletas, tiras): on/off, brillo, color y temperatura. Escribe los DPS 20-24 directo. |
+| `tuya_bulb.py` | Puente para **luces de color** (ampolletas, tiras): on/off, brillo, color y temperatura. Escribe los DPS 20-24 directo. Prender sin pedir color la deja siempre en el último blanco. Pruebas: `python3 -m unittest test_bulb`. |
 | `tuya_switch.py` | Puente para **interruptores y enchufes**: un solo DP on/off. Consulta el estado cada 3 s, así HA se entera si alguien usa el interruptor de pared. |
 | `refrescar_clave.py` | Cuando un puente dice `Check device key or version` (Err 914): vuelve a sacar la clave local (y la IP) de `devices.json` y reescribe el `.env`. Nunca imprime la clave, compara huellas. |
 | `nuevo_tuya.py` | Ayudante del alta: lee `devices.json`, detecta si es luz o interruptor, arma el `.env` (clave entre comillas, chmod 600) y dice qué servicio activar. |
@@ -41,11 +41,16 @@ Desde cualquier terminal:
 
 Servicios en el servidor (unidades en [`../servidor/systemd/`](../systemd)):
 
-- `homelab-tuya` → la ampolleta del living (`~/homelab/tuya.env`).
+- `homelab-tuya` → la ampolleta de la lámpara (`~/homelab/tuya.env`, con `TUYA_SLUG=luz_bt`).
 - `homelab-tuya@<slug>` → cada luz adicional (`~/homelab/tuya-<slug>.env`).
 - `homelab-tuya-switch@<slug>` → cada interruptor (`~/homelab/tuya-<slug>.env`).
 
 ## Topics
+
+La ampolleta WiFi **heredó el slug de la Bluetooth** que estaba en la lámpara
+(`luz_bt`, `light.luz_bluetooth`): así las escenas, el teclado, el HomeDeck y
+los widgets siguieron andando sin tocarlos. Por lo mismo, `homelab-beacon@luz_bt`
+no puede correr a la vez: los dos puentes obedecerían las mismas órdenes.
 
 Cada dispositivo usa su *slug* (`ampolleta`, `luz_pieza`, …):
 
@@ -81,7 +86,7 @@ misma herramienta.
 
 ### La ampolleta: escucha sus anuncios (desde el 01-11-2026)
 
-La ampolleta del living sale de la red seguido: el interruptor de la pared
+En el living, la ampolleta salía de la red seguido: el interruptor de la pared
 queda apagado, o le llega poco WiFi. Y después de un corte **tarda en
 arrancar**. Esperar a que el escaneo coincida con el momento en que ya está
 lista la dejaba minutos sin aparecer en HA, así que `tuya_bulb.py` ya no la

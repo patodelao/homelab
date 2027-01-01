@@ -9,10 +9,9 @@ está cerrado y por qué. El detalle de cada pieza está en su propio README.
 
 | Dispositivo | Dónde | Cómo se conecta | En HA | Carpeta |
 |---|---|---|---|---|
-| Ampolleta A60 Westinghouse | living | WiFi, Tuya local (v3.5) | `light.ampolleta` | [`servidor/tuya/`](../servidor/tuya) |
+| Lámpara de escritorio (ampolleta A60 Westinghouse) | escritorio | WiFi, Tuya local (v3.5) | `light.luz_bluetooth` | [`servidor/tuya/`](../servidor/tuya) |
 | Interruptor de la luz de arriba | pieza | WiFi, Tuya local (v3.3) | `light.luz_pieza` | [`servidor/tuya/`](../servidor/tuya) |
 | Tira LED ELK-BLEDOM | escritorio | Bluetooth desde el servidor | `light.tira_led` | [`servidor/led/`](../servidor/led) |
-| Lámpara de escritorio (ampolleta Tuya) | escritorio | Bluetooth desde el servidor | `light.luz_bluetooth` | [`servidor/tuya_beacon/`](../servidor/tuya_beacon) |
 | **HomeDeck** (control de escritorio) | escritorio | WiFi, MQTT | nodo `homedeck` | [`firmware/homedeck/`](../firmware/homedeck) |
 | **MK-16** (teclado de 16 teclas) | escritorio | USB o Bluetooth clásico, al servidor | dispositivo `MK-16` | [`servidor/teclado/`](../servidor/teclado) |
 | PC de escritorio | escritorio | MQTT, desde `pc_agente.py` | `binary_sensor.pc_escritorio` | [`pc/`](../pc) |
@@ -25,7 +24,6 @@ las teclas del **MK-16** ([`servidor/teclado/`](../servidor/teclado/README.md)).
 
 | | |
 |---|---|
-| Living | La ampolleta se enciende **20 min después del atardecer** (nunca antes de las 19:00) y se apaga a las **23:00**, al mínimo y cálida, **solo si hay alguien en casa** |
 | Pieza | La luz de techo se enciende **1 h después del atardecer** y se apaga a las **02:00**; si se vuelve a encender de madrugada, se apaga sola 2 h después |
 | Pieza | Al encender el monitor **de día**, la tira saluda con un barrido de brillo y se apaga: de día no se queda prendida |
 | Pieza | Al atardecer la tira sube sola **de casi apagada al máximo en dos horas**; si el monitor se enciende tarde, se suma a la altura que corresponde |
@@ -63,13 +61,13 @@ sequenceDiagram
   participant HD as HomeDeck
   participant MQ as Mosquitto
   participant BR as Puente Tuya
-  participant L as Ampolleta
-  HD->>MQ: labo/actuador/ampolleta/set ON
+  participant L as Lámpara
+  HD->>MQ: labo/actuador/luz_bt/set ON
   Note over HD: la baldosa dice "enviando"
   MQ->>BR: ON
   BR->>L: protocolo local Tuya 3.5
   L-->>BR: estado nuevo
-  BR->>MQ: labo/actuador/ampolleta/state ON (retenido)
+  BR->>MQ: labo/actuador/luz_bt/state ON (retenido)
   MQ-->>HD: ON
   Note over HD: confirmada. Si en 3 s no hay eco, "no llegó"
 ```
@@ -168,7 +166,7 @@ etapa se retiraron. De ahí salieron:
 - el **HomeDeck**, que es el mismo reloj redondo con el firmware reescrito solo
   para manejar la casa;
 - la **lámpara del escritorio**, un relé ESP-01S nuevo (retirado el 21-12-2026:
-  hoy es una ampolleta Bluetooth);
+  hoy es una ampolleta WiFi);
 - el **MK-16**, un teclado propio que le habla directo al servidor;
 - el **agente del PC**, que empezó avisando si el PC estaba encendido y hoy lo
   enciende, lo apaga, lo bloquea y mide sus recursos.

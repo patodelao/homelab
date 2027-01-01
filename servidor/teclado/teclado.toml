@@ -78,11 +78,10 @@ modo_base = "Casa"
 # dice su topic: { nombre = "...", topic = "labo/nodo/<id>" } (usa /set,
 # /state y /status).
 #
-# La lámpara de escritorio es luz_bt: la ampolleta Bluetooth. Su enchufe queda
-# siempre prendido; se maneja solo por Bluetooth, y prenderla sin color la deja
-# siempre en blanco.
+# La lámpara de escritorio es luz_bt: la ampolleta WiFi que estaba en el living
+# (hasta el 01-01-2027 era una Bluetooth; de ahí el nombre). Su enchufe queda
+# siempre prendido, y prenderla sin color la deja siempre en blanco.
 [luces]
-ampolleta = "Living"
 luz_pieza = "Pieza"
 led       = "Tira"
 luz_bt    = "Lamp"      # "Lamp 100%": con "Lampara" el aviso se cortaba en "Lampara 10"
@@ -201,7 +200,7 @@ edid     = "SNY5803"           # el switch HDMI está en la Sony (se prende sola
 # ============================================================================
 # Modo base: las teclas de siempre (su nombre, modo_base, está arriba de todo).
 
-#   [ESC] [LIV] [PZA] [LED]
+#   [ESC] [LAM] [PZA] [LED]
 #   [NOC] [PEL] [TRB] [OFF]
 #   [ L-] [ L+] [ T-] [ T+]
 #   [ PC] [BLQ] [APG] [LAM]     PC prende el PC (y la Samsung, cuando aparece);
@@ -212,8 +211,8 @@ edid     = "SNY5803"           # el switch HDMI está en la Sony (se prende sola
 # Sin "mantener", así prenden al presionar y no al soltar.
 
 [teclas.1]
-etiqueta = "LIV"
-toque    = "luz ampolleta alternar"
+etiqueta = "LAM"
+toque    = "luz luz_bt alternar"      # con el brillo que tenía; la 15, al 100 %
 
 [teclas.2]
 etiqueta = "PZA"
@@ -246,12 +245,12 @@ toque    = "luces apagar"
 
 [teclas.8]
 etiqueta = "L-"
-toque    = "luz ampolleta brillo -10"
+toque    = "luz luz_bt brillo -10"
 repetir  = true
 
 [teclas.9]
 etiqueta = "L+"
-toque    = "luz ampolleta brillo +10"
+toque    = "luz luz_bt brillo +10"
 repetir  = true
 
 [teclas.10]
@@ -286,8 +285,7 @@ etiqueta = "APG"
 mantener = "pc apagar"
 apagando = { etiqueta = "CAN", toque = "pc cancelar" }
 
-# La lámpara de escritorio: la ampolleta Bluetooth
-# (homelab-beacon@luz_bt). Sin "mantener", como las de la fila 1: prende al
+# La lámpara de escritorio (homelab-tuya). Sin "mantener", como las de la fila 1: prende al
 # presionar, siempre en blanco y al 100 %.
 [teclas.15]
 etiqueta = "LAM"

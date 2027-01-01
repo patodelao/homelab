@@ -2,30 +2,28 @@
 #
 # Cada una se toca en el panel de HA, en el HomeDeck o en el teclado MK-16
 # (todas llegan por labo/escena/set; ver homedeck_escenas en automations.yaml).
-# Van con continue_on_error porque la ampolleta del living a veces esta sin
-# WiFi: que falle esa no debe cortar el resto de la escena.
+# Van con continue_on_error porque una luz puede estar sin WiFi: que falle esa
+# no debe cortar el resto de la escena.
 #
-# Las cuatro luces de la casa: light.ampolleta (living), light.luz_pieza
-# (techo), light.luz_bluetooth (la lampara de escritorio: una ampolleta
-# Bluetooth, con el enchufe siempre prendido) y light.tira_led
-# (monitor). Cada escena dice que hace con CADA una, aunque sea "no la toca":
+# Las tres luces de la casa: light.luz_pieza (techo), light.luz_bluetooth (la
+# lampara de escritorio, con el enchufe siempre prendido; conserva el nombre de
+# la ampolleta Bluetooth que tuvo, pero desde el 01-01-2027 es la WiFi que
+# estaba en el living) y light.tira_led (monitor). Cada escena dice que hace con CADA una, aunque sea "no la toca":
 # al sumar una luz, revisar las tres.
 #
-#              Living    Techo   Lampara                  Tira
-#   Noches     apaga     apaga   ambar 5 %, y en 1 min    apaga
-#                                se apaga
-#   Peli       -         apaga   ambar 8 %, como la tira  naranja 15 %
-#   Trabajo    -         prende  blanca fria 100 %        blanca 100 %
-#
-# El living no entra en Peli ni Trabajo: es otra pieza, y lo maneja su horario.
+#              Techo   Lampara                  Tira
+#   Noches     apaga   ambar 5 %, y en 1 min    apaga
+#                      se apaga
+#   Peli       apaga   ambar 8 %, como la tira  naranja 15 %
+#   Trabajo    prende  blanca fria 100 %        blanca 100 %
 #
 # Los colores son de las escenas: prender la lampara sin pedir color (el panel,
 # el teclado, el HomeDeck, una automatizacion) la deja SIEMPRE en blanco, el
 # ultimo blanco que tuvo. Eso lo hace el puente (aplicar() en
-# servidor/tuya_beacon/tuya_beacon_luz.py), asi vale venga de donde venga.
+# servidor/tuya/tuya_bulb.py), asi vale venga de donde venga.
 #
 # Buenas noches prende ademas input_boolean.modo_noche, que frena lo que
-# prende luces solo (el living al anochecer, el techo al atardecer, la rampa
+# prende luces solo (el techo al atardecer, la rampa
 # de la tira) hasta la salida del sol. Sin eso, un parpadeo de la presencia o
 # el interruptor del techo volviendo al WiFi a medianoche prendian la pieza con
 # uno durmiendo. Peli y Trabajo lo apagan: si se pide una escena, se esta
@@ -42,7 +40,6 @@ buenas_noches:
       continue_on_error: true
       target:
         entity_id:
-          - light.ampolleta
           - light.luz_pieza
           - light.tira_led
     # La lampara queda un minuto, calida y tenue, para llegar a la cama sin

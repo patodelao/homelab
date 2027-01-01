@@ -11,7 +11,7 @@
 #
 # El agujero que tapan estas dos: cuando un puente Tuya se cuelga o el monitor
 # del servidor se muere, NADIE avisa. Te enteras porque una luz no responde, y
-# en el caso de la ampolleta eso significo horas de living sin automatizacion
+# en el caso de la ampolleta eso significo horas sin automatizacion
 # sin que nadie lo notara.
 #
 # El aviso se publica al bus labo/alerta/#, que ya existe y ya tiene dos
@@ -23,13 +23,9 @@
 # estar 'unavailable' es su estado normal la mitad del dia. Una alerta que
 # suena cuando todo esta bien deja de leerse a la semana.
 #
-# La ampolleta del living tampoco, desde el 01-11-2026, y por lo mismo: queda
-# fuera de la red cada vez que se apaga el interruptor de la pared, y donde
-# esta le llega poco WiFi. Avisaba de cada una de esas caidas. Ahora avisa
-# living_ampolleta_no_responde, y solo cuando importa: a la hora de prenderla.
-#
-# La ampolleta Bluetooth SI esta: su 'unavailable' no es la ampolleta sino la
-# radio del servidor (el puente homelab-beacon@luz_bt), y eso no se arregla solo.
+# La lampara de escritorio SI esta: desde el 01-01-2027 es la ampolleta WiFi que
+# estaba en el living, con el enchufe siempre prendido. Si lleva 20 min fuera de
+# la red, alguien corto el interruptor de la lampara o le falta WiFi.
 - id: salud_algo_caido
   alias: Salud - avisar cuando algo lleva rato caido
   description: >
@@ -159,195 +155,6 @@
         {"origen": "Obsidian", "nivel": "aviso",
          "msg": "El ultimo respaldo de Obsidian es de hace {{ (now() - u).days }} dias"}
   mode: single
-
-# --- Living: la ampolleta de 20:30 a 23:00, tenue y calida -------------------
-# La ampolleta a veces se queda sin WiFi y aparece 'unavailable'. Por eso no
-# alcanza con disparar a las 20:30: tambien se dispara cuando vuelve a la red
-# dentro de la franja, y el reintento insiste hasta que HA la ve encendida.
-- id: living_ampolleta_noche_on
-  alias: Living - ampolleta al anochecer
-  description: >
-    Tenue y calida, solo si hay alguien en casa. Sigue al SOL y no al reloj: la
-    hora fija de las 20:30 andaba mal casi todo el ano, porque en Chile el
-    atardecer se mueve tres horas entre junio (17:45) y enero (20:50). En
-    verano se encendia con luz de dia; en invierno, dos horas tarde.
-    El piso de las 19:00 existe para que en pleno invierno no se prenda a las
-    18:05 con la casa todavia vacia: es el unico numero a tocar si molesta.
-  triggers:
-  - trigger: sun
-    event: sunset
-    offset: '00:20:00'
-  - trigger: time
-    at: '19:00:00'
-  - trigger: state
-    entity_id: binary_sensor.alguien_en_casa
-    to: 'on'
-  - trigger: state
-    entity_id: light.ampolleta
-    from: unavailable
-    not_to:
-    - unavailable
-    - unknown
-  conditions:
-  - condition: sun
-    after: sunset
-    after_offset: '00:20:00'
-  - condition: time
-    after: '19:00:00'
-    before: '23:00:00'
-  - condition: state
-    entity_id: binary_sensor.alguien_en_casa
-    state: 'on'
-  # Ya se dijo Buenas noches: no prenderla aunque vuelva al WiFi o la
-  # presencia parpadee (ver modo_noche en scripts.yaml).
-  - condition: state
-    entity_id: input_boolean.modo_noche
-    state: 'off'
-  actions:
-  - repeat:
-      sequence:
-      - action: light.turn_on
-        target:
-          entity_id: light.ampolleta
-        data:
-          brightness: 1
-          color_temp_kelvin: 2000
-        continue_on_error: true
-      - delay: '00:00:30'
-      until:
-      - condition: or
-        conditions:
-        - condition: state
-          entity_id: light.ampolleta
-          state: 'on'
-        - condition: template
-          value_template: '{{ repeat.index >= 6 }}'
-  mode: single
-
-- id: living_ampolleta_no_responde
-  alias: Living - avisar si la ampolleta no responde al anochecer
-  description: >
-    La ampolleta queda fuera de la red seguido: el interruptor de la pared
-    apagado, o poco WiFi donde esta. Avisar de cada caida era ruido, asi que
-    avisa cuando importa: es hora de prenderla, hay alguien en casa y ella no
-    responde. Espera 5 minutos por si es un parpadeo de la senal, y avisa una
-    vez por noche; otra mas solo si volvio y se volvio a caer. Si vuelve,
-    living_ampolleta_noche_on la prende sola.
-  triggers:
-  - trigger: sun
-    event: sunset
-    offset: '00:20:00'
-  - trigger: time
-    at: '19:00:00'
-  - trigger: state
-    entity_id: binary_sensor.alguien_en_casa
-    to: 'on'
-  conditions:
-  - condition: sun
-    after: sunset
-    after_offset: '00:20:00'
-  - condition: time
-    after: '19:00:00'
-    before: '23:00:00'
-  - condition: state
-    entity_id: binary_sensor.alguien_en_casa
-    state: 'on'
-  - condition: state
-    entity_id: light.ampolleta
-    state: unavailable
-  - condition: state
-    entity_id: input_boolean.modo_noche
-    state: 'off'
-  # Una vez por noche, o por caida si fueron varias: no corrio desde el
-  # mediodia, ni desde que la ampolleta se cayo esta vez.
-  - condition: template
-    value_template: >
-      {{ as_timestamp(this.attributes.last_triggered, 0)
-         < [as_timestamp(today_at('12:00')),
-            as_timestamp(states.light.ampolleta.last_changed)] | max }}
-  actions:
-  - wait_template: "{{ not is_state('light.ampolleta', 'unavailable') }}"
-    timeout: '00:05:00'
-  - if:
-    - condition: template
-      value_template: '{{ not wait.completed }}'
-    then:
-    - action: mqtt.publish
-      data:
-        topic: labo/alerta/ampolleta
-        payload: >
-          {"origen": "Living", "nivel": "aviso",
-           "msg": "Quise prender la ampolleta y no responde: el interruptor de la pared, o le falta WiFi"}
-  mode: single
-  max_exceeded: silent
-
-- id: living_ampolleta_noche_off
-  alias: Living - apagar ampolleta (23:00)
-  description: >
-    Insiste 20 minutos por si la ampolleta esta sin WiFi, pero deja de
-    insistir apenas alguien la prende (de apagada a prendida). Hasta el
-    14-10-2026 insistia mientras no la viera apagada: el 13-10 a las 23:00 la
-    prendi a los 5 segundos y el reintento la volvio a apagar a las 23:01,
-    23:02 y 23:03. Volver de 'unavailable' prendida no cuenta como prenderla:
-    eso es la ampolleta sin WiFi, y ahi si tiene que insistir.
-  triggers:
-  - trigger: time
-    at: '23:00:00'
-  actions:
-  - repeat:
-      sequence:
-      - action: light.turn_off
-        target:
-          entity_id: light.ampolleta
-        continue_on_error: true
-      - wait_for_trigger:
-        - trigger: state
-          entity_id: light.ampolleta
-          from: 'off'
-          to: 'on'
-        timeout: '00:01:00'
-        continue_on_timeout: true
-      until:
-      - condition: template
-        value_template: >
-          {{ wait.trigger is not none
-             or is_state('light.ampolleta', 'off')
-             or repeat.index >= 20 }}
-  mode: single
-
-# Si la vuelvo a prender despues de las 23:00 (sigo en el living), se apaga
-# sola 3 h despues de prenderla, y asi cada vez que la vuelva a prender. Cuenta
-# solo pasar de apagada a prendida: volver de 'unavailable' (la ampolleta sin
-# WiFi) no reinicia las 3 horas. mode: restart hace que apagarla y prenderla
-# de nuevo empiece otras 3 horas. Un reinicio de HA en el medio pierde la
-# cuenta: la apaga el horario de las 23:00 del dia siguiente.
-- id: living_ampolleta_timer_3h
-  alias: Living - apagar ampolleta 3 h despues de prenderla (de noche)
-  triggers:
-  - trigger: state
-    entity_id: light.ampolleta
-    from: 'off'
-    to: 'on'
-  conditions:
-  - condition: time
-    after: '23:00:00'
-    before: '12:00:00'
-  actions:
-  - delay: '03:00:00'
-  - repeat:
-      sequence:
-      - action: light.turn_off
-        target:
-          entity_id: light.ampolleta
-        continue_on_error: true
-      - delay: '00:01:00'
-      until:
-      - condition: template
-        value_template: >
-          {{ not is_state('light.ampolleta', 'on')
-               and not is_state('light.ampolleta', 'unavailable')
-             or repeat.index >= 10 }}
-  mode: restart
 
 # --- Pieza: luz de techo (interruptor Tuya) ---------------------------------
 - id: pieza_luz_atardecer
@@ -871,8 +678,7 @@
 # Que luces vigila Salud (arriba) y por que no todas, medido en el historial
 # de HA del 15 al 23-11-2026: la tira LED quedo no disponible 43 veces, 22 de
 # ellas mas de 20 min, porque se apaga con el monitor (como el PC, es lo
-# normal); la ampolleta tiene su propio aviso al anochecer, que es cuando
-# importa. La luz de la pieza no se cayo nunca mas de
+# normal). La luz de la pieza no se cayo nunca mas de
 # 5 min: si pasan 20, es de verdad.
 #
 # El HomeDeck no tiene entidad en HA (habla MQTT directo), asi que se mira su
@@ -1069,8 +875,7 @@
     to: 'off'
   variables:
     prendidas: >
-      {{ ['light.ampolleta', 'light.luz_pieza', 'light.luz_bluetooth',
-          'light.tira_led'] | select('is_state', 'on') | list }}
+      {{ ['light.luz_pieza', 'light.luz_bluetooth', 'light.tira_led'] | select('is_state', 'on') | list }}
     pc_prendido: "{{ is_state('binary_sensor.pc_escritorio', 'on') }}"
   conditions:
   - condition: template
